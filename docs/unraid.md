@@ -24,19 +24,20 @@ and your Hermes fork together in one container, with one data folder.
 
 ## Get the image
 
-Either pull the one GitHub builds (`.github/workflows/unraid-image.yml` runs on
-every push to main, every Monday, and by hand):
-
-```bash
-docker pull ghcr.io/wizard815/hermes-studio:unraid
-```
-
-or build it on Unraid (about 30 minutes the first time):
+Build it on Unraid (about 30 minutes the first time, needs about 15 GB):
 
 ```bash
 git clone https://github.com/Wizard815/hermes-studio.git && cd hermes-studio
 scripts/build-unraid-image.sh          # makes hermes-studio:unraid
 ```
+
+Run it again after you change the fork or Studio. `AGENT_REF=<branch>` builds
+another branch of the fork.
+
+GitHub can build it for you instead (`.github/workflows/unraid-image.yml`: on
+every push to main, every Monday, and by hand), but Actions is turned off for
+this repository. Turn it on under Settings → Actions, then use
+`STUDIO_IMAGE=ghcr.io/wizard815/hermes-studio:unraid`.
 
 ## Run it
 
@@ -46,9 +47,9 @@ docker compose -f docker-compose.unraid.yml up -d
 
 Open `http://<unraid-ip>:6060`. Settings are environment variables in
 `docker-compose.unraid.yml`: `APPDATA`, `PORT`, `PUID`/`PGID`, `TZ`,
-`STUDIO_IMAGE` (use `hermes-studio:unraid` for your own build), `ARGOS_URL`.
+`STUDIO_IMAGE`, `ARGOS_URL`.
 
-On the Unraid Docker page instead of compose: image as above, path
+On the Unraid Docker page instead of compose: image `hermes-studio:unraid`, path
 `/mnt/user/appdata/hermes-studio` → `/opt/data`, port 6060, and the variables
 `PUID=99 PGID=100 PORT=6060 HOME=/opt/data HERMES_HOME=/opt/data/.hermes
 HERMES_WEB_UI_HOME=/opt/data/.hermes-web-ui`.

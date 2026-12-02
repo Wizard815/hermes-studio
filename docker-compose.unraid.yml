@@ -11,9 +11,9 @@
 #   docker compose -f docker-compose.unraid.yml up -d
 services:
   hermes-studio:
-    # Built by .github/workflows/unraid-image.yml: Wizard815/hermes-agent + Studio.
-    # Or build it on Unraid with scripts/build-unraid-image.sh and use hermes-studio:unraid.
-    image: ${STUDIO_IMAGE:-ghcr.io/wizard815/hermes-studio:unraid}
+    # Wizard815/hermes-agent + Studio, built by scripts/build-unraid-image.sh, or
+    # ghcr.io/wizard815/hermes-studio:unraid once GitHub Actions is on (docs/unraid.md).
+    image: ${STUDIO_IMAGE:-hermes-studio:unraid}
     container_name: ${STUDIO_CONTAINER_NAME:-hermes-studio}
     restart: unless-stopped
     ports:
