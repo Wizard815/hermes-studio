@@ -1,3 +1,5 @@
+# Your own Hermes fork works too: build its image first and pass it here
+# (scripts/build-unraid-image.sh, docs/unraid.md).
 # nousresearch/hermes-agent:latest-desktop also works: it already has the agents'
 # screen (TigerVNC + Xfce, about 0.85 GB more); with :latest, Studio installs it on demand.
 ARG BASE_IMAGE=nousresearch/hermes-agent:latest
@@ -85,5 +87,6 @@ EXPOSE 8765
 EXPOSE 50000-50127/udp
 
 # 强制覆盖基础镜像的默认启动脚本，让镜像本身具备独立运行的能力
-ENTRYPOINT ["/app/bin/start-studio-all.sh"]
+# Root by default; PUID/PGID run Studio and Hermes as that user instead (docs/unraid.md).
+ENTRYPOINT ["/app/bin/studio-entrypoint.sh"]
 CMD []

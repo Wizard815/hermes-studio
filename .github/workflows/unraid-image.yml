@@ -1,0 +1,74 @@
+name: Unraid image
+
+# One image for Unraid: Wizard815/hermes-agent (the Hermes fork) with Studio on
+# top, pushed to ghcr.io/<owner>/hermes-studio:unraid. docs/unraid.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      agent_ref:
+        description: hermes-agent branch, tag or commit to build Studio on
+        default: main
+  push:
+    branches: [main]
+  schedule:
+    # Mondays, so fork changes reach the image even when Studio doesn't change.
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: unraid-image
+  cancel-in-progress: true
+
+env:
+  AGENT_REPO: https://github.com/Wizard815/hermes-agent.git
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - name: Make room (the two images need about 15 GB)
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          docker system prune -af
+          df -h /
+
+      - uses: actions/checkout@v4
+
+      - name: Build the Hermes fork
+        run: |
+          ref="${{ inputs.agent_ref || 'main' }}"
+          docker build -t hermes-agent:fork "${AGENT_REPO}#${ref}"
+          docker run --rm --entrypoint /opt/hermes/.venv/bin/hermes hermes-agent:fork --version
+
+      - name: Build Studio on it
+        run: |
+          owner="$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')"
+          echo "IMAGE=ghcr.io/${owner}/hermes-studio" >> "$GITHUB_ENV"
+          docker build --build-arg BASE_IMAGE=hermes-agent:fork -t "ghcr.io/${owner}/hermes-studio:unraid" .
+
+      - name: Check it starts as 99:100 and owns its files
+        run: |
+          mkdir -p "$RUNNER_TEMP/data/.hermes" && echo test | sudo tee "$RUNNER_TEMP/data/.hermes/copied-in" >/dev/null
+          docker run -d --name smoke -e PORT=6060 -e PUID=99 -e PGID=100 -e HOME=/opt/data \
+            -e HERMES_HOME=/opt/data/.hermes -e HERMES_WEB_UI_HOME=/opt/data/.hermes-web-ui \
+            -v "$RUNNER_TEMP/data:/opt/data" -p 6060:6060 "$IMAGE:unraid"
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:6060/health && break; sleep 2; done
+          docker logs smoke 2>&1 | tail -20
+          curl -fsS http://127.0.0.1:6060/health
+          test "$(docker exec smoke id -u)" = 99
+          bad="$(sudo find "$RUNNER_TEMP/data" \( ! -uid 99 -o ! -gid 100 \) | head)"
+          if [ -n "$bad" ]; then echo "not owned by 99:100:"; echo "$bad"; exit 1; fi
+          docker rm -f smoke
+
+      - name: Push
+        if: github.ref == 'refs/heads/main'
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag "$IMAGE:unraid" "$IMAGE:unraid-${GITHUB_SHA::7}"
+          docker push "$IMAGE:unraid"
+          docker push "$IMAGE:unraid-${GITHUB_SHA::7}"

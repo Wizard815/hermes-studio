@@ -1,0 +1,51 @@
+# Hermes Studio with your Hermes agent, as ONE container on Unraid (docs/unraid.md).
+#
+# Everything lives in one folder, like a VM's home directory:
+#   /mnt/user/appdata/hermes-studio/
+#     .hermes/          Hermes: config.yaml, .env, profiles, memories, skills, state.db
+#     .hermes-web-ui/   Studio: logins, projects, uploads, Test Lab
+#     .config/ .local/ .android/ ...  herdr, adb keys, git and ssh config, CLIs
+# Studio and Hermes run as nobody:users (99:100), Unraid's usual owner, and any file
+# you copy in is given to 99:100 when the container starts.
+#
+#   docker compose -f docker-compose.unraid.yml up -d
+services:
+  hermes-studio:
+    # Built by .github/workflows/unraid-image.yml: Wizard815/hermes-agent + Studio.
+    # Or build it on Unraid with scripts/build-unraid-image.sh and use hermes-studio:unraid.
+    image: ${STUDIO_IMAGE:-ghcr.io/wizard815/hermes-studio:unraid}
+    container_name: ${STUDIO_CONTAINER_NAME:-hermes-studio}
+    restart: unless-stopped
+    ports:
+      - "${PORT:-6060}:${PORT:-6060}"
+      # Hermes Gadget (D.A.S.H and other devices): keep it on the LAN.
+      - "${STUDIO_GADGET_PUBLISH:-8765}:8765"
+    volumes:
+      - ${APPDATA:-/mnt/user/appdata/hermes-studio}:/opt/data
+      # Optional: the host's Docker for the System page and clean-room chats. This gives
+      # Studio (and its agents) control of every container on Unraid.
+      # - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - PUID=${PUID:-99}
+      - PGID=${PGID:-100}
+      - TZ=${TZ:-UTC}
+      - PORT=${PORT:-6060}
+      - HOME=/opt/data
+      - HERMES_HOME=/opt/data/.hermes
+      - HERMES_WEB_UI_HOME=/opt/data/.hermes-web-ui
+      - HERMES_BIN=/opt/hermes/.venv/bin/hermes
+      - HERMES_WEB_UI_MANAGED_GATEWAY=1
+      - HERMES_LAN_ADVERTISE_URL=${HERMES_LAN_ADVERTISE_URL:-}
+      - NPM_CONFIG_PREFIX=/opt/data/.hermes-web-ui/coding-agent/npm
+      - PATH=/opt/data/.hermes-web-ui/coding-agent/npm/bin:/opt/data/.local/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      - STUDIO_GADGET_HOST=0.0.0.0
+      - STUDIO_GADGET_PORT=8765
+      - ARGOS_URL=${ARGOS_URL:-}
+      - ARGOS_API_KEY=${ARGOS_API_KEY:-}
+      - STUDIO_COMMIT_SUMMARY_MODEL=${STUDIO_COMMIT_SUMMARY_MODEL:-}
+    # Join the network your other AI containers use, so Studio reaches them by name
+    # (http://argos:8080, http://Forgejo:3000):
+    # networks: [ai_net]
+# networks:
+#   ai_net:
+#     external: true
