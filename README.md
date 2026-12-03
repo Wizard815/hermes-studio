@@ -95,6 +95,9 @@ To update later:
 git pull && docker compose up -d --build
 ```
 
+**On Unraid,** run Studio and your Hermes fork as one container with one
+appdata folder, owned by 99:100: see [`docs/unraid.md`](./docs/unraid.md).
+
 ### Upgrade an existing install from `main` to `studio-herder`
 
 1. **Back up first.** Stop Studio and copy the whole data folder: the folder
