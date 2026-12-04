@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import type { AvailableModelGroup } from '@/api/hermes/system'
 import type { ProviderApiMode } from '@/api/studio/provider-api-mode'
 import { useAppStore } from '@/stores/hermes/app'
-import { modelCascaderGroups } from '@/utils/model-cascader'
+import { modelCascaderGroups, modelFolderRows } from '@/utils/model-cascader'
 
 const props = withDefaults(defineProps<{
   groups: AvailableModelGroup[]
@@ -52,6 +52,12 @@ const groups = computed(() => modelCascaderGroups(
   props.displayName ?? appStore.displayModelName,
 ))
 const activeGroup = computed(() => groups.value.find(group => group.provider === activeProvider.value) || groups.value[0])
+const activeRows = computed(() => modelFolderRows(activeGroup.value?.models || []))
+function rowName(row: { model: string; short: string }) {
+  const provider = activeGroup.value!.provider
+  if (props.displayName) return props.displayName(row.model, provider)
+  return appStore.getModelAlias(row.model, provider) || row.short || appStore.displayModelName(row.model, provider)
+}
 
 function setShow(show: boolean) {
   if (props.loading || (show && props.disabled)) return
@@ -166,7 +172,9 @@ async function openWithKeyboard(event: KeyboardEvent) {
           <div class="model-cascader-model-pane">
             <div :id="menuId" class="model-cascader-column model-cascader-models" role="menu" :aria-label="t('models.title')" @keydown="navigate($event, 'models')">
               <div class="model-cascader-heading" :title="activeGroup?.label">{{ activeGroup?.label || t('models.title') }}</div>
-              <div v-for="model in activeGroup?.models || []" :key="model" class="model-cascader-model-row">
+              <template v-for="({ model, folder, short }, index) in activeRows" :key="model">
+              <div v-if="folder && folder !== activeRows[index - 1]?.folder" class="model-cascader-folder" role="presentation">{{ folder }}</div>
+              <div class="model-cascader-model-row" :class="{ 'in-folder': !!folder }">
                 <button type="button" role="menuitemradio" class="model-cascader-item"
                   :class="{ active: model === props.model && activeGroup?.provider === props.provider }"
                   :aria-checked="model === props.model && activeGroup?.provider === props.provider"
@@ -174,7 +182,7 @@ async function openWithKeyboard(event: KeyboardEvent) {
                   :disabled="loading || !!activeGroup?.model_meta?.[model]?.disabled"
                   :title="activeGroup?.model_meta?.[model]?.disabled ? t('models.disabledTooltip') : model" @click="selectModel(model)">
                   <span class="model-cascader-item-label">
-                    <span>{{ (displayName || appStore.displayModelName)(model, activeGroup!.provider) }}</span>
+                    <span>{{ rowName({ model, short }) }}</span>
                     <small v-if="!displayName && appStore.getModelAlias(model, activeGroup!.provider)">{{ t('models.aliasCanonical', { model }) }}</small>
                     <span class="model-cascader-badges">
                       <small v-if="activeGroup?.model_meta?.[model]?.preview">{{ t('models.previewBadge') }}</small>
@@ -187,6 +195,7 @@ async function openWithKeyboard(event: KeyboardEvent) {
                 <button v-if="removableCustom && isCustom(model)" class="model-cascader-remove" type="button" :disabled="loading"
                   :aria-label="t('models.removeCustomModel')" :title="t('models.removeCustomModel')" @click="appStore.removeCustomModel(model, activeGroup!.provider)">×</button>
               </div>
+              </template>
               <div v-if="!activeGroup?.models.length" class="model-cascader-empty">{{ search ? t('models.noResults') : t('models.noModels') }}<slot name="empty" /></div>
             </div>
           </div>
@@ -219,7 +228,8 @@ async function openWithKeyboard(event: KeyboardEvent) {
 }
 .model-cascader-provider > span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-cascader-provider small { color: $text-muted; }
-.model-cascader-model-row { display: flex; align-items: center; }
+.model-cascader-model-row { display: flex; align-items: center; &.in-folder { padding-inline-start: calc(10px * var(--spacing-scale, 1)); } }
+.model-cascader-folder { padding: calc(8px * var(--spacing-scale, 1)) calc(8px * var(--spacing-scale, 1)) calc(2px * var(--spacing-scale, 1)); color: $text-muted; font-size: calc(var(--font-size-base, 14px) * 11 / 14); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .model-cascader-item { flex: 1; min-width: 0; }
 .model-cascader-item-label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(3px * var(--spacing-scale, 1)); overflow-wrap: anywhere;
   > small { color: $text-muted; font-size: calc(var(--font-size-base, 14px) * 10 / 14); }
