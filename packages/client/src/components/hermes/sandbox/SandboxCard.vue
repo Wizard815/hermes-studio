@@ -45,17 +45,23 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
     <p v-if="loadError" class="lab-error" role="alert">{{ t('sandbox.loadFailed', { error: loadError }) }}</p>
     <p v-else-if="!sandboxes.length" class="lab-muted" role="status">{{ t('sandbox.empty') }}</p>
     <ul v-else class="lab-list" aria-live="polite">
-      <li v-for="box in sandboxes" :key="box.id" class="sandbox-item" data-testid="sandbox-item">
+      <li v-for="box in sandboxes" :key="box.id || box.host" class="sandbox-item" data-testid="sandbox-item">
         <div class="sandbox-main">
-          <code>{{ box.image }}</code>
-          <span class="lab-badge" :data-state="box.state">{{ box.state }}</span>
-          <span class="lab-badge">{{ box.network === 'none' ? t('sandbox.offline') : t('sandbox.internet') }}</span>
-          <span class="lab-muted">{{ t('sandbox.expires', { time: time(box.expiresAt) }) }}</span>
+          <code>{{ box.image || box.host }}</code>
+          <span v-if="box.error" class="lab-error" role="alert">{{ t('sandbox.hostDown', { host: box.host, error: box.error }) }}</span>
+          <span v-if="box.kind === 'vm'" class="lab-badge">{{ t('sandbox.kind.vm') }}</span>
+          <span v-if="box.host && box.host !== 'here'" class="lab-badge" data-testid="sandbox-host">{{ t('sandbox.where.on', { host: box.host }) }}</span>
+          <span v-if="box.owner && (!box.host || box.host === 'here')" class="lab-badge" data-testid="sandbox-lent">{{ t('sandbox.lent') }}</span>
+          <template v-if="!box.error">
+            <span class="lab-badge" :data-state="box.state">{{ box.state }}</span>
+            <span class="lab-badge">{{ box.network === 'none' ? t('sandbox.offline') : t('sandbox.internet') }}</span>
+            <span class="lab-muted">{{ t('sandbox.expires', { time: time(box.expiresAt) }) }}</span>
+          </template>
         </div>
         <span v-if="box.purpose" class="lab-muted">{{ box.purpose }}</span>
-        <span v-if="box.repos.length" class="lab-muted">{{ box.repos.join(', ') }}</span>
+        <span v-if="box.repos?.length" class="lab-muted">{{ box.repos.join(', ') }}</span>
         <span v-if="box.allow?.length" class="lab-muted" data-testid="sandbox-extra-sites">{{ t('sandbox.extraSites', { hosts: box.allow.join(', ') }) }}</span>
-        <NPopconfirm @positive-click="remove(box.id)">
+        <NPopconfirm v-if="!box.error" @positive-click="remove(box.id)">
           <template #trigger>
             <NButton size="small" secondary :loading="busy === box.id" :aria-label="`${t('sandbox.remove')} ${box.image}`" data-testid="sandbox-remove">{{ t('sandbox.remove') }}</NButton>
           </template>

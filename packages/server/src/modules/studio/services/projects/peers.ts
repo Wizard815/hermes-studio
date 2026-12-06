@@ -4,6 +4,7 @@ import { hostname } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getWebUiHome } from '../../public/config'
 import { deviceIdFromPublicKey, getDeviceIdentity } from '../../public/system-info'
+import { getSandbox } from '../sandbox'
 
 /**
  * Studio-to-Studio federation for projects (docs/projects.md#federation).
@@ -42,7 +43,36 @@ export interface StudioPeer {
   introducedBy: string
   createdAt: number
   lastSeenAt: number
+  /** What this Studio lends the peer: sandboxes made here for its agents (docs/sandbox.md#on-another-studio). Off until the person turns it on. */
+  lend: PeerLend
 }
+
+export interface PeerLend {
+  sandboxes: boolean
+  /** Sandboxes the peer may have running here at once. */
+  max: number
+  /** Memory per sandbox, GB. */
+  memoryGb: number
+}
+
+export const DEFAULT_LEND: PeerLend = { sandboxes: false, max: 2, memoryGb: 8 }
+
+export function cleanLend(raw: any, base: PeerLend = DEFAULT_LEND): PeerLend {
+  const value = raw && typeof raw === 'object' ? raw : {}
+  return {
+    sandboxes: typeof value.sandboxes === 'boolean' ? value.sandboxes : base.sandboxes,
+    max: Math.min(8, Math.max(1, Math.round(Number(value.max ?? base.max)) || base.max)),
+    memoryGb: Math.min(32, Math.max(0.5, Number(value.memoryGb ?? base.memoryGb) || base.memoryGb)),
+  }
+}
+
+/** The sandbox host a paired Studio's requests reach (sandbox/service.ts). */
+export interface PeerSandboxes {
+  tool(action: string, input: Record<string, unknown>, caller: { owner: string; limits: { max: number; memoryGb: number } }): Promise<unknown>
+}
+
+/** Sandbox actions a paired Studio may ask for; copy_repo is not one (it sends put_archive instead). */
+export const PEER_SANDBOX_ACTIONS = ['capacity', 'list', 'create', 'exec', 'write_file', 'read_file', 'put_archive', 'extend', 'remove', 'network_log'] as const
 
 /** One thing that crossed between this Studio and a paired one. */
 export interface BridgeLogEntry {
@@ -50,7 +80,7 @@ export interface BridgeLogEntry {
   peer: string
   label: string
   direction: 'in' | 'out'
-  kind: 'message' | 'task' | 'introduced'
+  kind: 'message' | 'task' | 'introduced' | 'sandbox'
   /** The project on the receiving side. */
   project: string
   text: string
@@ -107,6 +137,8 @@ export interface PeerDeps {
   now?: () => number
   /** This Studio's name as peers see it. */
   label?: () => string
+  /** Sandboxes this Studio lends to paired Studios that may have them. */
+  sandboxes?: () => PeerSandboxes
 }
 
 export const CODE_TTL_MS = 5 * 60_000
@@ -206,6 +238,7 @@ function normalizePeer(raw: any): StudioPeer | null {
     introducedBy: clean(raw.introducedBy, 80),
     createdAt: Number(raw.createdAt) || Date.now(),
     lastSeenAt: Number(raw.lastSeenAt) || 0,
+    lend: cleanLend(raw.lend),
   }
 }
 
@@ -359,7 +392,7 @@ export class PeerService {
       for (const card of cards) {
         if (card.id === self || card.id === from.id || file.blocked.includes(card.id) || file.peers.some(item => item.id === card.id)) continue
         if (file.peers.length >= PEERS_MAX) break
-        const peer: StudioPeer = { ...card, approved: true, group: true, introducedBy: sender.label, projects: [], createdAt: this.now(), lastSeenAt: 0 }
+        const peer: StudioPeer = { ...card, approved: true, group: true, introducedBy: sender.label, projects: [], createdAt: this.now(), lastSeenAt: 0, lend: { ...DEFAULT_LEND } }
         file.peers.push(peer)
         fresh.push(peer)
       }
@@ -427,7 +460,7 @@ export class PeerService {
     const peer = await this.deps.store.change(file => {
       const existing = file.peers.find(item => item.id === id)
       if (!existing && file.peers.length >= PEERS_MAX) fail(`At most ${PEERS_MAX} Studios can be paired`, 409)
-      const next: StudioPeer = { id, publicKey, url, label, approved: true, projects: existing?.projects ?? [], group: group || (existing?.group ?? false), introducedBy: '', createdAt: existing?.createdAt ?? this.now(), lastSeenAt: this.now() }
+      const next: StudioPeer = { id, publicKey, url, label, approved: true, projects: existing?.projects ?? [], group: group || (existing?.group ?? false), introducedBy: '', createdAt: existing?.createdAt ?? this.now(), lastSeenAt: this.now(), lend: existing?.lend ?? { ...DEFAULT_LEND } }
       file.peers = [...file.peers.filter(item => item.id !== id), next]
       file.blocked = file.blocked.filter(item => item !== id)
       return next
@@ -437,7 +470,7 @@ export class PeerService {
     return view
   }
 
-  async update(id: string, change: { approved?: unknown; label?: unknown; url?: unknown; projects?: unknown; group?: unknown }): Promise<Omit<StudioPeer, 'publicKey'>> {
+  async update(id: string, change: { approved?: unknown; label?: unknown; url?: unknown; projects?: unknown; group?: unknown; lend?: unknown }): Promise<Omit<StudioPeer, 'publicKey'>> {
     const before = await this.peer(id)
     const wasMember = before.approved && before.group
     const known = new Set((await this.deps.projects().list()).map(project => project.id))
@@ -445,6 +478,7 @@ export class PeerService {
       const peer = file.peers.find(item => item.id === id)!
       if (typeof change.approved === 'boolean') peer.approved = change.approved
       if (typeof change.group === 'boolean') peer.group = change.group
+      if (change.lend !== undefined) peer.lend = cleanLend(change.lend, peer.lend)
       if (change.label !== undefined) peer.label = clean(change.label, 80) || peer.label
       if (change.url !== undefined) {
         const url = peerUrl(change.url)
@@ -518,8 +552,28 @@ export class PeerService {
     return reply
   }
 
+  /**
+   * A sandbox action on a paired Studio that lends this one sandboxes. The paired Studio checks
+   * its own switch and limits; exec waits as long as the command may run.
+   */
+  async remoteSandbox(id: string, action: string, input: Record<string, unknown>): Promise<any> {
+    const peer = await this.peer(id)
+    if (!(PEER_SANDBOX_ACTIONS as readonly string[]).includes(action)) fail(`Sandboxes on another Studio take ${PEER_SANDBOX_ACTIONS.join(', ')}`, 400)
+    const waitSeconds = action === 'exec' ? Math.min(3600, Math.max(1, Number(input.timeoutSeconds) || 300)) + 60 : action === 'create' ? 600 : 120
+    const reply = await this.send(peer.url, 'POST', `/sandbox/${action}`, input, waitSeconds * 1000)
+    if (action === 'create' || action === 'remove') {
+      await this.record({ peer: peer.id, label: peer.label, direction: 'out', kind: 'sandbox', project: '', text: `${action} ${String(reply?.sandbox?.id || input.sandbox || '')}`.trim(), by: 'studio' })
+    }
+    return reply
+  }
+
+  /** Paired Studios with an address, for placing a sandbox (each one answers capacity itself). */
+  async approvedPeers(): Promise<Array<{ id: string; label: string }>> {
+    return (await this.deps.store.read()).peers.filter(peer => peer.approved && peer.url).map(peer => ({ id: peer.id, label: peer.label }))
+  }
+
   /** A signed request to a peer's federation API. */
-  private async send(baseUrl: string, method: string, route: string, body: unknown): Promise<any> {
+  private async send(baseUrl: string, method: string, route: string, body: unknown, timeoutMs = 15_000): Promise<any> {
     if (!baseUrl) fail('That Studio has no address. Pair it again from this side.', 409)
     const identity = await this.identity()
     const path = new URL(`${baseUrl}${FEDERATION_PREFIX}${route}`).pathname
@@ -528,7 +582,7 @@ export class PeerService {
     if (rawBody) headers['content-type'] = 'application/json'
     let response: Awaited<ReturnType<PeerFetch>>
     try {
-      response = await (this.deps.fetch ?? (globalThis.fetch as unknown as PeerFetch))(`${baseUrl}${FEDERATION_PREFIX}${route}`, { method, headers, body: rawBody || undefined, signal: AbortSignal.timeout(15_000) })
+      response = await (this.deps.fetch ?? (globalThis.fetch as unknown as PeerFetch))(`${baseUrl}${FEDERATION_PREFIX}${route}`, { method, headers, body: rawBody || undefined, signal: AbortSignal.timeout(timeoutMs) })
     } catch (error) {
       fail(`The other Studio at ${baseUrl} isn't answering (${error instanceof Error ? error.message : String(error)}). Check that it is running and reachable over your LAN or Tailscale.`, 502)
     }
@@ -584,6 +638,8 @@ export class PeerService {
         const added = await this.accept(peer, input?.studios)
         return { status: 200, body: { added: added.length, studios: mine } }
       }
+      const sandboxRoute = /^\/sandbox\/([a-z_]+)$/.exec(route)
+      if (request.method === 'POST' && sandboxRoute) return await this.lentSandbox(peer, sandboxRoute[1], request.rawBody)
       if (request.method === 'GET' && route === '/projects') {
         const projects = (await this.deps.projects().list()).filter(project => shared.has(project.id))
         return { status: 200, body: { studio: this.label(), projects: projects.map(sharedView) } }
@@ -612,6 +668,20 @@ export class PeerService {
       const status = Number((error as { status?: number })?.status)
       return { status: status >= 400 && status < 600 ? status : 500, body: { error: error instanceof Error ? error.message : String(error) } }
     }
+  }
+
+  /** A paired Studio's agent uses a sandbox here: only when the person lends it sandboxes, only its own, within its limits. */
+  private async lentSandbox(peer: StudioPeer, action: string, rawBody: string): Promise<PeerReply> {
+    if (!peer.lend.sandboxes || !this.deps.sandboxes) return { status: 403, body: { error: `${this.label()} does not lend sandboxes to your Studio. Someone there can turn it on under Projects → Studios.` } }
+    if (!(PEER_SANDBOX_ACTIONS as readonly string[]).includes(action)) return { status: 404, body: { error: `No sandbox action ${action}` } }
+    let input: Record<string, unknown> = {}
+    try { input = rawBody ? JSON.parse(rawBody) : {} } catch { return { status: 400, body: { error: 'Bad JSON' } } }
+    if (!input || typeof input !== 'object' || Array.isArray(input)) input = {}
+    const result = await this.deps.sandboxes().tool(action, input, { owner: peer.id, limits: { max: peer.lend.max, memoryGb: peer.lend.memoryGb } }) as any
+    if (action === 'create' || action === 'remove') {
+      await this.record({ peer: peer.id, label: peer.label, direction: 'in', kind: 'sandbox', project: '', text: `${action} ${String(result?.sandbox?.id || input.sandbox || '')}`.trim(), by: 'studio' })
+    }
+    return { status: action === 'create' ? 201 : 200, body: result }
   }
 
   /** Another Studio typed this Studio's code: keep it, waiting for approval. */
@@ -644,6 +714,7 @@ export class PeerService {
         introducedBy: '',
         createdAt: existing?.createdAt ?? now,
         lastSeenAt: now,
+        lend: existing?.lend ?? { ...DEFAULT_LEND },
       }]
       file.blocked = file.blocked.filter(item => item !== device)
       return { status: 200, body: { id: identity.device_id, publicKey: identity.device_public_key, label: this.label() } }
@@ -666,6 +737,6 @@ function sharedView(project: Awaited<ReturnType<PeerProjects['list']>>[number]):
 let defaultPeers: PeerService | null = null
 
 export function peerService(projects: () => PeerProjects): PeerService {
-  if (!defaultPeers) defaultPeers = new PeerService({ store: new PeerStore(join(getWebUiHome(), 'projects', 'peers.json')), projects })
+  if (!defaultPeers) defaultPeers = new PeerService({ store: new PeerStore(join(getWebUiHome(), 'projects', 'peers.json')), projects, sandboxes: () => getSandbox() })
   return defaultPeers
 }

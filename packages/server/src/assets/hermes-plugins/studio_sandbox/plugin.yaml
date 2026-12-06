@@ -1,0 +1,6 @@
+name: studio_sandbox
+version: 1.0.0
+description: "Studio sandbox: Hermes's terminal, code and file tools run in a throwaway Studio sandbox (a container or a microVM, here or on a paired Studio), never on the host."
+kind: backend
+config_keys:
+  - terminal.studio_sandbox  # url / profile / where / kind / distro / network / minutes / memory_gb, set by Hermes Studio (Test Lab -> Sandboxes -> Agents work in a sandbox)

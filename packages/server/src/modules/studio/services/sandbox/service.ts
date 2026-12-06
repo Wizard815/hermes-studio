@@ -9,6 +9,7 @@ import { create as tarCreate, Parser as TarParser } from 'tar'
 import { forgeConfig, forgeGitEnv, onForge, type ForgeConfig } from '../forge'
 import { pullReference } from '../test-lab/templates'
 import { LABEL_EXPIRES, LABEL_INSTANCE, LABEL_SANDBOX, SandboxDocker } from './docker'
+import type { SandboxVm } from './vm'
 import { blockedOf, cleanRules, DEFAULT_RULES, hostList, EGRESS_ALIAS, EGRESS_CONF_DIR, EGRESS_IMAGE, EGRESS_LOG, parseAccessLog, proxyEnv, squidConfig, type EgressEntry, type EgressRules } from './egress'
 
 /**
@@ -25,6 +26,9 @@ const MAX_FILE = 1024 * 1024
 const MAX_SANDBOXES = 8
 const MAX_LOG_BYTES = 5 * 1024 * 1024
 const LABEL_ROLE = 'studio.sandbox.role'
+const LABEL_OWNER = 'studio.sandbox.owner'
+/** A repo a paired Studio sends in (put_archive), as base64: under Studio's 20 MB request limit. */
+export const MAX_ARCHIVE_B64 = 19 * 1024 * 1024
 
 /** Distros and toolchains by name (create's `distro`); any other image works by name too (`image`). */
 export const DISTROS: Record<string, { image: string; label: string; install: string }> = {
@@ -56,6 +60,30 @@ export interface SandboxInfo {
   repos: string[]
   /** Sites this sandbox may reach besides the allowlist (create's `allow`). */
   allow: string[]
+  /** 'container' (Docker, the default) or 'vm' (a Docker Sandboxes microVM: vm.ts). */
+  kind: SandboxKind
+  /** The paired Studio this sandbox was lent to ('' when this Studio made it for itself). */
+  owner: string
+}
+
+export type SandboxKind = 'container' | 'vm'
+
+/** Who is asking: this Studio's own agents, or a paired Studio it lends sandboxes to (peers.ts). */
+export interface SandboxCaller {
+  /** The paired Studio's id; '' or absent for this Studio itself. */
+  owner?: string
+  /** What this Studio lends that Studio: running sandboxes and memory per sandbox. */
+  limits?: { max: number; memoryGb: number }
+}
+
+/** What this Studio can still make, for `where: "auto"` and paired Studios. */
+export interface SandboxCapacity {
+  kinds: SandboxKind[]
+  running: number
+  max: number
+  free: number
+  /** Why VMs can't be made here ('' when they can). */
+  vm: string
 }
 
 export interface SandboxDeps {
@@ -70,6 +98,8 @@ export interface SandboxDeps {
   githubToken?: () => Promise<string>
   /** Clones `url` (optionally at `ref`) into `dest` (tests). */
   clone?: (url: string, ref: string, dest: string) => Promise<void>
+  /** VM sandboxes through Docker Sandboxes' sbx (vm.ts); absent: containers only. */
+  vm?: SandboxVm
 }
 
 const str = (value: unknown, max = 4000) => (typeof value === 'string' ? value : value == null ? '' : String(value)).slice(0, max)
@@ -116,26 +146,53 @@ export class SandboxService {
     renameSync(tmp, this.indexFile())
   }
 
-  private get(id: unknown) {
+  private get(id: unknown, caller: SandboxCaller = {}) {
     const key = str(id, 40)
     const item = ID.test(key) ? this.read()[key] : undefined
-    if (!item) throw new SandboxError(`No sandbox ${key || '(none given)'}: list shows the ones that exist`, 404)
-    return item
+    // A paired Studio sees only the sandboxes it made; this Studio sees all of them.
+    if (!item || (caller.owner && item.owner !== caller.owner)) throw new SandboxError(`No sandbox ${key || '(none given)'}: list shows the ones that exist`, 404)
+    return { ...item, kind: item.kind || 'container' as SandboxKind, owner: item.owner || '' }
+  }
+
+  private vm(): SandboxVm {
+    const vm = this.deps.vm
+    if (!vm?.available()) throw new SandboxError(vm?.reason() || 'VM sandboxes are not set up on this Studio (docs/sandbox.md#vm-sandboxes)', 503)
+    return vm
+  }
+
+  private vmPrefix() { return `studio-vm-${this.deps.instance}-` }
+
+  async capacity(): Promise<SandboxCapacity> {
+    const running = (await this.list()).filter(item => item.state === 'running').length
+    const vm = !this.deps.vm ? 'VM sandboxes are not set up on this Studio' : this.deps.vm.available() ? '' : this.deps.vm.reason()
+    const kinds: SandboxKind[] = [...(this.deps.docker.available() ? ['container' as const] : []), ...(vm ? [] : ['vm' as const])]
+    return { kinds, running, max: MAX_SANDBOXES, free: kinds.length ? Math.max(0, MAX_SANDBOXES - running) : 0, vm }
   }
 
   private requireDocker() {
     if (!this.deps.docker.available()) throw new SandboxError('Docker is not reachable: run the sandbox-docker sidecar and set STUDIO_SANDBOX_DOCKER_HOST (docs/sandbox.md)', 503)
   }
 
-  async list(): Promise<SandboxInfo[]> {
+  async list(caller: SandboxCaller = {}): Promise<SandboxInfo[]> {
     const index = this.read()
     const live = this.deps.docker.available() ? await this.deps.docker.list(this.deps.instance).catch(() => []) : []
     const states = new Map(live.map(c => [c.Labels?.[LABEL_SANDBOX] || '', c.State || '']))
-    return Object.values(index).map(({ containerId: _c, ip: _ip, ...item }) => ({ ...item, allow: item.allow || [], state: states.get(item.id) || 'gone' }))
+    const hasVms = Object.values(index).some(item => item.kind === 'vm')
+    const vms = hasVms && this.deps.vm?.available() ? await this.deps.vm.list(this.vmPrefix()).catch(() => null) : null
+    const state = (item: Indexed) => item.kind === 'vm'
+      ? (vms ? vms.get(item.containerId) || 'gone' : 'unknown')
+      : states.get(item.id) || 'gone'
+    return Object.values(index).filter(item => !caller.owner || item.owner === caller.owner)
+      .map(full => {
+        const { containerId: _c, ip: _ip, ...item } = full
+        return { ...item, allow: item.allow || [], kind: item.kind || 'container', owner: item.owner || '', state: state(full) }
+      })
       .sort((a, b) => b.createdAt - a.createdAt)
   }
 
-  async create(input: Record<string, unknown>): Promise<SandboxInfo> {
+  async create(input: Record<string, unknown>, caller: SandboxCaller = {}): Promise<SandboxInfo> {
+    const kind: SandboxKind = input.kind === 'vm' ? 'vm' : 'container'
+    if (kind === 'vm') return this.createVm(input, caller)
     this.requireDocker()
     const distro = str(input.distro, 40).trim().toLowerCase()
     if (distro && !DISTROS[distro]) throw new SandboxError(`Unknown distro ${distro}: ${Object.keys(DISTROS).join(', ')}, or give any image`)
@@ -145,11 +202,7 @@ export class SandboxService {
     const allow = network === 'internet' ? hostList(input.allow).slice(0, 20) : []
     const refused = blockedOf(allow, this.egressRules().block)
     if (refused.length) throw new SandboxError(`${refused.join(', ')} ${refused.length > 1 ? 'are' : 'is'} on Studio's block list (AI APIs, model hubs): ask the person to change the rules on the Test Lab page`, 403)
-    const minutes = Math.min(24 * 60, Math.max(5, Number(input.minutes) || 60))
-    const memoryGb = Math.min(32, Math.max(0.25, Number(input.memoryGb) || 4))
-    const cpus = Math.min(16, Math.max(0.5, Number(input.cpus) || 2))
-    const running = (await this.list()).filter(item => item.state === 'running')
-    if (running.length >= MAX_SANDBOXES) throw new SandboxError(`${MAX_SANDBOXES} sandboxes are running already: remove one first`, 409)
+    const { minutes, memoryGb, cpus } = await this.limits(input, caller)
     if (!(await this.deps.docker.hasImage(image))) await this.pullImage(image)
     const id = randomBytes(5).toString('hex')
     const createdAt = this.now()
@@ -158,17 +211,82 @@ export class SandboxService {
     if (network === 'internet') await this.ensureEgress()
     const containerId = await this.deps.docker.create({
       name: `studio-sandbox-${id}`, image, network: network === 'none' ? 'none' : this.egressNetwork(),
-      labels: { [LABEL_SANDBOX]: id, [LABEL_INSTANCE]: this.deps.instance, [LABEL_EXPIRES]: String(expiresAt) },
+      labels: { [LABEL_SANDBOX]: id, [LABEL_INSTANCE]: this.deps.instance, [LABEL_EXPIRES]: String(expiresAt), ...(caller.owner ? { [LABEL_OWNER]: caller.owner } : {}) },
       memoryBytes: Math.round(memoryGb * 1024 ** 3), nanoCpus: Math.round(cpus * 1e9), pidsLimit: 4096,
       ...(network === 'internet' ? { env: proxyEnv() } : {}),
     })
     const ip = network === 'internet' ? await this.deps.docker.ipOn(containerId, this.egressNetwork()).catch(() => '') : ''
     const item: Indexed = { id, containerId, ip, image, imageId: await this.deps.docker.imageId(image).catch(() => ''), network, purpose: str(input.purpose, 300),
-      createdAt, expiresAt, state: 'running', repos: [] as string[], allow }
+      createdAt, expiresAt, state: 'running', repos: [] as string[], allow, kind: 'container', owner: caller.owner || '' }
     this.change(index => { index[id] = item })
     if (allow.length) await this.refreshEgress()
     const { containerId: _c, ip: _ip, ...out } = item
     return out
+  }
+
+  /** Lifetime and size, within this Studio's limits and, for a paired Studio, what it is lent. */
+  private async limits(input: Record<string, unknown>, caller: SandboxCaller) {
+    const lent = caller.owner ? caller.limits : undefined
+    const minutes = Math.min(24 * 60, Math.max(5, Number(input.minutes) || 60))
+    const memoryGb = Math.min(lent?.memoryGb ?? 32, 32, Math.max(0.25, Number(input.memoryGb) || 4))
+    const cpus = Math.min(16, Math.max(0.5, Number(input.cpus) || 2))
+    const all = await this.list()
+    const running = all.filter(item => item.state === 'running' || item.state === 'unknown')
+    if (running.length >= MAX_SANDBOXES) throw new SandboxError(`${MAX_SANDBOXES} sandboxes are running already: remove one first`, 409)
+    if (lent && running.filter(item => item.owner === caller.owner).length >= lent.max) {
+      throw new SandboxError(`This Studio lends your Studio ${lent.max} sandbox${lent.max === 1 ? '' : 'es'} at a time: remove one first`, 409)
+    }
+    return { minutes, memoryGb, cpus }
+  }
+
+  /**
+   * A microVM through sbx (vm.ts): its own kernel and its own Docker, so an agent may run Docker
+   * and compose inside. Its network follows sbx's own policy (`sbx policy`), not Studio's proxy.
+   */
+  private async createVm(input: Record<string, unknown>, caller: SandboxCaller): Promise<SandboxInfo> {
+    const vm = this.vm()
+    if (input.network === 'none') throw new SandboxError('VM sandboxes use sbx\'s network policy and can\'t be cut off here: use a container sandbox for network: none')
+    if (input.image || input.distro) throw new SandboxError('VM sandboxes start from sbx\'s own image (Ubuntu with Docker inside): leave out distro and image, and install what you need with exec')
+    if (input.allow) throw new SandboxError('Extra sites for a VM sandbox are set on its host with `sbx policy allow network <host>`, not with allow')
+    const { minutes, memoryGb, cpus } = await this.limits(input, caller)
+    const id = randomBytes(5).toString('hex')
+    const name = `${this.vmPrefix()}${id}`
+    const createdAt = this.now()
+    try { await vm.create(name, { memoryGb, cpus }) } catch (error) {
+      await vm.remove(name).catch(() => undefined)
+      throw new SandboxError(`Could not make the VM: ${(error as Error).message}`, 502)
+    }
+    const item: Indexed = { id, containerId: name, image: 'sbx shell (microVM)', imageId: '', network: 'internet', purpose: str(input.purpose, 300),
+      createdAt, expiresAt: createdAt + minutes * 60_000, state: 'running', repos: [], allow: [], kind: 'vm', owner: caller.owner || '' }
+    this.change(index => { index[id] = item })
+    const { containerId: _c, ip: _ip, ...out } = item
+    return out
+  }
+
+  /** Unpacks a tar into `dir` inside the sandbox (copy_repo, and repos a paired Studio cloned itself). */
+  private async putTar(item: Indexed, dir: string, tar: Buffer) {
+    if (item.kind === 'vm') {
+      const done = await this.vm().exec(item.containerId, `mkdir -p '${dir.replace(/'/g, `'\\''`)}' && tar -x -C '${dir.replace(/'/g, `'\\''`)}'`, { workdir: '/', timeoutSeconds: 600, stdin: tar })
+      if (done.exitCode !== 0) throw new SandboxError(`Could not copy into the VM: ${done.output.trim().slice(-300)}`, 502)
+      return
+    }
+    await this.deps.docker.exec(item.containerId, `mkdir -p '${dir.replace(/'/g, `'\\''`)}'`, { workdir: '/', timeoutSeconds: 30 })
+    await this.deps.docker.putArchive(item.containerId, dir, tar)
+  }
+
+  /** A tar (base64) from a paired Studio, unpacked into `path` (default /work). */
+  async putArchive(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    const item = this.get(input.sandbox, caller)
+    if (item.kind === 'container') this.requireDocker()
+    const dir = input.path ? sandboxPath(input.path) : '/work'
+    const raw = str(input.tar, MAX_ARCHIVE_B64 + 1)
+    if (raw.length > MAX_ARCHIVE_B64) throw new SandboxError('That is more than 14 MB of files: copy less, or clone it inside the sandbox with exec', 413)
+    const tar = Buffer.from(raw, 'base64')
+    if (!tar.length) throw new SandboxError('Give the files as a base64 tar')
+    await this.putTar(item, dir, tar)
+    const repo = str(input.repo, 500)
+    if (repo) this.change(index => { if (index[item.id]) index[item.id].repos = [...new Set([...(index[item.id].repos || []), repo])] })
+    return { sandbox: item.id, path: dir, bytes: tar.length }
   }
 
   /** Docker Hub images come through the mirror first (Docker Hub's pull limit), then Docker Hub. */
@@ -186,40 +304,41 @@ export class SandboxService {
     }
   }
 
-  async exec(input: Record<string, unknown>) {
-    this.requireDocker()
-    const item = this.get(input.sandbox)
+  async exec(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    const item = this.get(input.sandbox, caller)
+    if (item.kind === 'container') this.requireDocker()
     const command = str(input.command, 20_000)
     if (!command.trim()) throw new SandboxError('Give the command to run')
     const timeoutSeconds = Math.min(3600, Math.max(1, Number(input.timeoutSeconds) || 300))
     const workdir = input.workdir ? sandboxPath(input.workdir) : '/work'
     const started = this.now()
-    const result = await this.deps.docker.exec(item.containerId, command, { workdir, timeoutSeconds })
+    const result = item.kind === 'vm'
+      ? await this.vm().exec(item.containerId, command, { workdir, timeoutSeconds })
+      : await this.deps.docker.exec(item.containerId, command, { workdir, timeoutSeconds })
     const out = tail(result.output)
     return { sandbox: item.id, exitCode: result.exitCode, timedOut: result.exitCode === 137 && this.now() - started >= timeoutSeconds * 1000 - 500,
       output: out.text, truncated: out.truncated }
   }
 
-  async writeFile(input: Record<string, unknown>) {
-    this.requireDocker()
-    const item = this.get(input.sandbox)
+  async writeFile(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    const item = this.get(input.sandbox, caller)
+    if (item.kind === 'container') this.requireDocker()
     const path = sandboxPath(input.path)
     const content = typeof input.content === 'string' ? input.content : ''
     if (Buffer.byteLength(content) > MAX_FILE) throw new SandboxError('Files written this way are 1 MB at most: copy a repo in instead')
     const dir = await mkdtemp(join(tmpdir(), 'studio-sandbox-put-'))
     try {
       await writeFile(join(dir, posix.basename(path)), content)
-      const tar = await pack(dir, [posix.basename(path)])
-      await this.deps.docker.exec(item.containerId, `mkdir -p '${posix.dirname(path).replace(/'/g, `'\\''`)}'`, { workdir: '/', timeoutSeconds: 30 })
-      await this.deps.docker.putArchive(item.containerId, posix.dirname(path), tar)
+      await this.putTar(item, posix.dirname(path), await pack(dir, [posix.basename(path)]))
     } finally { await rm(dir, { recursive: true, force: true }) }
     return { sandbox: item.id, path, bytes: Buffer.byteLength(content) }
   }
 
-  async readFile(input: Record<string, unknown>) {
-    this.requireDocker()
-    const item = this.get(input.sandbox)
+  async readFile(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    const item = this.get(input.sandbox, caller)
     const path = sandboxPath(input.path)
+    if (item.kind === 'vm') return this.readVmFile(item, path)
+    this.requireDocker()
     let entry = await firstEntry(await this.deps.docker.getArchive(item.containerId, path))
     if (entry.type === 'SymbolicLink') {
       // e.g. /etc/os-release: read what the link points at, inside the sandbox
@@ -233,10 +352,20 @@ export class SandboxService {
     return { sandbox: item.id, path, bytes: file.length, content: file.toString('utf8'), truncated: false }
   }
 
-  /** Clones a GitHub or forge repo on Studio's machine (with the right token) and copies it to /work/<name>. */
-  async copyRepo(input: Record<string, unknown>) {
-    this.requireDocker()
-    const item = this.get(input.sandbox)
+  private async readVmFile(item: Indexed, path: string) {
+    const q = `'${path.replace(/'/g, `'\\''`)}'`
+    // Size first, then at most 1 MB as base64, so binary files come back whole.
+    const done = await this.vm().exec(item.containerId, `if [ -d ${q} ]; then echo DIR; exit 3; fi; [ -f ${q} ] || { echo MISSING; exit 4; }; wc -c < ${q}; head -c ${MAX_FILE} ${q} | base64 | tr -d '\\n'`, { workdir: '/', timeoutSeconds: 60 })
+    if (done.exitCode === 3) throw new SandboxError(`${path} is a folder: run ls with exec instead`)
+    if (done.exitCode !== 0) throw new SandboxError(`${path} is not a regular file in the sandbox`, 404)
+    const [size, data = ''] = done.output.trim().split('\n')
+    const file = Buffer.from(data, 'base64')
+    const bytes = Number(size) || file.length
+    return { sandbox: item.id, path, bytes, content: file.toString('utf8'), truncated: bytes > MAX_FILE }
+  }
+
+  /** Clones a repo the way copy_repo does and packs it, so a paired Studio's sandbox gets it without this Studio's login going there. */
+  async packRepo(input: Record<string, unknown>): Promise<{ name: string; url: string; tar: Buffer }> {
     const url = str(input.repo, 500).trim()
     const ref = str(input.ref, 200).trim()
     if (!/^(https?:\/\/|git@|ssh:\/\/)[^\s]+$/.test(url) || url.startsWith('-')) throw new SandboxError('Give the repo as a git URL (GitHub or your forge)')
@@ -245,9 +374,18 @@ export class SandboxService {
     const dir = await mkdtemp(join(tmpdir(), 'studio-sandbox-repo-'))
     try {
       await (this.deps.clone || ((u, r, d) => this.clone(u, r, d)))(url, ref, join(dir, name))
-      const tar = await pack(dir, [name])
-      await this.deps.docker.putArchive(item.containerId, '/work', tar)
+      return { name, url, tar: await pack(dir, [name]) }
     } finally { await rm(dir, { recursive: true, force: true }) }
+  }
+
+  /** Clones a GitHub or forge repo on Studio's machine (with the right token) and copies it to /work/<name>. */
+  async copyRepo(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    // A paired Studio never gets this Studio's git login: it clones on its own side (put_archive).
+    if (caller.owner) throw new SandboxError('Paired Studios copy repos in with put_archive, cloned with their own login', 403)
+    const item = this.get(input.sandbox)
+    if (item.kind === 'container') this.requireDocker()
+    const { name, url, tar } = await this.packRepo(input)
+    await this.putTar(item, '/work', tar)
     this.change(index => { if (index[item.id]) index[item.id].repos = [...new Set([...(index[item.id].repos || []), url])] })
     return { sandbox: item.id, repo: url, path: `/work/${name}` }
   }
@@ -273,8 +411,8 @@ export class SandboxService {
     }
   }
 
-  async extend(input: Record<string, unknown>) {
-    const item = this.get(input.sandbox)
+  async extend(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    const item = this.get(input.sandbox, caller)
     const minutes = Math.min(24 * 60, Math.max(5, Number(input.minutes) || 60))
     let expiresAt = 0
     this.change(index => {
@@ -284,9 +422,10 @@ export class SandboxService {
     return { sandbox: item.id, expiresAt }
   }
 
-  async remove(input: Record<string, unknown>) {
-    const item = this.get(input.sandbox)
-    if (this.deps.docker.available()) await this.deps.docker.remove(item.containerId, this.deps.instance)
+  async remove(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    const item = this.get(input.sandbox, caller)
+    if (item.kind === 'vm') await this.vm().remove(item.containerId)
+    else if (this.deps.docker.available()) await this.deps.docker.remove(item.containerId, this.deps.instance)
     this.change(index => { delete index[item.id] })
     // Its address may go to the next sandbox: take its extra sites back.
     if (item.allow?.length) await this.refreshEgress().catch(() => undefined)
@@ -295,11 +434,12 @@ export class SandboxService {
 
   /** Removes sandboxes whose time is up, and forgets ones whose container is gone. */
   async sweep(): Promise<string[]> {
-    if (!this.deps.docker.available()) return []
+    const vmsGone = await this.sweepVms()
+    if (!this.deps.docker.available()) return vmsGone
     // Before removing anything, so the log still knows which sandbox each address was.
     await this.collectEgress().catch(() => 0)
-    const known = this.read()
-    const removed: string[] = []
+    const known = Object.fromEntries(Object.entries(this.read()).filter(([, item]) => item.kind !== 'vm'))
+    const removed: string[] = [...vmsGone]
     const live = await this.deps.docker.list(this.deps.instance)
     for (const container of live) {
       const id = container.Labels?.[LABEL_SANDBOX] || ''
@@ -321,6 +461,25 @@ export class SandboxService {
     const hadSites = [...removed, ...gone].some(id => known[id]?.allow?.length)
     this.change(index => { for (const id of [...removed, ...gone]) delete index[id] })
     if (hadSites) await this.refreshEgress().catch(() => undefined)
+    return removed
+  }
+
+  /** VMs whose time is up are removed; ones sbx no longer has are forgotten. */
+  private async sweepVms(): Promise<string[]> {
+    const vms = Object.values(this.read()).filter(item => item.kind === 'vm')
+    if (!vms.length || !this.deps.vm?.available()) return []
+    const live = await this.deps.vm.list(this.vmPrefix()).catch(() => null)
+    if (!live) return []
+    const removed: string[] = []
+    const gone: string[] = []
+    for (const item of vms) {
+      if (!live.has(item.containerId)) { if (item.createdAt < this.now() - 60_000) gone.push(item.id); continue }
+      if (item.expiresAt <= this.now()) {
+        await this.deps.vm.remove(item.containerId).then(() => removed.push(item.id), () => undefined)
+      }
+    }
+    // A VM sbx has that Studio no longer knows (made, then Studio's index lost) is left alone: sbx ls shows it.
+    this.change(index => { for (const id of [...removed, ...gone]) delete index[id] })
     return removed
   }
 
@@ -416,31 +575,35 @@ export class SandboxService {
   }
 
   /** Calls sandboxes made through the proxy, newest first: all, one sandbox's, or only refused ones. */
-  async networkLog(input: Record<string, unknown> = {}) {
+  async networkLog(input: Record<string, unknown> = {}, caller: SandboxCaller = {}) {
     await this.collectEgress().catch(() => 0)
     const sandbox = str(input.sandbox, 40)
+    if (caller.owner && sandbox) this.get(sandbox, caller)
+    const mine = caller.owner ? new Set(Object.values(this.read()).filter(item => item.owner === caller.owner).map(item => item.id)) : null
     const limit = Math.min(500, Math.max(1, Number(input.limit) || 100))
     let entries: EgressEntry[] = []
     try {
       entries = readFileSync(this.logFile(), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as EgressEntry)
     } catch { /* nothing logged yet */ }
-    const picked = entries.filter(entry => (!sandbox || entry.sandbox === sandbox) && (!input.blocked || !entry.allowed)).reverse().slice(0, limit)
+    const picked = entries.filter(entry => (!mine || mine.has(entry.sandbox)) && (!sandbox || entry.sandbox === sandbox) && (!input.blocked || !entry.allowed)).reverse().slice(0, limit)
     return { rules: this.egressRules(), calls: picked }
   }
 
   /** The agent tool: one entry point per action (bin/ekko-studio-mcp.mjs, ekko_studio_use_sandbox). */
-  async tool(action: string, input: Record<string, unknown>) {
+  async tool(action: string, input: Record<string, unknown>, caller: SandboxCaller = {}) {
     switch (action) {
-      case 'list': return { sandboxes: await this.list(), distros: DISTROS }
-      case 'create': return { sandbox: await this.create(input) }
-      case 'exec': return this.exec(input)
-      case 'write_file': return this.writeFile(input)
-      case 'read_file': return this.readFile(input)
-      case 'copy_repo': return this.copyRepo(input)
-      case 'extend': return this.extend(input)
-      case 'remove': return this.remove(input)
-      case 'network_log': return this.networkLog(input)
-      default: throw new SandboxError(`Unknown sandbox action ${action}: list, create, exec, write_file, read_file, copy_repo, extend, remove or network_log`)
+      case 'list': return { sandboxes: await this.list(caller), distros: DISTROS }
+      case 'create': return { sandbox: await this.create(input, caller) }
+      case 'exec': return this.exec(input, caller)
+      case 'write_file': return this.writeFile(input, caller)
+      case 'read_file': return this.readFile(input, caller)
+      case 'copy_repo': return this.copyRepo(input, caller)
+      case 'put_archive': return this.putArchive(input, caller)
+      case 'extend': return this.extend(input, caller)
+      case 'remove': return this.remove(input, caller)
+      case 'network_log': return this.networkLog(input, caller)
+      case 'capacity': return this.capacity()
+      default: throw new SandboxError(`Unknown sandbox action ${action}: list, create, exec, write_file, read_file, copy_repo, extend, remove, network_log or capacity`)
     }
   }
 }

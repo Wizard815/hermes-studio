@@ -24991,6 +24991,84 @@
         }
       }
     },
+    "/api/studio/sessions/cleanup/prs": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Create prs",
+        "description": "POST /api/studio/sessions/cleanup/prs",
+        "operationId": "cleanupPrs",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/studio/sessions/cleanup/save-to-wiki": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Create save-to-wiki",
+        "description": "POST /api/studio/sessions/cleanup/save-to-wiki",
+        "operationId": "cleanupSaveToWiki",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
+    "/api/studio/sessions/cleanup/summaries": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Create summaries",
+        "description": "POST /api/studio/sessions/cleanup/summaries",
+        "operationId": "cleanupSummaries",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        }
+      }
+    },
     "/api/studio/sessions/context-length": {
       "get": {
         "tags": [
@@ -25459,6 +25537,50 @@
             }
           }
         ]
+      }
+    },
+    "/api/studio/sessions/last-messages": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Create last-messages",
+        "description": "POST /api/studio/sessions/last-messages",
+        "operationId": "lastMessages",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/studio/sessions/search": {
@@ -26101,6 +26223,54 @@
           }
         },
         "x-session-share-permission": "switchModel"
+      }
+    },
+    "/api/studio/sessions/{id}/nest": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Create nest",
+        "description": "POST /api/studio/sessions/:id/nest",
+        "operationId": "setNesting",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          }
+        },
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": true
+              }
+            }
+          }
+        }
       }
     },
     "/api/studio/sessions/{id}/pin": {

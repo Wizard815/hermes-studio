@@ -15,6 +15,7 @@ import {
   setGroupProjects,
   updatePeer,
   type BridgeLogEntry,
+  type PeerLend,
   type SharedProject,
   type StudioPeer,
 } from '@/api/studio/peers'
@@ -85,7 +86,7 @@ async function pair() {
   } catch (error) { failed(error) } finally { form.saving = false }
 }
 
-async function change(peer: StudioPeer, patch: { approved?: boolean; projects?: string[]; group?: boolean }) {
+async function change(peer: StudioPeer, patch: { approved?: boolean; projects?: string[]; group?: boolean; lend?: Partial<PeerLend> }) {
   try {
     const next = await updatePeer(peer.id, patch)
     peers.value = peers.value.map(item => item.id === next.id ? next : item)
@@ -207,6 +208,20 @@ function expires(at: number): string {
             <NSwitch size="small" :value="peer.group" :data-testid="`studios-group-${peer.id}`" @update:value="(value: boolean) => change(peer, { group: value })" />
             <span>{{ t('studioGroup.member') }}</span>
           </label>
+          <label class="studios-switch">
+            <NSwitch size="small" :value="!!peer.lend?.sandboxes" :data-testid="`studios-lend-${peer.id}`" @update:value="(value: boolean) => change(peer, { lend: { sandboxes: value } })" />
+            <span>{{ t('sandbox.lend.label') }}</span>
+          </label>
+          <NSelect
+            v-if="peer.lend?.sandboxes"
+            size="small"
+            class="studios-lend-max"
+            :value="peer.lend.max"
+            :options="[1, 2, 3, 4, 6, 8].map(n => ({ label: t('sandbox.lend.max', { n }), value: n }))"
+            :aria-label="t('sandbox.lend.maxLabel')"
+            :data-testid="`studios-lend-max-${peer.id}`"
+            @update:value="(value: number) => change(peer, { lend: { max: value } })"
+          />
           <NPopconfirm @positive-click="unpair(peer)">
             <template #trigger>
               <NButton size="small" quaternary :data-testid="`studios-remove-${peer.id}`">{{ t('studios.remove') }}</NButton>
@@ -315,6 +330,7 @@ function expires(at: number): string {
 .studios-send { display: flex; gap: 6px; }
 .studios-badges { display: flex; gap: 4px; }
 .studios-state--group { color: $text-primary; }
+.studios-lend-max { width: 130px; }
 .studios-switch { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; font-size: 12px; color: $text-secondary; }
 .studios-log { margin: 0; padding: 0; list-style: none; max-height: 240px; overflow-y: auto; font-size: 13px; color: $text-primary; }
 .studios-log li { padding: 4px 0; border-bottom: var(--border-width, 1px) dashed $border-light; overflow-wrap: anywhere; }

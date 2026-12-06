@@ -35,7 +35,41 @@ export const sandboxMessages = {
         "loadFailed": "Could not load the calls: {error}. Check that Docker is reachable.",
         "reset": "Use the default lists"
       },
-      "extraSites": "Also allowed for this sandbox: {hosts}"
+      "extraSites": "Also allowed for this sandbox: {hosts}",
+      "hostDown": "{host} isn't answering: {error}",
+      "lent": "lent to a paired Studio",
+      "where": {
+        "title": "Where new sandboxes go",
+        "label": "Where",
+        "here": "This Studio",
+        "auto": "Here, or a paired Studio when full",
+        "on": "on {host}",
+        "saved": "Saved. New sandboxes go there unless an agent says otherwise."
+      },
+      "kind": {
+        "label": "Kind",
+        "container": "Container",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVMs aren't available here: {reason}"
+      },
+      "agents": {
+        "title": "Agents work in a sandbox",
+        "intro": "When this is on for a Hermes profile, every command its model runs (terminal, code, file tools) runs in a throwaway sandbox instead of on this machine. Studio skips Hermes's command prompts there, so auto and yolo runs stay safe: the sandbox is the limit.",
+        "toggle": "Work in a sandbox for {profile}",
+        "inSandbox": "in a sandbox",
+        "onHost": "on the host ({backend})",
+        "on": "{profile} now works in a sandbox. Chats that are open keep their old terminal until they restart.",
+        "off": "{profile} runs commands on the host again.",
+        "every": "every profile",
+        "allOn": "Turn on for every profile",
+        "newChats": "New profiles start without it: turn it on for them here.",
+        "saveFailed": "Could not save: {error}"
+      },
+      "lend": {
+        "label": "Lend sandboxes",
+        "max": "{n} at a time",
+        "maxLabel": "Sandboxes this Studio may have running here at once"
+      }
     }
   },
   "de": {
@@ -73,7 +107,41 @@ export const sandboxMessages = {
         "loadFailed": "Die Aufrufe konnten nicht geladen werden: {error}. Prüfe, ob Docker erreichbar ist.",
         "reset": "Standardlisten verwenden"
       },
-      "extraSites": "Für diese Sandbox zusätzlich erlaubt: {hosts}"
+      "extraSites": "Für diese Sandbox zusätzlich erlaubt: {hosts}",
+      "hostDown": "{host} antwortet nicht: {error}",
+      "lent": "an ein gekoppeltes Studio verliehen",
+      "where": {
+        "title": "Wohin neue Sandboxes kommen",
+        "label": "Wo",
+        "here": "Dieses Studio",
+        "auto": "Hier, oder ein gekoppeltes Studio, wenn voll",
+        "on": "auf {host}",
+        "saved": "Gespeichert. Neue Sandboxes kommen dorthin, außer ein Agent sagt etwas anderes."
+      },
+      "kind": {
+        "label": "Art",
+        "container": "Container",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVMs gibt es hier nicht: {reason}"
+      },
+      "agents": {
+        "title": "Agenten arbeiten in einer Sandbox",
+        "intro": "Ist das für ein Hermes-Profil an, läuft jeder Befehl seines Modells (Terminal, Code, Dateiwerkzeuge) in einer Wegwerf-Sandbox statt auf diesem Rechner. Studio überspringt dort die Befehlsabfragen von Hermes, damit Auto- und Yolo-Läufe sicher bleiben: die Sandbox ist die Grenze.",
+        "toggle": "In einer Sandbox arbeiten für {profile}",
+        "inSandbox": "in einer Sandbox",
+        "onHost": "auf dem Host ({backend})",
+        "on": "{profile} arbeitet jetzt in einer Sandbox. Offene Chats behalten ihr altes Terminal, bis sie neu starten.",
+        "off": "{profile} führt Befehle wieder auf dem Host aus.",
+        "every": "jedes Profil",
+        "allOn": "Für jedes Profil einschalten",
+        "newChats": "Neue Profile starten ohne: schalte es hier für sie ein.",
+        "saveFailed": "Konnte nicht speichern: {error}"
+      },
+      "lend": {
+        "label": "Sandboxes verleihen",
+        "max": "{n} gleichzeitig",
+        "maxLabel": "Wie viele Sandboxes dieses Studio hier gleichzeitig laufen lassen darf"
+      }
     }
   },
   "es": {
@@ -111,7 +179,41 @@ export const sandboxMessages = {
         "loadFailed": "No se pudieron cargar las llamadas: {error}. Comprueba que Docker esté accesible.",
         "reset": "Usar las listas predeterminadas"
       },
-      "extraSites": "También permitido para este sandbox: {hosts}"
+      "extraSites": "También permitido para este sandbox: {hosts}",
+      "hostDown": "{host} no responde: {error}",
+      "lent": "prestado a un Studio emparejado",
+      "where": {
+        "title": "Dónde van los sandboxes nuevos",
+        "label": "Dónde",
+        "here": "Este Studio",
+        "auto": "Aquí, o un Studio emparejado si está lleno",
+        "on": "en {host}",
+        "saved": "Guardado. Los sandboxes nuevos van allí salvo que un agente diga otra cosa."
+      },
+      "kind": {
+        "label": "Tipo",
+        "container": "Contenedor",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "Aquí no hay MicroVMs: {reason}"
+      },
+      "agents": {
+        "title": "Los agentes trabajan en un sandbox",
+        "intro": "Si está activado para un perfil de Hermes, cada comando que ejecuta su modelo (terminal, código, archivos) se ejecuta en un sandbox desechable y no en esta máquina. Studio omite allí las preguntas de Hermes, así las ejecuciones auto y yolo siguen siendo seguras: el sandbox es el límite.",
+        "toggle": "Trabajar en un sandbox para {profile}",
+        "inSandbox": "en un sandbox",
+        "onHost": "en el host ({backend})",
+        "on": "{profile} ahora trabaja en un sandbox. Los chats abiertos mantienen su terminal hasta reiniciarse.",
+        "off": "{profile} vuelve a ejecutar comandos en el host.",
+        "every": "todos los perfiles",
+        "allOn": "Activar para todos los perfiles",
+        "newChats": "Los perfiles nuevos empiezan sin esto: actívalo aquí.",
+        "saveFailed": "No se pudo guardar: {error}"
+      },
+      "lend": {
+        "label": "Prestar sandboxes",
+        "max": "{n} a la vez",
+        "maxLabel": "Cuántos sandboxes puede tener ese Studio aquí a la vez"
+      }
     }
   },
   "fr": {
@@ -149,7 +251,41 @@ export const sandboxMessages = {
         "loadFailed": "Impossible de charger les appels : {error}. Vérifiez que Docker est joignable.",
         "reset": "Utiliser les listes par défaut"
       },
-      "extraSites": "Aussi autorisé pour cette sandbox : {hosts}"
+      "extraSites": "Aussi autorisé pour cette sandbox : {hosts}",
+      "hostDown": "{host} ne répond pas : {error}",
+      "lent": "prêté à un Studio appairé",
+      "where": {
+        "title": "Où vont les nouveaux sandboxes",
+        "label": "Où",
+        "here": "Ce Studio",
+        "auto": "Ici, ou un Studio appairé si plein",
+        "on": "sur {host}",
+        "saved": "Enregistré. Les nouveaux sandboxes vont là, sauf si un agent dit autre chose."
+      },
+      "kind": {
+        "label": "Type",
+        "container": "Conteneur",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "Pas de MicroVM ici : {reason}"
+      },
+      "agents": {
+        "title": "Les agents travaillent dans un sandbox",
+        "intro": "Activé pour un profil Hermes, chaque commande de son modèle (terminal, code, fichiers) tourne dans un sandbox jetable et non sur cette machine. Studio y saute les demandes de Hermes, donc les modes auto et yolo restent sûrs : le sandbox est la limite.",
+        "toggle": "Travailler dans un sandbox pour {profile}",
+        "inSandbox": "dans un sandbox",
+        "onHost": "sur l'hôte ({backend})",
+        "on": "{profile} travaille maintenant dans un sandbox. Les chats ouverts gardent leur terminal jusqu'au redémarrage.",
+        "off": "{profile} exécute de nouveau les commandes sur l'hôte.",
+        "every": "tous les profils",
+        "allOn": "Activer pour tous les profils",
+        "newChats": "Les nouveaux profils commencent sans : activez-le ici.",
+        "saveFailed": "Échec de l'enregistrement : {error}"
+      },
+      "lend": {
+        "label": "Prêter des sandboxes",
+        "max": "{n} à la fois",
+        "maxLabel": "Nombre de sandboxes que ce Studio peut avoir ici en même temps"
+      }
     }
   },
   "pt": {
@@ -187,7 +323,41 @@ export const sandboxMessages = {
         "loadFailed": "Não foi possível carregar as chamadas: {error}. Verifique se o Docker está acessível.",
         "reset": "Usar as listas padrão"
       },
-      "extraSites": "Também permitido para este sandbox: {hosts}"
+      "extraSites": "Também permitido para este sandbox: {hosts}",
+      "hostDown": "{host} não responde: {error}",
+      "lent": "emprestado a um Studio pareado",
+      "where": {
+        "title": "Para onde vão os sandboxes novos",
+        "label": "Onde",
+        "here": "Este Studio",
+        "auto": "Aqui, ou um Studio pareado quando cheio",
+        "on": "em {host}",
+        "saved": "Salvo. Sandboxes novos vão para lá, a menos que um agente diga outra coisa."
+      },
+      "kind": {
+        "label": "Tipo",
+        "container": "Contêiner",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVMs não estão disponíveis aqui: {reason}"
+      },
+      "agents": {
+        "title": "Agentes trabalham em um sandbox",
+        "intro": "Com isto ligado para um perfil do Hermes, cada comando do modelo (terminal, código, arquivos) roda num sandbox descartável e não nesta máquina. O Studio pula ali as perguntas do Hermes, então execuções auto e yolo continuam seguras: o sandbox é o limite.",
+        "toggle": "Trabalhar em um sandbox para {profile}",
+        "inSandbox": "em um sandbox",
+        "onHost": "no host ({backend})",
+        "on": "{profile} agora trabalha em um sandbox. Chats abertos mantêm o terminal antigo até reiniciar.",
+        "off": "{profile} volta a rodar comandos no host.",
+        "every": "todos os perfis",
+        "allOn": "Ligar para todos os perfis",
+        "newChats": "Perfis novos começam sem isto: ligue aqui.",
+        "saveFailed": "Não foi possível salvar: {error}"
+      },
+      "lend": {
+        "label": "Emprestar sandboxes",
+        "max": "{n} por vez",
+        "maxLabel": "Quantos sandboxes esse Studio pode ter aqui ao mesmo tempo"
+      }
     }
   },
   "ru": {
@@ -225,7 +395,41 @@ export const sandboxMessages = {
         "loadFailed": "Не удалось загрузить запросы: {error}. Проверьте, что Docker доступен.",
         "reset": "Вернуть списки по умолчанию"
       },
-      "extraSites": "Также разрешено для этой песочницы: {hosts}"
+      "extraSites": "Также разрешено для этой песочницы: {hosts}",
+      "hostDown": "{host} не отвечает: {error}",
+      "lent": "одолжена связанной Studio",
+      "where": {
+        "title": "Где создаются новые песочницы",
+        "label": "Где",
+        "here": "Эта Studio",
+        "auto": "Здесь, или связанная Studio, если места нет",
+        "on": "на {host}",
+        "saved": "Сохранено. Новые песочницы создаются там, если агент не укажет иное."
+      },
+      "kind": {
+        "label": "Тип",
+        "container": "Контейнер",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVM здесь недоступны: {reason}"
+      },
+      "agents": {
+        "title": "Агенты работают в песочнице",
+        "intro": "Если включено для профиля Hermes, каждая команда его модели (терминал, код, файлы) выполняется в одноразовой песочнице, а не на этой машине. Studio там пропускает вопросы Hermes, поэтому режимы auto и yolo остаются безопасными: граница — сама песочница.",
+        "toggle": "Работать в песочнице для {profile}",
+        "inSandbox": "в песочнице",
+        "onHost": "на хосте ({backend})",
+        "on": "{profile} теперь работает в песочнице. Открытые чаты сохраняют старый терминал до перезапуска.",
+        "off": "{profile} снова выполняет команды на хосте.",
+        "every": "все профили",
+        "allOn": "Включить для всех профилей",
+        "newChats": "Новые профили начинают без этого: включите здесь.",
+        "saveFailed": "Не удалось сохранить: {error}"
+      },
+      "lend": {
+        "label": "Одалживать песочницы",
+        "max": "{n} одновременно",
+        "maxLabel": "Сколько песочниц эта Studio может держать здесь одновременно"
+      }
     }
   },
   "tr": {
@@ -263,7 +467,41 @@ export const sandboxMessages = {
         "loadFailed": "İstekler yüklenemedi: {error}. Docker'a ulaşılabildiğini kontrol edin.",
         "reset": "Varsayılan listeleri kullan"
       },
-      "extraSites": "Bu sanal alan için ayrıca izin verilenler: {hosts}"
+      "extraSites": "Bu sanal alan için ayrıca izin verilenler: {hosts}",
+      "hostDown": "{host} yanıt vermiyor: {error}",
+      "lent": "eşlenmiş bir Studio'ya ödünç",
+      "where": {
+        "title": "Yeni sandbox'lar nereye gider",
+        "label": "Nerede",
+        "here": "Bu Studio",
+        "auto": "Burada, doluysa eşlenmiş bir Studio",
+        "on": "{host} üzerinde",
+        "saved": "Kaydedildi. Bir ajan aksini söylemedikçe yeni sandbox'lar oraya gider."
+      },
+      "kind": {
+        "label": "Tür",
+        "container": "Konteyner",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVM burada yok: {reason}"
+      },
+      "agents": {
+        "title": "Ajanlar bir sandbox'ta çalışır",
+        "intro": "Bir Hermes profili için açıksa, modelinin çalıştırdığı her komut (terminal, kod, dosya araçları) bu makine yerine atılabilir bir sandbox'ta çalışır. Studio orada Hermes'in komut sorularını atlar; auto ve yolo çalıştırmaları güvenli kalır: sınır sandbox'tır.",
+        "toggle": "{profile} için sandbox'ta çalış",
+        "inSandbox": "sandbox'ta",
+        "onHost": "ana makinede ({backend})",
+        "on": "{profile} artık bir sandbox'ta çalışıyor. Açık sohbetler yeniden başlayana kadar eski terminali kullanır.",
+        "off": "{profile} komutları yeniden ana makinede çalıştırıyor.",
+        "every": "her profil",
+        "allOn": "Her profil için aç",
+        "newChats": "Yeni profiller bunsuz başlar: burada açın.",
+        "saveFailed": "Kaydedilemedi: {error}"
+      },
+      "lend": {
+        "label": "Sandbox ödünç ver",
+        "max": "aynı anda {n}",
+        "maxLabel": "O Studio'nun burada aynı anda çalıştırabileceği sandbox sayısı"
+      }
     }
   },
   "ar": {
@@ -301,7 +539,41 @@ export const sandboxMessages = {
         "loadFailed": "تعذّر تحميل الطلبات: {error}. تحقّق من إمكانية الوصول إلى Docker.",
         "reset": "استخدام القوائم الافتراضية"
       },
-      "extraSites": "مسموح أيضًا لهذه البيئة: {hosts}"
+      "extraSites": "مسموح أيضًا لهذه البيئة: {hosts}",
+      "hostDown": "{host} لا يستجيب: {error}",
+      "lent": "مُعار إلى Studio مقترن",
+      "where": {
+        "title": "أين تُنشأ البيئات المعزولة الجديدة",
+        "label": "أين",
+        "here": "هذا الـ Studio",
+        "auto": "هنا، أو Studio مقترن عند الامتلاء",
+        "on": "على {host}",
+        "saved": "تم الحفظ. تُنشأ البيئات الجديدة هناك ما لم يحدد الوكيل غير ذلك."
+      },
+      "kind": {
+        "label": "النوع",
+        "container": "حاوية",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "لا تتوفر MicroVM هنا: {reason}"
+      },
+      "agents": {
+        "title": "الوكلاء يعملون في بيئة معزولة",
+        "intro": "عند تشغيله لملف Hermes، يعمل كل أمر ينفذه نموذجه (الطرفية، الكود، أدوات الملفات) في بيئة معزولة مؤقتة بدلاً من هذا الجهاز. يتخطى Studio هناك أسئلة Hermes، فتبقى أوضاع auto وyolo آمنة: البيئة المعزولة هي الحد.",
+        "toggle": "العمل في بيئة معزولة لـ {profile}",
+        "inSandbox": "في بيئة معزولة",
+        "onHost": "على المضيف ({backend})",
+        "on": "{profile} يعمل الآن في بيئة معزولة. المحادثات المفتوحة تحتفظ بطرفيتها حتى تُعاد.",
+        "off": "{profile} ينفذ الأوامر على المضيف مرة أخرى.",
+        "every": "كل الملفات",
+        "allOn": "تشغيل لكل الملفات",
+        "newChats": "الملفات الجديدة تبدأ بدونه: شغّله هنا.",
+        "saveFailed": "تعذر الحفظ: {error}"
+      },
+      "lend": {
+        "label": "إعارة البيئات المعزولة",
+        "max": "{n} في الوقت نفسه",
+        "maxLabel": "عدد البيئات التي يمكن لذلك الـ Studio تشغيلها هنا في الوقت نفسه"
+      }
     }
   },
   "ja": {
@@ -339,7 +611,41 @@ export const sandboxMessages = {
         "loadFailed": "通信を読み込めませんでした: {error}。Docker に接続できるか確認してください。",
         "reset": "既定のリストに戻す"
       },
-      "extraSites": "このサンドボックスだけ追加で許可: {hosts}"
+      "extraSites": "このサンドボックスだけ追加で許可: {hosts}",
+      "hostDown": "{host} が応答しません: {error}",
+      "lent": "ペアの Studio に貸し出し中",
+      "where": {
+        "title": "新しいサンドボックスの作成先",
+        "label": "場所",
+        "here": "この Studio",
+        "auto": "ここ、満杯ならペアの Studio",
+        "on": "{host} 上",
+        "saved": "保存しました。エージェントが指定しない限り、新しいサンドボックスはそこに作られます。"
+      },
+      "kind": {
+        "label": "種類",
+        "container": "コンテナー",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "ここでは MicroVM を使えません: {reason}"
+      },
+      "agents": {
+        "title": "エージェントはサンドボックスで作業",
+        "intro": "Hermes プロファイルでオンにすると、モデルが実行するすべてのコマンド (ターミナル、コード、ファイル操作) がこのマシンではなく使い捨てのサンドボックスで動きます。そこでは Hermes の確認を省くので、auto や yolo でも安全です。限界はサンドボックスです。",
+        "toggle": "{profile} をサンドボックスで作業",
+        "inSandbox": "サンドボックス内",
+        "onHost": "ホスト上 ({backend})",
+        "on": "{profile} はサンドボックスで作業します。開いているチャットは再起動まで以前のターミナルのままです。",
+        "off": "{profile} は再びホストでコマンドを実行します。",
+        "every": "すべてのプロファイル",
+        "allOn": "すべてのプロファイルでオン",
+        "newChats": "新しいプロファイルはオフで始まります。ここでオンにしてください。",
+        "saveFailed": "保存できませんでした: {error}"
+      },
+      "lend": {
+        "label": "サンドボックスを貸す",
+        "max": "同時に {n}",
+        "maxLabel": "その Studio がここで同時に動かせるサンドボックス数"
+      }
     }
   },
   "ko": {
@@ -377,7 +683,41 @@ export const sandboxMessages = {
         "loadFailed": "요청을 불러오지 못했습니다: {error}. Docker에 연결되는지 확인하세요.",
         "reset": "기본 목록 사용"
       },
-      "extraSites": "이 샌드박스에만 추가로 허용: {hosts}"
+      "extraSites": "이 샌드박스에만 추가로 허용: {hosts}",
+      "hostDown": "{host}이(가) 응답하지 않습니다: {error}",
+      "lent": "페어링된 Studio에 빌려줌",
+      "where": {
+        "title": "새 샌드박스 위치",
+        "label": "위치",
+        "here": "이 Studio",
+        "auto": "여기, 가득 차면 페어링된 Studio",
+        "on": "{host}에서",
+        "saved": "저장했습니다. 에이전트가 따로 지정하지 않으면 새 샌드박스는 그곳에 만들어집니다."
+      },
+      "kind": {
+        "label": "종류",
+        "container": "컨테이너",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "여기서는 MicroVM을 쓸 수 없습니다: {reason}"
+      },
+      "agents": {
+        "title": "에이전트는 샌드박스에서 작업",
+        "intro": "Hermes 프로필에 켜면 모델이 실행하는 모든 명령(터미널, 코드, 파일 도구)이 이 컴퓨터가 아닌 일회용 샌드박스에서 실행됩니다. Studio는 그곳에서 Hermes의 확인을 건너뛰므로 auto와 yolo 실행도 안전합니다. 경계는 샌드박스입니다.",
+        "toggle": "{profile} 샌드박스에서 작업",
+        "inSandbox": "샌드박스 안",
+        "onHost": "호스트에서 ({backend})",
+        "on": "{profile}은(는) 이제 샌드박스에서 작업합니다. 열린 채팅은 다시 시작할 때까지 이전 터미널을 씁니다.",
+        "off": "{profile}은(는) 다시 호스트에서 명령을 실행합니다.",
+        "every": "모든 프로필",
+        "allOn": "모든 프로필에 켜기",
+        "newChats": "새 프로필은 꺼진 상태로 시작합니다. 여기서 켜세요.",
+        "saveFailed": "저장하지 못했습니다: {error}"
+      },
+      "lend": {
+        "label": "샌드박스 빌려주기",
+        "max": "동시에 {n}개",
+        "maxLabel": "그 Studio가 여기서 동시에 실행할 수 있는 샌드박스 수"
+      }
     }
   },
   "zh": {
@@ -415,7 +755,41 @@ export const sandboxMessages = {
         "loadFailed": "无法加载请求：{error}。请检查 Docker 是否可以访问。",
         "reset": "使用默认列表"
       },
-      "extraSites": "此沙盒额外允许：{hosts}"
+      "extraSites": "此沙盒额外允许：{hosts}",
+      "hostDown": "{host} 没有响应：{error}",
+      "lent": "借给了配对的 Studio",
+      "where": {
+        "title": "新沙盒放在哪里",
+        "label": "位置",
+        "here": "这个 Studio",
+        "auto": "这里，满了就用配对的 Studio",
+        "on": "在 {host}",
+        "saved": "已保存。除非智能体另行指定，新沙盒都放在那里。"
+      },
+      "kind": {
+        "label": "类型",
+        "container": "容器",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "这里不能用 MicroVM：{reason}"
+      },
+      "agents": {
+        "title": "智能体在沙盒里工作",
+        "intro": "为 Hermes 配置文件打开后，模型运行的每条命令（终端、代码、文件工具）都在一次性沙盒里运行，而不是在这台机器上。Studio 在那里跳过 Hermes 的确认，所以 auto 和 yolo 也安全：边界就是沙盒。",
+        "toggle": "{profile} 在沙盒里工作",
+        "inSandbox": "在沙盒里",
+        "onHost": "在主机上（{backend}）",
+        "on": "{profile} 现在在沙盒里工作。已打开的聊天在重启前仍用旧终端。",
+        "off": "{profile} 重新在主机上运行命令。",
+        "every": "所有配置文件",
+        "allOn": "为所有配置文件打开",
+        "newChats": "新配置文件默认关闭：在这里打开。",
+        "saveFailed": "无法保存：{error}"
+      },
+      "lend": {
+        "label": "借出沙盒",
+        "max": "同时 {n} 个",
+        "maxLabel": "那个 Studio 在这里同时能运行的沙盒数"
+      }
     }
   },
   "zh-TW": {
@@ -453,7 +827,41 @@ export const sandboxMessages = {
         "loadFailed": "無法載入請求：{error}。請確認可以連到 Docker。",
         "reset": "使用預設清單"
       },
-      "extraSites": "此沙盒額外允許：{hosts}"
+      "extraSites": "此沙盒額外允許：{hosts}",
+      "hostDown": "{host} 沒有回應：{error}",
+      "lent": "借給了配對的 Studio",
+      "where": {
+        "title": "新沙盒放在哪裡",
+        "label": "位置",
+        "here": "這個 Studio",
+        "auto": "這裡，滿了就用配對的 Studio",
+        "on": "在 {host}",
+        "saved": "已儲存。除非智慧體另行指定，新沙盒都放在那裡。"
+      },
+      "kind": {
+        "label": "類型",
+        "container": "容器",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "這裡不能用 MicroVM：{reason}"
+      },
+      "agents": {
+        "title": "智慧體在沙盒裡工作",
+        "intro": "為 Hermes 設定檔開啟後，模型執行的每條指令（終端機、程式碼、檔案工具）都在一次性沙盒裡執行，而不是在這台機器上。Studio 在那裡略過 Hermes 的確認，所以 auto 和 yolo 也安全：邊界就是沙盒。",
+        "toggle": "{profile} 在沙盒裡工作",
+        "inSandbox": "在沙盒裡",
+        "onHost": "在主機上（{backend}）",
+        "on": "{profile} 現在在沙盒裡工作。已開啟的聊天在重啟前仍用舊終端機。",
+        "off": "{profile} 重新在主機上執行指令。",
+        "every": "所有設定檔",
+        "allOn": "為所有設定檔開啟",
+        "newChats": "新設定檔預設關閉：在這裡開啟。",
+        "saveFailed": "無法儲存：{error}"
+      },
+      "lend": {
+        "label": "借出沙盒",
+        "max": "同時 {n} 個",
+        "maxLabel": "那個 Studio 在這裡同時能執行的沙盒數"
+      }
     }
   }
 }

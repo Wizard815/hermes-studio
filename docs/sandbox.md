@@ -1,6 +1,6 @@
 # Sandboxes
 
-Throwaway Linux containers on the Studio machine. An agent makes one when a
+Throwaway Linux containers or microVMs, on this Studio or on a paired one. An agent makes one when a
 clean or different system helps: trying installs without clutter, running a
 build on another distro, reproducing a bug from scratch, or running code it
 doesn't trust yet. The model decides when to use one; nothing is gated.
@@ -91,8 +91,9 @@ to an allowed site look the same, which is why the allowlist is the default.
 
 | Action | Fields |
 | --- | --- |
-| list | The sandboxes and the distro presets |
-| create | `distro` or `image`, `network`, `minutes`, `memoryGb`, `cpus`, `purpose`, `allow` (extra sites for this sandbox) |
+| list | The sandboxes here and on paired Studios (each with `host`), and the distro presets |
+| capacity | What this Studio can make (`kinds`: container, vm), how many run, how many more fit, and why VMs can't be made (`vm`) |
+| create | `where` (`here`, `auto` or a paired Studio's name), `kind` (`container` or `vm`), `distro` or `image`, `network`, `minutes`, `memoryGb`, `cpus`, `purpose`, `allow` (extra sites for this sandbox). Without `where` and `kind`, the saved defaults apply |
 | exec | `sandbox`, `command` (run with `sh -c`), `workdir` (default `/work`), `timeoutSeconds` (default 300, up to 3600). Returns `exitCode`, `timedOut` and the last 64 KB of output |
 | write_file / read_file | `sandbox`, `path` (absolute), `content` (up to 1 MB) |
 | copy_repo | `sandbox`, `repo` (GitHub or forge git URL), `ref`. Cloned on the Studio machine with its own GitHub or forge login, copied to `/work/NAME`. The token never goes into the sandbox |
@@ -102,8 +103,96 @@ to an allowed site look the same, which is why the allowlist is the default.
 
 The HTTP routes are `GET /api/studio/sandbox`, `DELETE /api/studio/sandbox/:id`,
 `POST /api/studio/sandbox/tool/:action`, `GET`/`PUT /api/studio/sandbox/egress`
-(the rules) and `GET /api/studio/sandbox/network-log?sandbox=&blocked=1&limit=`,
-super admins only.
+(the rules), `GET`/`PUT /api/studio/sandbox/placement` (where new sandboxes go),
+`GET`/`PUT /api/studio/sandbox/agents` (agents work in a sandbox) and
+`GET /api/studio/sandbox/network-log?sandbox=&blocked=1&limit=`, super admins only.
+
+## VM sandboxes
+
+`kind: "vm"` makes a microVM with Docker Sandboxes' `sbx` instead of a
+container. It has its own kernel and its own Docker inside, so an agent may run
+`docker build` and `docker compose up` there, for example to stand up a whole
+app with its fakes as a demo. Nothing reaches this machine's Docker.
+
+- Studio runs only `sbx create --name studio-vm-<instance>-<id> shell` (no
+  folder mounted), `sbx exec`, `sbx ls` and `sbx rm --force`. Files go in and
+  out through `sbx exec -i` (stdin), never `sbx cp`.
+- sbx runs on Ubuntu 24.04 or newer with KVM. It can't run on Unraid itself,
+  so Studio's container there reaches it through `STUDIO_SBX`:
+  - `STUDIO_SBX` unset: the `sbx` command on Studio's own machine.
+  - `STUDIO_SBX="ssh -T studio@vm-host sbx"`: sbx on another machine (an Ubuntu
+    VM on Unraid, or the Hermes box). Use an SSH key that may only run sbx.
+  - `STUDIO_SBX=off`: no VMs.
+- Set it up on that machine with `scripts/install-sbx.sh` (installs sbx, checks
+  KVM, picks the `balanced` network policy). Then run `sbx login` once there:
+  sbx needs a Docker account. Local sandboxes are free.
+- A VM's network follows sbx's own policy (`sbx policy ls`, `sbx policy allow
+  network <host>`), not Studio's proxy, and its calls are not in Studio's
+  network log. A VM takes no `distro`, `image`, `allow` or `network: none`:
+  use a container sandbox for those.
+- The Test Lab card shows why VMs can't be made when sbx is missing.
+
+## On another Studio
+
+A Studio short on room (the Codebox, a laptop) can make its sandboxes on a
+paired Studio ([projects.md](projects.md#federation)), and the other way round.
+
+1. Pair the two Studios under Projects → Studios.
+2. On the Studio that has the room, turn on **Lend sandboxes** for the other
+   one and pick how many it may have at a time (default 2, memory 8 GB each).
+   Nothing is lent until you do.
+3. Agents pass `where: "<that Studio's name>"`, or `where: "auto"` (here when
+   there is room for that kind, else the first paired Studio that lends one),
+   or you set it as the default under **Where new sandboxes go**.
+
+How it stays safe:
+
+- Every request crosses the same signed link as projects (each Studio's device
+  key, a fresh nonce, a 5-minute window). The sandbox itself can't reach
+  either Studio: its LAN access is refused as always.
+- The lending Studio checks its own switch and limits on every call. A paired
+  Studio sees and touches only the sandboxes it made there.
+- `copy_repo` clones on the asking Studio with its own login and sends only the
+  files (`put_archive`, 14 MB at most). The lending Studio's tokens never serve
+  the other Studio.
+- Both Studios show the sandbox: the asking one with its `host`, the lending
+  one marked "lent", and each Studio's bridge log has the create and remove.
+
+Studio checks every 10 minutes for remote sandboxes their Studio removed.
+
+## Agents work in a sandbox
+
+Test Lab → **Agents work in a sandbox** turns it on per Hermes profile (or for
+every profile). Studio then installs the `studio_sandbox` terminal backend into
+the profile (`<profile>/plugins/studio_sandbox`) and sets
+`terminal.backend: studio_sandbox`. Every command the profile's model runs
+(the terminal tool, `execute_code`, the file tools) then runs in a sandbox
+instead of on the machine Hermes runs on:
+
+- one sandbox per Hermes session, made on its first command and removed when
+  the session ends (Hermes's idle reaping, or Hermes exiting); Studio removes
+  any that are left when their time is up (default 2 hours, extended while the
+  session works);
+- where and kind come from the profile's settings (`here`, `auto` or a paired
+  Studio; container or VM), saved in config.yaml under
+  `terminal.studio_sandbox`;
+- Hermes skips its dangerous-command prompts there (`skip_container_guards`),
+  because the sandbox holds nothing from the host. That is what makes auto and
+  yolo runs safe: the sandbox is the limit, not the prompt;
+- Studio's token stays on the Hermes side: the backend talks to Studio, the
+  sandbox never sees it.
+
+Turning it off puts the profile's old backend back (kept in
+`terminal.studio_sandbox.previous_backend`). Chats already open keep their old
+terminal until Hermes restarts them. New profiles start with it off.
+
+What goes wrong: if Studio isn't running, every command fails with "Hermes
+Studio at … isn't answering". Start Studio, or turn it off for that profile. A
+one-shot `hermes chat -q` exits without cleanup, so its sandbox stays until its
+time is up.
+
+Coding agents (Claude Code, Codex, ...) have their own version of this: clean
+rooms ([cleanroom.md](cleanroom.md)).
 
 ## Setup
 
@@ -123,12 +212,19 @@ Docker (`DOCKER_HOST`, then `/var/run/docker.sock`).
 
 The list of sandboxes is in `<Studio home>/sandbox/sandboxes.json`.
 
-## Sandboxes or forge runners
+## Container, VM or forge runner
 
-A sandbox runs on the Studio machine and has no GPU. For GPU work, or to run
-something on your own Forgejo runners like CI, Hermes uses the `forgejo`
-skill: `job run --runner gpu -- COMMAND` or `--runner ubuntu-latest`. See
-[forge](forge.md).
+| Use | When |
+| --- | --- |
+| Container sandbox | Quick and any distro: try installs, build on another distro, run untrusted code. Internet only through the allowlist proxy, every call logged. |
+| VM sandbox | A demo environment: Docker and compose inside (stand up an app with its fakes, open it in the Browser panel), or code that needs a full machine. |
+| Forge runner job | Repeatable jobs whose results should stay with a commit, and GPU work. Hermes uses the `forgejo` skill: `job run --runner gpu -- COMMAND` or `--runner ubuntu-latest`. See [forge](forge.md). |
+
+Neither sandbox kind has a GPU.
+
+A Forgejo runner that needs Docker for its jobs can live inside a VM
+sandbox's machine instead of on Unraid: the jobs then get a full Docker that
+can't reach Unraid's. Don't give a runner the host's Docker socket.
 
 ## What goes wrong
 
@@ -160,3 +256,14 @@ skill: `job run --runner gpu -- COMMAND` or `--runner ubuntu-latest`. See
   the call waits up to the limit plus 15 seconds.
 - **Nothing installs with `network: none`**: that's the point. Make it with
   `internet` instead.
+- **"VM sandboxes need Docker Sandboxes (sbx)"**: sbx isn't installed where
+  `STUDIO_SBX` points, or that machine has no KVM. Run
+  `scripts/install-sbx.sh` there. Studio checks once per start: restart Studio
+  after installing.
+- **"… does not lend sandboxes to your Studio"**: turn on Lend sandboxes for
+  this Studio on the other one (Projects → Studios).
+- **"This Studio lends your Studio N sandboxes at a time"**: remove one, or
+  raise the number on the lending Studio.
+- **A remote sandbox shows "not answering"**: the other Studio is off or
+  unreachable. Its sandboxes are still there and are removed when their time
+  is up.

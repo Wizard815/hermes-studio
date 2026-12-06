@@ -1,10 +1,12 @@
 ---
 name: sandbox
-description: Try things in a throwaway Linux container on the Studio machine (any distro, internet or offline), or on the forge's runners for GPU and CI-like jobs.
+description: Try things in a throwaway Linux container or microVM (on this Studio or a paired one), or on the forge's runners for GPU and CI-like jobs.
 metadata:
   keywords:
     - sandbox
     - throwaway container
+    - microvm
+    - docker compose demo
     - clean environment
     - try on another distro
     - test install
@@ -33,6 +35,18 @@ You decide. A sandbox helps when:
   the internet.
 
 Skip it for ordinary commands in the project you are working on.
+
+## Which kind, and where
+
+- `kind: "container"` (default): quick, any distro, internet only through the
+  allowlist proxy.
+- `kind: "vm"`: a microVM with its own Docker inside. Use it when you need
+  `docker` or `docker compose` (a demo of a whole app with its fakes), or a
+  full machine. It takes no `distro` or `image`. `capacity` says whether this
+  Studio can make VMs.
+- `where: "auto"` puts it here when there is room, else on a paired Studio that
+  lends sandboxes. `where: "<name>"` picks that Studio. Everything else works
+  the same; results say which `host` ran it.
 
 ## How to run
 

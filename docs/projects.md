@@ -261,6 +261,9 @@ coordinator.
 Two Studios on your LAN or Tailscale can pair and share projects. Open
 **Projects → Studios** (the two-squares button next to New project).
 
+Paired Studios can also lend each other sandboxes (the **Lend sandboxes**
+switch, off by default): see [sandbox.md](sandbox.md#on-another-studio).
+
 1. On Studio A, **Make a pairing code**. It lasts 5 minutes and works once;
    only its hash is stored.
 2. On Studio B, type A's address (like `http://studio-a.tailnet.ts.net:8648`),
