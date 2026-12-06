@@ -35,7 +35,65 @@ export const sandboxMessages = {
         "loadFailed": "Could not load the calls: {error}. Check that Docker is reachable.",
         "reset": "Use the default lists"
       },
-      "extraSites": "Also allowed for this sandbox: {hosts}"
+      "extraSites": "Also allowed for this sandbox: {hosts}",
+      "hostDown": "{host} isn't answering: {error}",
+      "lent": "lent to a paired Studio",
+      "where": {
+        "title": "Where new sandboxes go",
+        "label": "Where",
+        "here": "This Studio",
+        "auto": "Here, or a paired Studio when full",
+        "on": "on {host}",
+        "saved": "Saved. New sandboxes go there unless an agent says otherwise."
+      },
+      "kind": {
+        "label": "Kind",
+        "container": "Container",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVMs aren't available here: {reason}"
+      },
+      "agents": {
+        "title": "Agents work in a sandbox",
+        "intro": "When this is on for a Hermes profile, every command its model runs (terminal, code, file tools) runs in a throwaway sandbox instead of on this machine. Studio skips Hermes's command prompts there, so auto and yolo runs stay safe: the sandbox is the limit.",
+        "toggle": "Work in a sandbox for {profile}",
+        "inSandbox": "in a sandbox",
+        "onHost": "on the host ({backend})",
+        "on": "{profile} now works in a sandbox. Chats that are open keep their old terminal until they restart.",
+        "off": "{profile} runs commands on the host again.",
+        "every": "every profile",
+        "allOn": "Turn on for every profile",
+        "newChats": "New profiles start without it: turn it on for them here.",
+        "saveFailed": "Could not save: {error}",
+        "keep": "Keep for",
+        "keepDays": "{n} days",
+        "keepNote": "Each chat keeps its own sandbox. It pauses when the chat is idle and starts again on the next command. It is removed this long after the last command; /work is saved first and comes back in the chat's next sandbox."
+      },
+      "lend": {
+        "label": "Lend sandboxes",
+        "max": "{n} at a time",
+        "maxLabel": "Sandboxes this Studio may have running here at once"
+      },
+      "state": {
+        "exited": "paused",
+        "paused": "paused"
+      },
+      "history": {
+        "title": "History",
+        "intro": "What happened to each sandbox, kept after it is gone.",
+        "show": "Show history",
+        "hide": "Hide history",
+        "empty": "Nothing has happened yet.",
+        "events": {
+          "created": "made",
+          "resumed": "started again",
+          "paused": "paused",
+          "exec": "ran",
+          "saved": "/work saved",
+          "not_saved": "/work not saved",
+          "restored": "/work restored",
+          "removed": "removed"
+        }
+      }
     }
   },
   "de": {
@@ -73,7 +131,65 @@ export const sandboxMessages = {
         "loadFailed": "Die Aufrufe konnten nicht geladen werden: {error}. Prüfe, ob Docker erreichbar ist.",
         "reset": "Standardlisten verwenden"
       },
-      "extraSites": "Für diese Sandbox zusätzlich erlaubt: {hosts}"
+      "extraSites": "Für diese Sandbox zusätzlich erlaubt: {hosts}",
+      "hostDown": "{host} antwortet nicht: {error}",
+      "lent": "an ein gekoppeltes Studio verliehen",
+      "where": {
+        "title": "Wohin neue Sandboxes kommen",
+        "label": "Wo",
+        "here": "Dieses Studio",
+        "auto": "Hier, oder ein gekoppeltes Studio, wenn voll",
+        "on": "auf {host}",
+        "saved": "Gespeichert. Neue Sandboxes kommen dorthin, außer ein Agent sagt etwas anderes."
+      },
+      "kind": {
+        "label": "Art",
+        "container": "Container",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVMs gibt es hier nicht: {reason}"
+      },
+      "agents": {
+        "title": "Agenten arbeiten in einer Sandbox",
+        "intro": "Ist das für ein Hermes-Profil an, läuft jeder Befehl seines Modells (Terminal, Code, Dateiwerkzeuge) in einer Wegwerf-Sandbox statt auf diesem Rechner. Studio überspringt dort die Befehlsabfragen von Hermes, damit Auto- und Yolo-Läufe sicher bleiben: die Sandbox ist die Grenze.",
+        "toggle": "In einer Sandbox arbeiten für {profile}",
+        "inSandbox": "in einer Sandbox",
+        "onHost": "auf dem Host ({backend})",
+        "on": "{profile} arbeitet jetzt in einer Sandbox. Offene Chats behalten ihr altes Terminal, bis sie neu starten.",
+        "off": "{profile} führt Befehle wieder auf dem Host aus.",
+        "every": "jedes Profil",
+        "allOn": "Für jedes Profil einschalten",
+        "newChats": "Neue Profile starten ohne: schalte es hier für sie ein.",
+        "saveFailed": "Konnte nicht speichern: {error}",
+        "keep": "Behalten",
+        "keepDays": "{n} Tage",
+        "keepNote": "Jeder Chat hat seine eigene Sandbox. Sie pausiert, wenn der Chat ruht, und startet beim nächsten Befehl wieder. Sie wird so lange nach dem letzten Befehl entfernt; /work wird vorher gesichert und kommt in der nächsten Sandbox des Chats zurück."
+      },
+      "lend": {
+        "label": "Sandboxes verleihen",
+        "max": "{n} gleichzeitig",
+        "maxLabel": "Wie viele Sandboxes dieses Studio hier gleichzeitig laufen lassen darf"
+      },
+      "state": {
+        "exited": "pausiert",
+        "paused": "pausiert"
+      },
+      "history": {
+        "title": "Verlauf",
+        "intro": "Was mit jeder Sandbox passiert ist, auch nachdem sie weg ist.",
+        "show": "Verlauf zeigen",
+        "hide": "Verlauf ausblenden",
+        "empty": "Noch nichts passiert.",
+        "events": {
+          "created": "erstellt",
+          "resumed": "wieder gestartet",
+          "paused": "pausiert",
+          "exec": "ausgeführt",
+          "saved": "/work gesichert",
+          "not_saved": "/work nicht gesichert",
+          "restored": "/work wiederhergestellt",
+          "removed": "entfernt"
+        }
+      }
     }
   },
   "es": {
@@ -111,7 +227,65 @@ export const sandboxMessages = {
         "loadFailed": "No se pudieron cargar las llamadas: {error}. Comprueba que Docker esté accesible.",
         "reset": "Usar las listas predeterminadas"
       },
-      "extraSites": "También permitido para este sandbox: {hosts}"
+      "extraSites": "También permitido para este sandbox: {hosts}",
+      "hostDown": "{host} no responde: {error}",
+      "lent": "prestado a un Studio emparejado",
+      "where": {
+        "title": "Dónde van los sandboxes nuevos",
+        "label": "Dónde",
+        "here": "Este Studio",
+        "auto": "Aquí, o un Studio emparejado si está lleno",
+        "on": "en {host}",
+        "saved": "Guardado. Los sandboxes nuevos van allí salvo que un agente diga otra cosa."
+      },
+      "kind": {
+        "label": "Tipo",
+        "container": "Contenedor",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "Aquí no hay MicroVMs: {reason}"
+      },
+      "agents": {
+        "title": "Los agentes trabajan en un sandbox",
+        "intro": "Si está activado para un perfil de Hermes, cada comando que ejecuta su modelo (terminal, código, archivos) se ejecuta en un sandbox desechable y no en esta máquina. Studio omite allí las preguntas de Hermes, así las ejecuciones auto y yolo siguen siendo seguras: el sandbox es el límite.",
+        "toggle": "Trabajar en un sandbox para {profile}",
+        "inSandbox": "en un sandbox",
+        "onHost": "en el host ({backend})",
+        "on": "{profile} ahora trabaja en un sandbox. Los chats abiertos mantienen su terminal hasta reiniciarse.",
+        "off": "{profile} vuelve a ejecutar comandos en el host.",
+        "every": "todos los perfiles",
+        "allOn": "Activar para todos los perfiles",
+        "newChats": "Los perfiles nuevos empiezan sin esto: actívalo aquí.",
+        "saveFailed": "No se pudo guardar: {error}",
+        "keep": "Conservar",
+        "keepDays": "{n} días",
+        "keepNote": "Cada chat tiene su propio sandbox. Se pausa cuando el chat está inactivo y arranca de nuevo con el siguiente comando. Se elimina este tiempo después del último comando; /work se guarda antes y vuelve en el siguiente sandbox del chat."
+      },
+      "lend": {
+        "label": "Prestar sandboxes",
+        "max": "{n} a la vez",
+        "maxLabel": "Cuántos sandboxes puede tener ese Studio aquí a la vez"
+      },
+      "state": {
+        "exited": "en pausa",
+        "paused": "en pausa"
+      },
+      "history": {
+        "title": "Historial",
+        "intro": "Lo que pasó con cada sandbox, guardado aunque ya no exista.",
+        "show": "Ver historial",
+        "hide": "Ocultar historial",
+        "empty": "Aún no ha pasado nada.",
+        "events": {
+          "created": "creado",
+          "resumed": "arrancado de nuevo",
+          "paused": "pausado",
+          "exec": "ejecutó",
+          "saved": "/work guardado",
+          "not_saved": "/work no guardado",
+          "restored": "/work restaurado",
+          "removed": "eliminado"
+        }
+      }
     }
   },
   "fr": {
@@ -149,7 +323,65 @@ export const sandboxMessages = {
         "loadFailed": "Impossible de charger les appels : {error}. Vérifiez que Docker est joignable.",
         "reset": "Utiliser les listes par défaut"
       },
-      "extraSites": "Aussi autorisé pour cette sandbox : {hosts}"
+      "extraSites": "Aussi autorisé pour cette sandbox : {hosts}",
+      "hostDown": "{host} ne répond pas : {error}",
+      "lent": "prêté à un Studio appairé",
+      "where": {
+        "title": "Où vont les nouveaux sandboxes",
+        "label": "Où",
+        "here": "Ce Studio",
+        "auto": "Ici, ou un Studio appairé si plein",
+        "on": "sur {host}",
+        "saved": "Enregistré. Les nouveaux sandboxes vont là, sauf si un agent dit autre chose."
+      },
+      "kind": {
+        "label": "Type",
+        "container": "Conteneur",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "Pas de MicroVM ici : {reason}"
+      },
+      "agents": {
+        "title": "Les agents travaillent dans un sandbox",
+        "intro": "Activé pour un profil Hermes, chaque commande de son modèle (terminal, code, fichiers) tourne dans un sandbox jetable et non sur cette machine. Studio y saute les demandes de Hermes, donc les modes auto et yolo restent sûrs : le sandbox est la limite.",
+        "toggle": "Travailler dans un sandbox pour {profile}",
+        "inSandbox": "dans un sandbox",
+        "onHost": "sur l'hôte ({backend})",
+        "on": "{profile} travaille maintenant dans un sandbox. Les chats ouverts gardent leur terminal jusqu'au redémarrage.",
+        "off": "{profile} exécute de nouveau les commandes sur l'hôte.",
+        "every": "tous les profils",
+        "allOn": "Activer pour tous les profils",
+        "newChats": "Les nouveaux profils commencent sans : activez-le ici.",
+        "saveFailed": "Échec de l'enregistrement : {error}",
+        "keep": "Garder",
+        "keepDays": "{n} jours",
+        "keepNote": "Chaque chat a son propre bac à sable. Il se met en pause quand le chat est inactif et redémarre à la commande suivante. Il est supprimé ce délai après la dernière commande ; /work est sauvegardé avant et revient dans le prochain bac à sable du chat."
+      },
+      "lend": {
+        "label": "Prêter des sandboxes",
+        "max": "{n} à la fois",
+        "maxLabel": "Nombre de sandboxes que ce Studio peut avoir ici en même temps"
+      },
+      "state": {
+        "exited": "en pause",
+        "paused": "en pause"
+      },
+      "history": {
+        "title": "Historique",
+        "intro": "Ce qui est arrivé à chaque bac à sable, gardé après sa suppression.",
+        "show": "Voir l’historique",
+        "hide": "Masquer l’historique",
+        "empty": "Rien ne s’est encore passé.",
+        "events": {
+          "created": "créé",
+          "resumed": "redémarré",
+          "paused": "mis en pause",
+          "exec": "a exécuté",
+          "saved": "/work sauvegardé",
+          "not_saved": "/work non sauvegardé",
+          "restored": "/work restauré",
+          "removed": "supprimé"
+        }
+      }
     }
   },
   "pt": {
@@ -187,7 +419,65 @@ export const sandboxMessages = {
         "loadFailed": "Não foi possível carregar as chamadas: {error}. Verifique se o Docker está acessível.",
         "reset": "Usar as listas padrão"
       },
-      "extraSites": "Também permitido para este sandbox: {hosts}"
+      "extraSites": "Também permitido para este sandbox: {hosts}",
+      "hostDown": "{host} não responde: {error}",
+      "lent": "emprestado a um Studio pareado",
+      "where": {
+        "title": "Para onde vão os sandboxes novos",
+        "label": "Onde",
+        "here": "Este Studio",
+        "auto": "Aqui, ou um Studio pareado quando cheio",
+        "on": "em {host}",
+        "saved": "Salvo. Sandboxes novos vão para lá, a menos que um agente diga outra coisa."
+      },
+      "kind": {
+        "label": "Tipo",
+        "container": "Contêiner",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVMs não estão disponíveis aqui: {reason}"
+      },
+      "agents": {
+        "title": "Agentes trabalham em um sandbox",
+        "intro": "Com isto ligado para um perfil do Hermes, cada comando do modelo (terminal, código, arquivos) roda num sandbox descartável e não nesta máquina. O Studio pula ali as perguntas do Hermes, então execuções auto e yolo continuam seguras: o sandbox é o limite.",
+        "toggle": "Trabalhar em um sandbox para {profile}",
+        "inSandbox": "em um sandbox",
+        "onHost": "no host ({backend})",
+        "on": "{profile} agora trabalha em um sandbox. Chats abertos mantêm o terminal antigo até reiniciar.",
+        "off": "{profile} volta a rodar comandos no host.",
+        "every": "todos os perfis",
+        "allOn": "Ligar para todos os perfis",
+        "newChats": "Perfis novos começam sem isto: ligue aqui.",
+        "saveFailed": "Não foi possível salvar: {error}",
+        "keep": "Manter por",
+        "keepDays": "{n} dias",
+        "keepNote": "Cada chat tem o seu próprio sandbox. Ele pausa quando o chat está parado e volta no próximo comando. É removido esse tempo depois do último comando; /work é salvo antes e volta no próximo sandbox do chat."
+      },
+      "lend": {
+        "label": "Emprestar sandboxes",
+        "max": "{n} por vez",
+        "maxLabel": "Quantos sandboxes esse Studio pode ter aqui ao mesmo tempo"
+      },
+      "state": {
+        "exited": "pausado",
+        "paused": "pausado"
+      },
+      "history": {
+        "title": "Histórico",
+        "intro": "O que aconteceu com cada sandbox, guardado mesmo depois de removido.",
+        "show": "Mostrar histórico",
+        "hide": "Ocultar histórico",
+        "empty": "Nada aconteceu ainda.",
+        "events": {
+          "created": "criado",
+          "resumed": "iniciado de novo",
+          "paused": "pausado",
+          "exec": "executou",
+          "saved": "/work salvo",
+          "not_saved": "/work não salvo",
+          "restored": "/work restaurado",
+          "removed": "removido"
+        }
+      }
     }
   },
   "ru": {
@@ -225,7 +515,65 @@ export const sandboxMessages = {
         "loadFailed": "Не удалось загрузить запросы: {error}. Проверьте, что Docker доступен.",
         "reset": "Вернуть списки по умолчанию"
       },
-      "extraSites": "Также разрешено для этой песочницы: {hosts}"
+      "extraSites": "Также разрешено для этой песочницы: {hosts}",
+      "hostDown": "{host} не отвечает: {error}",
+      "lent": "одолжена связанной Studio",
+      "where": {
+        "title": "Где создаются новые песочницы",
+        "label": "Где",
+        "here": "Эта Studio",
+        "auto": "Здесь, или связанная Studio, если места нет",
+        "on": "на {host}",
+        "saved": "Сохранено. Новые песочницы создаются там, если агент не укажет иное."
+      },
+      "kind": {
+        "label": "Тип",
+        "container": "Контейнер",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVM здесь недоступны: {reason}"
+      },
+      "agents": {
+        "title": "Агенты работают в песочнице",
+        "intro": "Если включено для профиля Hermes, каждая команда его модели (терминал, код, файлы) выполняется в одноразовой песочнице, а не на этой машине. Studio там пропускает вопросы Hermes, поэтому режимы auto и yolo остаются безопасными: граница — сама песочница.",
+        "toggle": "Работать в песочнице для {profile}",
+        "inSandbox": "в песочнице",
+        "onHost": "на хосте ({backend})",
+        "on": "{profile} теперь работает в песочнице. Открытые чаты сохраняют старый терминал до перезапуска.",
+        "off": "{profile} снова выполняет команды на хосте.",
+        "every": "все профили",
+        "allOn": "Включить для всех профилей",
+        "newChats": "Новые профили начинают без этого: включите здесь.",
+        "saveFailed": "Не удалось сохранить: {error}",
+        "keep": "Хранить",
+        "keepDays": "{n} дн.",
+        "keepNote": "У каждого чата своя песочница. Она приостанавливается, когда чат простаивает, и запускается снова при следующей команде. Она удаляется через это время после последней команды; /work сохраняется заранее и возвращается в следующей песочнице чата."
+      },
+      "lend": {
+        "label": "Одалживать песочницы",
+        "max": "{n} одновременно",
+        "maxLabel": "Сколько песочниц эта Studio может держать здесь одновременно"
+      },
+      "state": {
+        "exited": "на паузе",
+        "paused": "на паузе"
+      },
+      "history": {
+        "title": "История",
+        "intro": "Что происходило с каждой песочницей; хранится и после удаления.",
+        "show": "Показать историю",
+        "hide": "Скрыть историю",
+        "empty": "Пока ничего не произошло.",
+        "events": {
+          "created": "создана",
+          "resumed": "запущена снова",
+          "paused": "на паузе",
+          "exec": "выполнено",
+          "saved": "/work сохранён",
+          "not_saved": "/work не сохранён",
+          "restored": "/work восстановлен",
+          "removed": "удалена"
+        }
+      }
     }
   },
   "tr": {
@@ -263,7 +611,65 @@ export const sandboxMessages = {
         "loadFailed": "İstekler yüklenemedi: {error}. Docker'a ulaşılabildiğini kontrol edin.",
         "reset": "Varsayılan listeleri kullan"
       },
-      "extraSites": "Bu sanal alan için ayrıca izin verilenler: {hosts}"
+      "extraSites": "Bu sanal alan için ayrıca izin verilenler: {hosts}",
+      "hostDown": "{host} yanıt vermiyor: {error}",
+      "lent": "eşlenmiş bir Studio'ya ödünç",
+      "where": {
+        "title": "Yeni sandbox'lar nereye gider",
+        "label": "Nerede",
+        "here": "Bu Studio",
+        "auto": "Burada, doluysa eşlenmiş bir Studio",
+        "on": "{host} üzerinde",
+        "saved": "Kaydedildi. Bir ajan aksini söylemedikçe yeni sandbox'lar oraya gider."
+      },
+      "kind": {
+        "label": "Tür",
+        "container": "Konteyner",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "MicroVM burada yok: {reason}"
+      },
+      "agents": {
+        "title": "Ajanlar bir sandbox'ta çalışır",
+        "intro": "Bir Hermes profili için açıksa, modelinin çalıştırdığı her komut (terminal, kod, dosya araçları) bu makine yerine atılabilir bir sandbox'ta çalışır. Studio orada Hermes'in komut sorularını atlar; auto ve yolo çalıştırmaları güvenli kalır: sınır sandbox'tır.",
+        "toggle": "{profile} için sandbox'ta çalış",
+        "inSandbox": "sandbox'ta",
+        "onHost": "ana makinede ({backend})",
+        "on": "{profile} artık bir sandbox'ta çalışıyor. Açık sohbetler yeniden başlayana kadar eski terminali kullanır.",
+        "off": "{profile} komutları yeniden ana makinede çalıştırıyor.",
+        "every": "her profil",
+        "allOn": "Her profil için aç",
+        "newChats": "Yeni profiller bunsuz başlar: burada açın.",
+        "saveFailed": "Kaydedilemedi: {error}",
+        "keep": "Saklama süresi",
+        "keepDays": "{n} gün",
+        "keepNote": "Her sohbetin kendi sanal alanı vardır. Sohbet boştayken duraklar ve bir sonraki komutta yeniden başlar. Son komuttan bu kadar sonra kaldırılır; /work önce kaydedilir ve sohbetin bir sonraki sanal alanına geri gelir."
+      },
+      "lend": {
+        "label": "Sandbox ödünç ver",
+        "max": "aynı anda {n}",
+        "maxLabel": "O Studio'nun burada aynı anda çalıştırabileceği sandbox sayısı"
+      },
+      "state": {
+        "exited": "duraklatıldı",
+        "paused": "duraklatıldı"
+      },
+      "history": {
+        "title": "Geçmiş",
+        "intro": "Her sanal alana ne olduğu; kaldırıldıktan sonra da saklanır.",
+        "show": "Geçmişi göster",
+        "hide": "Geçmişi gizle",
+        "empty": "Henüz bir şey olmadı.",
+        "events": {
+          "created": "oluşturuldu",
+          "resumed": "yeniden başladı",
+          "paused": "duraklatıldı",
+          "exec": "çalıştırdı",
+          "saved": "/work kaydedildi",
+          "not_saved": "/work kaydedilmedi",
+          "restored": "/work geri yüklendi",
+          "removed": "kaldırıldı"
+        }
+      }
     }
   },
   "ar": {
@@ -301,7 +707,65 @@ export const sandboxMessages = {
         "loadFailed": "تعذّر تحميل الطلبات: {error}. تحقّق من إمكانية الوصول إلى Docker.",
         "reset": "استخدام القوائم الافتراضية"
       },
-      "extraSites": "مسموح أيضًا لهذه البيئة: {hosts}"
+      "extraSites": "مسموح أيضًا لهذه البيئة: {hosts}",
+      "hostDown": "{host} لا يستجيب: {error}",
+      "lent": "مُعار إلى Studio مقترن",
+      "where": {
+        "title": "أين تُنشأ البيئات المعزولة الجديدة",
+        "label": "أين",
+        "here": "هذا الـ Studio",
+        "auto": "هنا، أو Studio مقترن عند الامتلاء",
+        "on": "على {host}",
+        "saved": "تم الحفظ. تُنشأ البيئات الجديدة هناك ما لم يحدد الوكيل غير ذلك."
+      },
+      "kind": {
+        "label": "النوع",
+        "container": "حاوية",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "لا تتوفر MicroVM هنا: {reason}"
+      },
+      "agents": {
+        "title": "الوكلاء يعملون في بيئة معزولة",
+        "intro": "عند تشغيله لملف Hermes، يعمل كل أمر ينفذه نموذجه (الطرفية، الكود، أدوات الملفات) في بيئة معزولة مؤقتة بدلاً من هذا الجهاز. يتخطى Studio هناك أسئلة Hermes، فتبقى أوضاع auto وyolo آمنة: البيئة المعزولة هي الحد.",
+        "toggle": "العمل في بيئة معزولة لـ {profile}",
+        "inSandbox": "في بيئة معزولة",
+        "onHost": "على المضيف ({backend})",
+        "on": "{profile} يعمل الآن في بيئة معزولة. المحادثات المفتوحة تحتفظ بطرفيتها حتى تُعاد.",
+        "off": "{profile} ينفذ الأوامر على المضيف مرة أخرى.",
+        "every": "كل الملفات",
+        "allOn": "تشغيل لكل الملفات",
+        "newChats": "الملفات الجديدة تبدأ بدونه: شغّله هنا.",
+        "saveFailed": "تعذر الحفظ: {error}",
+        "keep": "الاحتفاظ لمدة",
+        "keepDays": "{n} أيام",
+        "keepNote": "لكل محادثة صندوقها الخاص. يتوقف مؤقتًا عندما تكون المحادثة خاملة ويعود مع الأمر التالي. يُحذف بعد هذه المدة من آخر أمر؛ تُحفظ /work أولًا وتعود في الصندوق التالي للمحادثة."
+      },
+      "lend": {
+        "label": "إعارة البيئات المعزولة",
+        "max": "{n} في الوقت نفسه",
+        "maxLabel": "عدد البيئات التي يمكن لذلك الـ Studio تشغيلها هنا في الوقت نفسه"
+      },
+      "state": {
+        "exited": "متوقف مؤقتًا",
+        "paused": "متوقف مؤقتًا"
+      },
+      "history": {
+        "title": "السجل",
+        "intro": "ما حدث لكل صندوق، ويبقى بعد حذفه.",
+        "show": "عرض السجل",
+        "hide": "إخفاء السجل",
+        "empty": "لم يحدث شيء بعد.",
+        "events": {
+          "created": "أُنشئ",
+          "resumed": "بدأ من جديد",
+          "paused": "أُوقف مؤقتًا",
+          "exec": "نفّذ",
+          "saved": "حُفظت /work",
+          "not_saved": "لم تُحفظ /work",
+          "restored": "استُعيدت /work",
+          "removed": "حُذف"
+        }
+      }
     }
   },
   "ja": {
@@ -339,7 +803,65 @@ export const sandboxMessages = {
         "loadFailed": "通信を読み込めませんでした: {error}。Docker に接続できるか確認してください。",
         "reset": "既定のリストに戻す"
       },
-      "extraSites": "このサンドボックスだけ追加で許可: {hosts}"
+      "extraSites": "このサンドボックスだけ追加で許可: {hosts}",
+      "hostDown": "{host} が応答しません: {error}",
+      "lent": "ペアの Studio に貸し出し中",
+      "where": {
+        "title": "新しいサンドボックスの作成先",
+        "label": "場所",
+        "here": "この Studio",
+        "auto": "ここ、満杯ならペアの Studio",
+        "on": "{host} 上",
+        "saved": "保存しました。エージェントが指定しない限り、新しいサンドボックスはそこに作られます。"
+      },
+      "kind": {
+        "label": "種類",
+        "container": "コンテナー",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "ここでは MicroVM を使えません: {reason}"
+      },
+      "agents": {
+        "title": "エージェントはサンドボックスで作業",
+        "intro": "Hermes プロファイルでオンにすると、モデルが実行するすべてのコマンド (ターミナル、コード、ファイル操作) がこのマシンではなく使い捨てのサンドボックスで動きます。そこでは Hermes の確認を省くので、auto や yolo でも安全です。限界はサンドボックスです。",
+        "toggle": "{profile} をサンドボックスで作業",
+        "inSandbox": "サンドボックス内",
+        "onHost": "ホスト上 ({backend})",
+        "on": "{profile} はサンドボックスで作業します。開いているチャットは再起動まで以前のターミナルのままです。",
+        "off": "{profile} は再びホストでコマンドを実行します。",
+        "every": "すべてのプロファイル",
+        "allOn": "すべてのプロファイルでオン",
+        "newChats": "新しいプロファイルはオフで始まります。ここでオンにしてください。",
+        "saveFailed": "保存できませんでした: {error}",
+        "keep": "保持期間",
+        "keepDays": "{n} 日",
+        "keepNote": "チャットごとに専用のサンドボックスがあります。チャットが止まっている間は一時停止し、次のコマンドで再開します。最後のコマンドからこの期間が過ぎると削除されます。/work は先に保存され、そのチャットの次のサンドボックスに戻ります。"
+      },
+      "lend": {
+        "label": "サンドボックスを貸す",
+        "max": "同時に {n}",
+        "maxLabel": "その Studio がここで同時に動かせるサンドボックス数"
+      },
+      "state": {
+        "exited": "一時停止中",
+        "paused": "一時停止中"
+      },
+      "history": {
+        "title": "履歴",
+        "intro": "各サンドボックスで起きたこと。削除後も残ります。",
+        "show": "履歴を表示",
+        "hide": "履歴を隠す",
+        "empty": "まだ何も起きていません。",
+        "events": {
+          "created": "作成",
+          "resumed": "再開",
+          "paused": "一時停止",
+          "exec": "実行",
+          "saved": "/work を保存",
+          "not_saved": "/work を保存できず",
+          "restored": "/work を復元",
+          "removed": "削除"
+        }
+      }
     }
   },
   "ko": {
@@ -377,7 +899,65 @@ export const sandboxMessages = {
         "loadFailed": "요청을 불러오지 못했습니다: {error}. Docker에 연결되는지 확인하세요.",
         "reset": "기본 목록 사용"
       },
-      "extraSites": "이 샌드박스에만 추가로 허용: {hosts}"
+      "extraSites": "이 샌드박스에만 추가로 허용: {hosts}",
+      "hostDown": "{host}이(가) 응답하지 않습니다: {error}",
+      "lent": "페어링된 Studio에 빌려줌",
+      "where": {
+        "title": "새 샌드박스 위치",
+        "label": "위치",
+        "here": "이 Studio",
+        "auto": "여기, 가득 차면 페어링된 Studio",
+        "on": "{host}에서",
+        "saved": "저장했습니다. 에이전트가 따로 지정하지 않으면 새 샌드박스는 그곳에 만들어집니다."
+      },
+      "kind": {
+        "label": "종류",
+        "container": "컨테이너",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "여기서는 MicroVM을 쓸 수 없습니다: {reason}"
+      },
+      "agents": {
+        "title": "에이전트는 샌드박스에서 작업",
+        "intro": "Hermes 프로필에 켜면 모델이 실행하는 모든 명령(터미널, 코드, 파일 도구)이 이 컴퓨터가 아닌 일회용 샌드박스에서 실행됩니다. Studio는 그곳에서 Hermes의 확인을 건너뛰므로 auto와 yolo 실행도 안전합니다. 경계는 샌드박스입니다.",
+        "toggle": "{profile} 샌드박스에서 작업",
+        "inSandbox": "샌드박스 안",
+        "onHost": "호스트에서 ({backend})",
+        "on": "{profile}은(는) 이제 샌드박스에서 작업합니다. 열린 채팅은 다시 시작할 때까지 이전 터미널을 씁니다.",
+        "off": "{profile}은(는) 다시 호스트에서 명령을 실행합니다.",
+        "every": "모든 프로필",
+        "allOn": "모든 프로필에 켜기",
+        "newChats": "새 프로필은 꺼진 상태로 시작합니다. 여기서 켜세요.",
+        "saveFailed": "저장하지 못했습니다: {error}",
+        "keep": "보관 기간",
+        "keepDays": "{n}일",
+        "keepNote": "채팅마다 자기 샌드박스가 있습니다. 채팅이 쉬는 동안 일시 정지되고 다음 명령에서 다시 시작됩니다. 마지막 명령 후 이 기간이 지나면 삭제되며, /work는 먼저 저장되어 그 채팅의 다음 샌드박스로 돌아옵니다."
+      },
+      "lend": {
+        "label": "샌드박스 빌려주기",
+        "max": "동시에 {n}개",
+        "maxLabel": "그 Studio가 여기서 동시에 실행할 수 있는 샌드박스 수"
+      },
+      "state": {
+        "exited": "일시 정지됨",
+        "paused": "일시 정지됨"
+      },
+      "history": {
+        "title": "기록",
+        "intro": "각 샌드박스에 일어난 일. 삭제된 뒤에도 남습니다.",
+        "show": "기록 보기",
+        "hide": "기록 숨기기",
+        "empty": "아직 아무 일도 없습니다.",
+        "events": {
+          "created": "생성됨",
+          "resumed": "다시 시작됨",
+          "paused": "일시 정지됨",
+          "exec": "실행",
+          "saved": "/work 저장됨",
+          "not_saved": "/work 저장 안 됨",
+          "restored": "/work 복원됨",
+          "removed": "삭제됨"
+        }
+      }
     }
   },
   "zh": {
@@ -415,7 +995,65 @@ export const sandboxMessages = {
         "loadFailed": "无法加载请求：{error}。请检查 Docker 是否可以访问。",
         "reset": "使用默认列表"
       },
-      "extraSites": "此沙盒额外允许：{hosts}"
+      "extraSites": "此沙盒额外允许：{hosts}",
+      "hostDown": "{host} 没有响应：{error}",
+      "lent": "借给了配对的 Studio",
+      "where": {
+        "title": "新沙盒放在哪里",
+        "label": "位置",
+        "here": "这个 Studio",
+        "auto": "这里，满了就用配对的 Studio",
+        "on": "在 {host}",
+        "saved": "已保存。除非智能体另行指定，新沙盒都放在那里。"
+      },
+      "kind": {
+        "label": "类型",
+        "container": "容器",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "这里不能用 MicroVM：{reason}"
+      },
+      "agents": {
+        "title": "智能体在沙盒里工作",
+        "intro": "为 Hermes 配置文件打开后，模型运行的每条命令（终端、代码、文件工具）都在一次性沙盒里运行，而不是在这台机器上。Studio 在那里跳过 Hermes 的确认，所以 auto 和 yolo 也安全：边界就是沙盒。",
+        "toggle": "{profile} 在沙盒里工作",
+        "inSandbox": "在沙盒里",
+        "onHost": "在主机上（{backend}）",
+        "on": "{profile} 现在在沙盒里工作。已打开的聊天在重启前仍用旧终端。",
+        "off": "{profile} 重新在主机上运行命令。",
+        "every": "所有配置文件",
+        "allOn": "为所有配置文件打开",
+        "newChats": "新配置文件默认关闭：在这里打开。",
+        "saveFailed": "无法保存：{error}",
+        "keep": "保留",
+        "keepDays": "{n} 天",
+        "keepNote": "每个对话有自己的沙箱。对话空闲时暂停，下一条命令时再启动。最后一条命令之后过了这段时间就删除；/work 会先保存，并在该对话的下一个沙箱中恢复。"
+      },
+      "lend": {
+        "label": "借出沙盒",
+        "max": "同时 {n} 个",
+        "maxLabel": "那个 Studio 在这里同时能运行的沙盒数"
+      },
+      "state": {
+        "exited": "已暂停",
+        "paused": "已暂停"
+      },
+      "history": {
+        "title": "历史",
+        "intro": "每个沙箱发生了什么，删除后仍保留。",
+        "show": "显示历史",
+        "hide": "隐藏历史",
+        "empty": "还没有发生任何事。",
+        "events": {
+          "created": "已创建",
+          "resumed": "已重新启动",
+          "paused": "已暂停",
+          "exec": "运行",
+          "saved": "/work 已保存",
+          "not_saved": "/work 未保存",
+          "restored": "/work 已恢复",
+          "removed": "已删除"
+        }
+      }
     }
   },
   "zh-TW": {
@@ -453,7 +1091,65 @@ export const sandboxMessages = {
         "loadFailed": "無法載入請求：{error}。請確認可以連到 Docker。",
         "reset": "使用預設清單"
       },
-      "extraSites": "此沙盒額外允許：{hosts}"
+      "extraSites": "此沙盒額外允許：{hosts}",
+      "hostDown": "{host} 沒有回應：{error}",
+      "lent": "借給了配對的 Studio",
+      "where": {
+        "title": "新沙盒放在哪裡",
+        "label": "位置",
+        "here": "這個 Studio",
+        "auto": "這裡，滿了就用配對的 Studio",
+        "on": "在 {host}",
+        "saved": "已儲存。除非智慧體另行指定，新沙盒都放在那裡。"
+      },
+      "kind": {
+        "label": "類型",
+        "container": "容器",
+        "vm": "MicroVM (sbx)",
+        "vmMissing": "這裡不能用 MicroVM：{reason}"
+      },
+      "agents": {
+        "title": "智慧體在沙盒裡工作",
+        "intro": "為 Hermes 設定檔開啟後，模型執行的每條指令（終端機、程式碼、檔案工具）都在一次性沙盒裡執行，而不是在這台機器上。Studio 在那裡略過 Hermes 的確認，所以 auto 和 yolo 也安全：邊界就是沙盒。",
+        "toggle": "{profile} 在沙盒裡工作",
+        "inSandbox": "在沙盒裡",
+        "onHost": "在主機上（{backend}）",
+        "on": "{profile} 現在在沙盒裡工作。已開啟的聊天在重啟前仍用舊終端機。",
+        "off": "{profile} 重新在主機上執行指令。",
+        "every": "所有設定檔",
+        "allOn": "為所有設定檔開啟",
+        "newChats": "新設定檔預設關閉：在這裡開啟。",
+        "saveFailed": "無法儲存：{error}",
+        "keep": "保留",
+        "keepDays": "{n} 天",
+        "keepNote": "每個對話有自己的沙箱。對話閒置時暫停，下一個指令時再啟動。最後一個指令之後過了這段時間就刪除；/work 會先儲存，並在該對話的下一個沙箱中還原。"
+      },
+      "lend": {
+        "label": "借出沙盒",
+        "max": "同時 {n} 個",
+        "maxLabel": "那個 Studio 在這裡同時能執行的沙盒數"
+      },
+      "state": {
+        "exited": "已暫停",
+        "paused": "已暫停"
+      },
+      "history": {
+        "title": "歷史",
+        "intro": "每個沙箱發生了什麼，刪除後仍保留。",
+        "show": "顯示歷史",
+        "hide": "隱藏歷史",
+        "empty": "還沒有發生任何事。",
+        "events": {
+          "created": "已建立",
+          "resumed": "已重新啟動",
+          "paused": "已暫停",
+          "exec": "執行",
+          "saved": "/work 已儲存",
+          "not_saved": "/work 未儲存",
+          "restored": "/work 已還原",
+          "removed": "已刪除"
+        }
+      }
     }
   }
 }

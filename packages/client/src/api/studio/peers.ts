@@ -15,9 +15,17 @@ export interface StudioPeer {
   introducedBy: string
   createdAt: number
   lastSeenAt: number
+  /** Sandboxes this Studio lends that Studio's agents (docs/sandbox.md#on-another-studio). */
+  lend?: PeerLend
 }
 
 /** What a paired Studio shows of a project it shares. */
+export interface PeerLend {
+  sandboxes: boolean
+  max: number
+  memoryGb: number
+}
+
 export interface SharedProject {
   id: string
   name: string
@@ -33,7 +41,7 @@ export interface BridgeLogEntry {
   peer: string
   label: string
   direction: 'in' | 'out'
-  kind: 'message' | 'task' | 'introduced'
+  kind: 'message' | 'task' | 'introduced' | 'sandbox'
   project: string
   text: string
   by: 'person' | 'coordinator' | 'studio'
@@ -48,7 +56,7 @@ export const listPeers = () => request<{ self: { id: string; label: string }; pe
 export const createPairingCode = () => request<{ code: string; expiresAt: number }>(`${base}/code`, json('POST', {}))
 export const pairStudio = async (input: { url: string; code: string; selfUrl: string; label?: string; group?: boolean }) =>
   (await request<{ peer: StudioPeer }>(`${base}/pair`, json('POST', input))).peer
-export const updatePeer = async (id: string, change: { approved?: boolean; label?: string; projects?: string[]; group?: boolean }) =>
+export const updatePeer = async (id: string, change: { approved?: boolean; label?: string; projects?: string[]; group?: boolean; lend?: Partial<PeerLend> }) =>
   (await request<{ peer: StudioPeer }>(at(id), json('PUT', change))).peer
 export const removePeer = (id: string) => request<{ removed: true; told: boolean }>(at(id), { method: 'DELETE' })
 export const peerProjects = async (id: string) => (await request<{ projects: SharedProject[] }>(`${at(id)}/projects`)).projects

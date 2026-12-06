@@ -58,6 +58,28 @@ async function openFixture(page: Page, options: { docker?: boolean } = {}) {
       if (current?.status === 'running' && ++polls > 2) current = run('failed')
       return route.fulfill({ json: current })
     }
+    if (path === '/api/studio/sandbox') {
+      return route.fulfill({ json: {
+        sandboxes: [
+          { id: 'aaaaaaaaaa', image: 'sbx shell (microVM)', imageId: '', network: 'internet', purpose: 'compose demo', createdAt: Date.now(), expiresAt: Date.now() + 3600_000, state: 'running', repos: [], allow: [], kind: 'vm', owner: '', host: 'here' },
+          { id: 'bbbbbbbbbb', image: 'alpine:3.22', imageId: '', network: 'internet', purpose: 'build on unraid', createdAt: Date.now(), expiresAt: Date.now() + 3600_000, state: 'running', repos: [], allow: [], kind: 'container', owner: 'hwui_me', host: 'unraid' },
+          { host: 'nas', error: 'not answering' },
+        ],
+        capacity: { kinds: ['container'], running: 1, max: 8, free: 7, vm: 'VM sandboxes need Docker Sandboxes (sbx)' },
+        placement: { where: 'here', kind: 'container' },
+      } })
+    }
+    if (path === '/api/studio/sandbox/agents' && request.method() === 'PUT') {
+      const body = request.postDataJSON()
+      return route.fulfill({ json: { profiles: [{ profile: 'default', enabled: !!body.enabled, where: body.where || 'auto', kind: body.kind || 'container', distro: 'ubuntu', network: 'internet', keepDays: 7, backend: body.enabled ? 'studio_sandbox' : 'local', previousBackend: body.enabled ? 'local' : '', installed: true }] } })
+    }
+    if (path === '/api/studio/sandbox/agents') return route.fulfill({ json: { profiles: [{ profile: 'default', enabled: false, where: 'auto', kind: 'container', distro: 'ubuntu', network: 'internet', keepDays: 7, backend: 'local', previousBackend: '', installed: false }] } })
+    if (path === '/api/studio/sandbox/history') return route.fulfill({ json: { events: [
+      { at: Date.now(), sandbox: 'bbbbbbbbbb', event: 'paused', session: 'default:chat', owner: '', reason: 'chat idle', host: 'unraid' },
+      { at: Date.now() - 60_000, sandbox: 'bbbbbbbbbb', event: 'exec', session: 'default:chat', owner: '', command: 'pytest -q', exitCode: 1, host: 'unraid' },
+    ] } })
+    if (path === '/api/studio/sandbox/network-log') return route.fulfill({ json: { rules: { mode: 'allowlist', allow: [], block: [], defaults: { allow: [], block: [] } }, calls: [] } })
+    if (path === '/api/studio/peers') return route.fulfill({ json: { self: { id: 'hwui_me', label: 'codebox' }, peers: [{ id: 'hwui_unraid', url: 'http://unraid:8648', label: 'unraid', approved: true, projects: [], group: false, introducedBy: '', createdAt: 1, lastSeenAt: 1, lend: { sandboxes: false, max: 2, memoryGb: 8 } }] } })
     return route.fulfill({ json: {} })
   })
   const entry = '/@fs/' + resolve('tests/e2e/fixtures/test-lab-view.ts').replaceAll('\\', '/').replace(/^\//, '')
@@ -70,8 +92,8 @@ test('shows what to mount, and nothing else, without Docker', async ({ page }) =
   await page.goto('/__test_lab_view__')
   const requirements = page.getByTestId('test-lab-requirements')
   await expect(requirements).toContainText('Test Lab needs Docker')
-  await expect(requirements).toContainText('/var/run/docker.sock:/var/run/docker.sock')
-  await expect(requirements).toContainText('full control of Docker')
+  await expect(requirements).toContainText('STUDIO_SANDBOX_DOCKER_HOST=unix:///run/sandbox-docker/docker.sock')
+  await expect(requirements).toContainText('Do not mount the host')
   await expect(requirements).toContainText('connect ENOENT')
   await expect(page.getByTestId('test-lab-form')).toHaveCount(0)
   await expect(page.getByTestId('test-lab-start')).toHaveCount(0)
@@ -125,4 +147,27 @@ test('stops a running run', async ({ page }) => {
   await page.getByTestId('test-lab-stop').click()
   await expect.poll(() => requests.some(r => r.path === '/api/studio/test-lab/runs/20261125-220000-abcd/stop')).toBe(true)
   await expect(page.getByTestId('test-lab-run-status')).toHaveText('Stopped by you')
+})
+
+test('shows sandboxes on paired Studios and turns on agents working in a sandbox', async ({ page }) => {
+  const { requests, errors } = await openFixture(page)
+  await page.goto('/__test_lab_view__')
+  const card = page.getByTestId('sandbox-card')
+  await expect(card).toContainText('MicroVM (sbx)')
+  await expect(card.getByTestId('sandbox-host').first()).toHaveText('on unraid')
+  // Lent badges belong to the Studio doing the lending, not to the one asking.
+  await expect(card.getByTestId('sandbox-lent')).toHaveCount(0)
+  await expect(card).toContainText("nas isn't answering: not answering")
+  const agents = page.getByTestId('sandbox-agents-card')
+  await expect(agents.getByTestId('sandbox-vm-missing')).toContainText('Docker Sandboxes (sbx)')
+  await agents.getByRole('switch', { name: 'Work in a sandbox for default' }).click()
+  await expect.poll(() => requests.find(r => r.path === '/api/studio/sandbox/agents')?.body).toEqual({ profile: 'default', enabled: true })
+  await expect(agents.getByTestId('sandbox-agents-default')).toContainText('in a sandbox')
+  await expect(agents.getByTestId('sandbox-agents-keep-note')).toContainText('pauses when the chat is idle')
+  await card.getByTestId('sandbox-history-toggle').click()
+  const history = card.getByTestId('sandbox-history')
+  await expect(history).toContainText('pytest -q')
+  await expect(history).toContainText('chat idle')
+  await expect(history).toContainText('on unraid')
+  expect(errors).toEqual([])
 })

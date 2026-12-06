@@ -74,6 +74,7 @@ import { scheduleHomelabSkillsInstall } from '../modules/studio/public/homelab-s
 import { closeTestLab, sweepTestLab } from '../modules/studio/public/test-lab'
 import { refreshForgeFromProfile } from '../modules/studio/services/forge'
 import { getSandbox } from '../modules/studio/services/sandbox'
+import { getSandboxRouter } from '../modules/studio/services/sandbox/routed'
 import { hermesUiSkillTargets } from '../modules/hermes/services/skills/ui-skill-targets'
 import { ekkoUiSkillTargets } from '../modules/ekko/services/ui-skill-targets'
 import { injectManagedEkkoMcpServers } from '../modules/ekko/services/mcp'
@@ -652,6 +653,9 @@ export async function bootstrap() {
   // Sandboxes (docs/sandbox.md): remove the ones whose time is up, every minute.
   const sandboxTimer = setInterval(() => { void getSandbox().sweep().catch(() => {}) }, 60_000)
   sandboxTimer.unref()
+  // Sandboxes on paired Studios: forget the ones their Studio removed (docs/sandbox.md#on-another-studio).
+  const remoteSandboxTimer = setInterval(() => { void getSandboxRouter().sweepRemote().catch(() => {}) }, 10 * 60_000)
+  remoteSandboxTimer.unref()
   additionalShutdownSteps.push({ name: 'Test Lab', close: () => closeTestLab() })
   screenManager.useCliFinder(() => findHermesCli())
   const closeScreenGateway = screenGateway.attach(servers)

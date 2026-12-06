@@ -1,5 +1,6 @@
 import type { Context } from 'koa'
 import { getSandbox, SandboxError } from '../services/sandbox'
+import { getAgentSandboxes, getSandboxRouter } from '../services/sandbox/routed'
 
 /** Sandboxes (docs/sandbox.md): super admins only (routes/sandbox.ts). */
 
@@ -12,16 +13,16 @@ function fail(ctx: Context, error: unknown) {
 const body = (ctx: Context) => ((ctx.request.body && typeof ctx.request.body === 'object') ? ctx.request.body : {}) as Record<string, unknown>
 
 export async function list(ctx: Context) {
-  try { ctx.body = { sandboxes: await getSandbox().list() } } catch (error) { fail(ctx, error) }
+  try { ctx.body = { sandboxes: ((await getSandboxRouter().tool('list', {})) as any).sandboxes, capacity: await getSandbox().capacity(), placement: getSandboxRouter().placement() } } catch (error) { fail(ctx, error) }
 }
 
 export async function remove(ctx: Context) {
-  try { ctx.body = await getSandbox().remove({ sandbox: ctx.params.id }) } catch (error) { fail(ctx, error) }
+  try { ctx.body = await getSandboxRouter().tool('remove', { sandbox: ctx.params.id }) } catch (error) { fail(ctx, error) }
 }
 
 /** The agents' entry point (ekko_studio_use_sandbox): arguments are the action's fields. */
 export async function tool(ctx: Context) {
-  try { ctx.body = await getSandbox().tool(String(ctx.params.action || ''), body(ctx)) } catch (error) { fail(ctx, error) }
+  try { ctx.body = await getSandboxRouter().tool(String(ctx.params.action || ''), body(ctx)) } catch (error) { fail(ctx, error) }
 }
 
 /** What sandboxes with internet may reach (egress.ts). */
@@ -39,4 +40,31 @@ export async function networkLog(ctx: Context) {
     const q = ctx.query
     ctx.body = await getSandbox().networkLog({ sandbox: q.sandbox, blocked: q.blocked === '1' || q.blocked === 'true', limit: q.limit })
   } catch (error) { fail(ctx, error) }
+}
+
+/** What happened to sandboxes here and on paired Studios, kept after they are gone (history.ts). */
+export async function history(ctx: Context) {
+  try {
+    const q = ctx.query
+    ctx.body = await getSandboxRouter().tool('history', { sandbox: q.sandbox, session: q.session, limit: q.limit })
+  } catch (error) { fail(ctx, error) }
+}
+
+/** Where new sandboxes go and what kind they are, unless an agent says (router.ts). */
+export async function getPlacement(ctx: Context) {
+  try { ctx.body = { placement: getSandboxRouter().placement(), capacity: await getSandbox().capacity() } } catch (error) { fail(ctx, error) }
+}
+
+export async function setPlacement(ctx: Context) {
+  try { ctx.body = { placement: getSandboxRouter().setPlacement(body(ctx)) } } catch (error) { fail(ctx, error) }
+}
+
+/** Agents work in a sandbox, per Hermes profile (services/sandbox/agents.ts). */
+export async function getAgents(ctx: Context) {
+  try { ctx.body = { profiles: await getAgentSandboxes().status() } } catch (error) { fail(ctx, error) }
+}
+
+/** `profile` is a profile's name, or "*" for every profile. */
+export async function setAgents(ctx: Context) {
+  try { ctx.body = { profiles: await getAgentSandboxes().save(body(ctx).profile, body(ctx)) } } catch (error) { fail(ctx, error) }
 }

@@ -128,7 +128,7 @@ describe('Studio MCP: arguments are checked before Studio is called', () => {
     expect((await mcp.call('ekko_studio_use_sandbox', { action: 'exec', arguments: { sandbox: 'a1b2c3d4e5', command: 'make test' } })).hits)
       .toEqual(['POST /api/studio/sandbox/tool/exec {"sandbox":"a1b2c3d4e5","command":"make test"}'])
     const bad = await mcp.call('ekko_studio_use_sandbox', { action: 'mount_host' })
-    expect(bad.error).toMatch(/action must be one of: list, create/)
+    expect(bad.error).toMatch(/action must be one of: list, capacity, create/)
     expect(bad.hits).toEqual([])
   })
 
