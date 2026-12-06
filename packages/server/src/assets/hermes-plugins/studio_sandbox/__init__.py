@@ -28,9 +28,11 @@ Hermes Studio rewrites this file; edit it in Studio's source (packages/server/sr
 from __future__ import annotations
 
 import atexit
+import hashlib
 import json
 import logging
 import os
+import re
 import shlex
 import threading
 import time
@@ -56,6 +58,11 @@ DEFAULT_URL = f"http://127.0.0.1:{os.environ.get('HERMES_WEB_UI_PORT') or os.env
 KEEP_DAYS = 7
 # Task ids of short-lived helpers: their sandbox is removed when they finish, not kept.
 EPHEMERAL_PREFIXES = ("subagent-", "sa-", "cron:")
+RESUMED_NOTICE = (
+    "[Studio sandbox] This chat's sandbox was paused while the chat was idle and has just started again."
+    " Files and installed packages are still there, but programs that were running (servers, background"
+    " jobs) were stopped: start them again if you need them.\n\n"
+)
 # Hermes's prompt builder asks every non-local backend for its OS once; answered without making a sandbox.
 PROBE_TASK = "prompt-backend-probe"
 TOKEN_ENVS = frozenset({"HERMES_WEB_UI_TOKEN"})
@@ -126,6 +133,17 @@ def _settings() -> dict[str, Any]:
         return block if isinstance(block, dict) else {}
     except Exception:
         return {}
+
+
+def session_key(profile: str, task_id: str) -> str:
+    """Studio's name for this chat's sandbox: letters, digits and ``_.:@-`` only, 200 at most (a
+    longer or odd task id keeps a hash, so two chats never share a sandbox)."""
+    raw = f"{profile or 'default'}:{task_id}"
+    clean = re.sub(r"[^\w.:@-]", "_", raw)
+    if clean != raw or len(clean) > 200:
+        clean = f"{clean[:150]}~{hashlib.sha256(raw.encode('utf-8')).hexdigest()[:40]}"
+        clean = re.sub(r"[^\w.:@-]", "_", clean)
+    return clean
 
 
 def command_label(script: str) -> str:
@@ -216,7 +234,7 @@ class StudioSandboxEnvironment(BaseEnvironment):  # type: ignore[misc,valid-type
         self.settings = settings
         self.client = client or StudioClient(str(settings.get("url") or ""), str(settings.get("profile") or os.environ.get("HERMES_PROFILE") or ""))
         self.task_id = task_id
-        self.session = f"{self.client.profile or 'default'}:{task_id}"[:200]
+        self.session = session_key(self.client.profile, task_id)
         self.ephemeral = str(task_id).startswith(EPHEMERAL_PREFIXES)
         self.sandbox: Optional[dict[str, Any]] = None
         self._notice = ""
@@ -258,6 +276,8 @@ class StudioSandboxEnvironment(BaseEnvironment):  # type: ignore[misc,valid-type
                     if (found.get("sandbox") or {}).get("id"):
                         self.sandbox = found["sandbox"]
                         _LIVE.add(self)
+                        if found.get("resumed"):
+                            self._notice = RESUMED_NOTICE
                         logger.info("Studio sandbox %s again for %s", self.sandbox["id"], self.task_id)
                         return self.sandbox
                 made = self.client.call("create", {**self._create_fields(), **({} if self.ephemeral else {"session": self.session})}, timeout=900)
@@ -281,11 +301,13 @@ class StudioSandboxEnvironment(BaseEnvironment):  # type: ignore[misc,valid-type
         if self.task_id == PROBE_TASK:
             return _ThreadedProcessHandle(lambda: ("os=Linux\nkernel=unknown\n", 0))
 
+        label = command_label(cmd_string)
+
         def run_once() -> dict[str, Any]:
             sandbox = self._ensure()
             return self.client.call(
                 "exec",
-                {"sandbox": sandbox["id"], "command": shell_cmd, "label": command_label(cmd_string), "workdir": "/", "timeoutSeconds": max(1, int(timeout))},
+                {"sandbox": sandbox["id"], "command": shell_cmd, "label": label, "workdir": "/", "timeoutSeconds": max(1, int(timeout))},
                 timeout=max(1, int(timeout)) + 90,
             )
 
@@ -305,7 +327,8 @@ class StudioSandboxEnvironment(BaseEnvironment):  # type: ignore[misc,valid-type
             output = str(done.get("output") or "")
             if done.get("truncated"):
                 output = "[only the last 64 KB of output]\n" + output
-            if self._notice:
+            # Kept for the model's own next command: Hermes's setup steps (shell snapshot) swallow their output.
+            if self._notice and label != "(setup)":
                 output, self._notice = self._notice + output, ""
             return (output, int(done.get("exitCode", 1)))
 

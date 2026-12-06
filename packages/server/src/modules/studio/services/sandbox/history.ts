@@ -20,6 +20,8 @@ export interface SandboxEvent {
   owner: string
   kind?: string
   command?: string
+  /** What the caller says the command is (the model's own command inside Hermes's wrapper). */
+  label?: string
   exitCode?: number
   ms?: number
   reason?: string
@@ -43,6 +45,8 @@ export interface PreviousSandbox {
 const MAX_LOG_BYTES = 5 * 1024 * 1024
 /** Saved /work copies older than this are deleted. */
 export const SAVED_DAYS = 30
+/** All saved copies together stay under this: the oldest go first. */
+export const SAVED_MAX_BYTES = 5 * 1024 ** 3
 
 export class SandboxHistory {
   constructor(private readonly home: () => string, private readonly now: () => number) {}
@@ -59,8 +63,9 @@ export class SandboxHistory {
         writeFileSync(this.file(), kept.slice(Math.floor(kept.length / 2)).join('\n') + '\n')
       }
     } catch { /* no log yet */ }
-    const clean: SandboxEvent = { ...event, at: event.at ?? this.now(), command: event.command?.slice(0, 500) }
+    const clean: SandboxEvent = { ...event, at: event.at ?? this.now(), command: event.command?.slice(0, 2000), label: event.label?.slice(0, 500) }
     if (clean.command === undefined) delete clean.command
+    if (clean.label === undefined) delete clean.label
     appendFileSync(this.file(), JSON.stringify(clean) + '\n')
   }
 
@@ -94,7 +99,7 @@ export class SandboxHistory {
       removedAt: removed.at,
       reason: removed.reason || 'removed',
       // Setup steps are labelled in brackets, e.g. "(setup)": not the model's own commands.
-      commands: of.filter(e => e.event === 'exec' && !(e.command || '').startsWith('(')).slice(-10).map(e => ({ command: e.command || '', exitCode: e.exitCode })),
+      commands: of.filter(e => e.event === 'exec' && !(e.label || e.command || '').startsWith('(')).slice(-10).map(e => ({ command: e.label || e.command || '', exitCode: e.exitCode })),
     }
   }
 
@@ -116,21 +121,28 @@ export class SandboxHistory {
     } catch { return null }
   }
 
-  /** Deletes saved copies older than SAVED_DAYS. */
-  prune(): number {
+  /** Deletes saved copies older than SAVED_DAYS, then the oldest while all of them pass `maxBytes`. */
+  prune(maxBytes = SAVED_MAX_BYTES): number {
     let gone = 0
     let names: string[] = []
     try { names = readdirSync(this.savedDir()) } catch { return 0 }
     const cutoff = this.now() - SAVED_DAYS * 86_400_000
+    const kept: Array<{ base: string; savedAt: number; bytes: number }> = []
+    const drop = (base: string) => { rmSync(`${base}.json`, { force: true }); rmSync(`${base}.tar`, { force: true }); gone++ }
     for (const name of names.filter(n => n.endsWith('.json'))) {
       const base = join(this.savedDir(), name.slice(0, -5))
       let savedAt = 0
       try { savedAt = Number(JSON.parse(readFileSync(`${base}.json`, 'utf8')).savedAt) || 0 } catch { /* broken: remove */ }
-      if (savedAt < cutoff) {
-        rmSync(`${base}.json`, { force: true })
-        rmSync(`${base}.tar`, { force: true })
-        gone++
-      }
+      let bytes = 0
+      try { bytes = statSync(`${base}.tar`).size } catch { /* missing tar */ }
+      if (savedAt < cutoff || !bytes) drop(base)
+      else kept.push({ base, savedAt, bytes })
+    }
+    let total = kept.reduce((sum, item) => sum + item.bytes, 0)
+    for (const item of kept.sort((a, b) => a.savedAt - b.savedAt)) {
+      if (total <= maxBytes) break
+      drop(item.base)
+      total -= item.bytes
     }
     return gone
   }

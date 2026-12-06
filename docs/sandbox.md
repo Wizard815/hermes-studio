@@ -218,12 +218,29 @@ A chat can stop for minutes or days and carry on:
 Only `/work` is saved. Put the work there (the default folder), or push it to a
 repo.
 
+Limits and what goes wrong:
+
+- A paused sandbox stops its programs. When it starts again the model's next
+  output says so, so it restarts servers and background jobs it needs.
+- Starting a paused sandbox counts like making one (8 running here, or what a
+  paired Studio lends). When that is full, the chat sandbox idle longest (over
+  a minute) is paused to make room; if none is, the start is refused with a 409.
+- At most 30 sandboxes are kept, paused ones included. Past that, the paused
+  chat sandbox unused longest is removed, with its `/work` saved.
+- Saved copies are kept 30 days and 5 GB in all; the oldest go first.
+- Nothing is paused while a command runs in it (a long build is safe).
+- A VM removed outside Studio (`sbx rm`) is forgotten, and the chat gets a new
+  one with the usual note.
+- Deleting a chat in Studio doesn't remove its sandbox yet: it is removed when
+  its keep time is up.
+
 ### History
 
 Studio keeps what happened to each sandbox in
 `<Studio home>/sandbox/history.jsonl`, also after the sandbox is gone: made,
 paused (idle, or the chat closed), started again, each command with its exit
-code and time, `/work` saved or not and why, restored, removed and why. See it
+code and time, `/work` saved or not and why, restored, removed and why. A command
+shows as the model wrote it; the full script Hermes ran is kept with it (hover). See it
 on the Sandboxes card (Show history), with `GET /api/studio/sandbox/history`
 (`sandbox`, `session`, `limit`) or the tool's `history` action. A paired
 Studio sees only its own sandboxes' history; the Studio asking shows its

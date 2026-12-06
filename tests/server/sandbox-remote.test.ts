@@ -319,8 +319,20 @@ describe('A chat keeps its sandbox', () => {
     expect(restored.toString()).toBe(`work of studio-vm-inst-${first.id}`)
     const kinds = s.historyOf({ session: 'default:chat-2' }).events.map(e => e.event)
     expect(kinds).toEqual(['restored', 'created', 'removed', 'saved', 'exec', 'exec', 'created'])
+    // A label never hides what really ran.
+    expect(s.historyOf({ sandbox: first.id }).events.find(e => e.label?.startsWith('git clone'))).toMatchObject({ command: "bash -c 'wrapped'" })
     // Another chat starts clean.
     expect((await s.tool('create', { kind: 'vm', session: 'default:chat-3' }) as any).previous).toBeUndefined()
+  })
+
+  it('says when a sandbox was paused, and forgets a VM removed outside Studio', async () => {
+    const { vm, s } = clocked()
+    const { sandbox } = await s.tool('create', { kind: 'vm', session: 'p:x' }) as any
+    await s.pause({ sandbox: sandbox.id })
+    expect(await s.tool('attach', { session: 'p:x' })).toMatchObject({ sandbox: { id: sandbox.id }, resumed: true })
+    vm.vms.delete(`studio-vm-inst-${sandbox.id}`)
+    expect(await s.tool('attach', { session: 'p:x' })).toEqual({ sandbox: null })
+    expect(s.historyOf({ sandbox: sandbox.id }).events[0]).toMatchObject({ event: 'removed', reason: 'VM gone' })
   })
 
   it('keeps a paired Studio to its own history', async () => {
@@ -344,5 +356,98 @@ describe('A chat keeps its sandbox', () => {
     expect(again.sandbox).toMatchObject({ id: made.sandbox.id, host: 'unraid' })
     const history = await codebox.router.tool('history', {}) as any
     expect(history.events.map((e: any) => `${e.host}:${e.event}`)).toEqual(['unraid:paused', 'unraid:created'])
+  })
+})
+
+/** A Docker stand-in for container sandboxes: running/stopped state, exec that can be held open. */
+class FakeDocker {
+  containers = new Map<string, { labels: Record<string, string>; running: boolean; files: Buffer[] }>()
+  hold: Promise<void> | null = null
+  n = 0
+  available() { return true }
+  async hasImage() { return true }
+  async imageId() { return 'sha256:x' }
+  async create(spec: any) { const id = `c${++this.n}`; this.containers.set(id, { labels: spec.labels, running: true, files: [] }); return id }
+  async inspect(id: string) { const c = this.containers.get(id); return c ? { Id: id, State: { Running: c.running }, Config: { Labels: c.labels } } : null }
+  async start(id: string) { this.containers.get(id)!.running = true }
+  async stop(id: string) { this.containers.get(id)!.running = false }
+  async exec(id: string, command: string) {
+    if (!this.containers.get(id)?.running) throw new Error('container is not running')
+    if (this.hold && !command.startsWith('mkdir')) await this.hold
+    return { exitCode: 0, output: `ok ${command}\n` }
+  }
+  async list() { return [...this.containers].map(([Id, c]) => ({ Id, Labels: c.labels, State: c.running ? 'running' : 'exited' })) }
+  async remove(id: string) { return this.containers.delete(id) }
+  async getArchive() { return Buffer.from('tar of work') }
+  async putArchive(id: string, _path: string, tar: Buffer) { this.containers.get(id)!.files.push(tar) }
+  async ipOn() { return '' }
+}
+
+describe('Chat container sandboxes: limits and timing', () => {
+  function setup() {
+    const clock = { now: 2_000_000_000_000 }
+    const docker = new FakeDocker()
+    const s = new SandboxService({ home: fixedHome(), docker: docker as any, instance: 'inst', forge: null, now: () => clock.now })
+    const make = async (session: string) => (await s.tool('create', { distro: 'alpine', network: 'none', session, minutes: 7 * 1440 }) as any).sandbox
+    return { clock, docker, s, make }
+  }
+
+  it('never pauses a sandbox while a command runs in it', async () => {
+    const { clock, docker, s, make } = setup()
+    const box = await make('p:long-build')
+    let release!: () => void
+    docker.hold = new Promise(resolve => { release = resolve })
+    const running = s.exec({ sandbox: box.id, command: 'make all' })
+    await new Promise(resolve => setTimeout(resolve, 10))
+    clock.now += 45 * 60_000
+    await s.sweep()
+    await expect(s.pause({ sandbox: box.id })).rejects.toThrow(/running a command/)
+    expect([...docker.containers.values()][0].running).toBe(true)
+    release()
+    expect((await running).exitCode).toBe(0)
+    clock.now += 31 * 60_000
+    await s.sweep()
+    expect([...docker.containers.values()][0].running).toBe(false)
+  })
+
+  it('starting a paused sandbox pauses the chat sandbox idle longest when all slots are taken', async () => {
+    const { clock, docker, s, make } = setup()
+    const boxes = []
+    for (let i = 0; i < 8; i++) { boxes.push(await make(`p:chat-${i}`)); clock.now += 2 * 60_000 }
+    await s.pause({ sandbox: boxes[7].id })
+    const ninth = await make('p:chat-8')
+    expect(ninth.id).toBeTruthy()
+    clock.now += 2 * 60_000
+    // chat-7 comes back: chat-0 (idle longest) is paused to make room.
+    expect((await s.tool('attach', { session: 'p:chat-7' }) as any).sandbox.state).toBe('running')
+    const state = async (id: string) => (await s.list()).find(b => b.id === id)!.state
+    expect(await state(boxes[0].id)).toBe('exited')
+    expect(s.historyOf({ sandbox: boxes[0].id }).events[0]).toMatchObject({ event: 'paused', reason: 'making room' })
+    expect([...docker.containers.values()].filter(c => c.running).length).toBe(8)
+  })
+
+  it('a lent Studio resumes only within what it is lent', async () => {
+    const { s } = setup()
+    const lent = { owner: 'peer-a', limits: { max: 1, memoryGb: 4 } }
+    const a = (await s.tool('create', { distro: 'alpine', network: 'none', session: 'p:a' }, lent) as any).sandbox
+    await s.tool('pause', { sandbox: a.id }, lent)
+    await s.tool('create', { distro: 'alpine', network: 'none', session: 'p:b' }, lent)
+    // p:b was just used: nothing idle to pause for p:a.
+    await expect(s.tool('attach', { session: 'p:a' }, lent)).rejects.toThrow(/lends your Studio 1 running sandbox/)
+  })
+
+  it('removes the paused chat sandbox unused longest past the kept limit, saving its /work', async () => {
+    const { clock, s, make } = setup()
+    const first = await make('p:old')
+    await s.pause({ sandbox: first.id })
+    for (let i = 0; i < 29; i++) {
+      clock.now += 60_000
+      const box = await make(`p:n${i}`)
+      if (i < 25) await s.pause({ sandbox: box.id })
+    }
+    expect((await s.list()).length).toBe(30)
+    await make('p:new')
+    expect((await s.list()).some(b => b.id === first.id)).toBe(false)
+    expect(s.historyOf({ sandbox: first.id }).events.map(e => e.event + (e.reason ? `(${e.reason})` : '')).slice(0, 2)).toEqual(['removed(over 30 kept)', 'saved'])
   })
 })

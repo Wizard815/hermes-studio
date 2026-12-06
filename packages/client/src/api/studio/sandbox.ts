@@ -60,6 +60,7 @@ export interface SandboxEvent {
   owner: string
   kind?: string
   command?: string
+  label?: string
   exitCode?: number
   ms?: number
   reason?: string

@@ -47,7 +47,7 @@ async function toggleHistory() {
   if (historyOpen.value) await loadHistory()
 }
 function detail(event: SandboxEvent): string {
-  if (event.event === 'exec') return `${event.command || ''}${event.exitCode === undefined ? '' : `  → ${event.exitCode}`}`
+  if (event.event === 'exec') return `${event.label || event.command || ''}${event.exitCode === undefined ? '' : `  → ${event.exitCode}`}`
   return [event.reason, event.bytes ? `${Math.max(1, Math.round(event.bytes / 1024))} KB` : ''].filter(Boolean).join(' · ')
 }
 
@@ -102,7 +102,7 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
           <code>{{ event.sandbox }}</code>
           <span v-if="event.host && event.host !== 'here'" class="lab-badge">{{ t('sandbox.where.on', { host: event.host }) }}</span>
           <strong>{{ t(`sandbox.history.events.${event.event}`) }}</strong>
-          <span class="sandbox-history-detail" :class="{ failed: event.event === 'exec' && event.exitCode !== 0 }">{{ detail(event) }}</span>
+          <span class="sandbox-history-detail" :class="{ failed: event.event === 'exec' && event.exitCode !== 0 }" :title="event.label ? event.command : undefined">{{ detail(event) }}</span>
         </li>
       </ol>
     </template>

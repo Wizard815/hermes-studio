@@ -35,6 +35,8 @@ const MAX_SAVE_BYTES = 256 * 1024 * 1024
 /** A VM's /work goes out through sbx exec as base64: smaller, so it fits what Studio reads back. */
 const MAX_VM_SAVE_BYTES = 2_900_000
 const SESSION = /^[\w.:@\-]{1,200}$/
+/** Sandboxes kept at once, paused ones included: past this, the chat sandbox unused longest is removed (its /work saved). */
+export const MAX_KEPT = 30
 const LABEL_ROLE = 'studio.sandbox.role'
 const LABEL_OWNER = 'studio.sandbox.owner'
 /** A repo a paired Studio sends in (put_archive), as base64: under Studio's 20 MB request limit. */
@@ -138,6 +140,9 @@ export class SandboxService {
   constructor(private readonly deps: SandboxDeps) {}
   private egressReady: Promise<string> | null = null
   private historyStore: SandboxHistory | null = null
+  /** Sandboxes with a command running now: never paused under it. */
+  private readonly busy = new Map<string, number>()
+  private isBusy(id: string) { return (this.busy.get(id) || 0) > 0 }
   /** What happened to each sandbox, kept after it is gone (history.ts). */
   get history(): SandboxHistory {
     return this.historyStore ??= new SandboxHistory(() => this.deps.home(), () => this.now())
@@ -257,7 +262,15 @@ export class SandboxService {
     const minutes = Math.min(cleanSession(input.session) ? MAX_KEEP_MINUTES : 24 * 60, Math.max(5, Number(input.minutes) || 60))
     const memoryGb = Math.min(lent?.memoryGb ?? 32, 32, Math.max(0.25, Number(input.memoryGb) || 4))
     const cpus = Math.min(16, Math.max(0.5, Number(input.cpus) || 2))
-    const all = await this.list()
+    let all = await this.list()
+    if (all.length >= MAX_KEPT) {
+      // Too many kept (paused chat sandboxes add up): remove the paused chat sandbox unused longest, /work saved.
+      const idle = all.filter(item => item.session && item.state !== 'running' && !this.isBusy(item.id)).sort((a, b) => a.lastUsedAt - b.lastUsedAt)[0]
+      if (idle) {
+        await this.remove({ sandbox: idle.id, reason: `over ${MAX_KEPT} kept` }).catch(() => undefined)
+        all = await this.list()
+      }
+    }
     const running = all.filter(item => item.state === 'running' || item.state === 'unknown')
     if (running.length >= MAX_SANDBOXES) throw new SandboxError(`${MAX_SANDBOXES} sandboxes are running already: remove one first`, 409)
     if (lent && running.filter(item => item.owner === caller.owner).length >= lent.max) {
@@ -301,6 +314,7 @@ export class SandboxService {
       return
     }
     await this.startIfStopped(item)
+    this.touch(item)
     await this.deps.docker.exec(item.containerId, `mkdir -p '${dir.replace(/'/g, `'\\''`)}'`, { workdir: '/', timeoutSeconds: 30 })
     await this.deps.docker.putArchive(item.containerId, dir, tar)
   }
@@ -343,14 +357,30 @@ export class SandboxService {
     const timeoutSeconds = Math.min(3600, Math.max(1, Number(input.timeoutSeconds) || 300))
     const workdir = input.workdir ? sandboxPath(input.workdir) : '/work'
     const started = this.now()
-    // A paused container starts again on its next command (sbx exec starts a stopped VM itself).
-    if (item.kind === 'container') await this.startIfStopped(item)
-    const result = item.kind === 'vm'
-      ? await this.vm().exec(item.containerId, command, { workdir, timeoutSeconds })
-      : await this.deps.docker.exec(item.containerId, command, { workdir, timeoutSeconds })
+    this.busy.set(item.id, (this.busy.get(item.id) || 0) + 1)
+    let result: { exitCode: number; output: string }
+    try {
+      this.touch(item)
+      // A paused container starts again on its next command (sbx exec starts a stopped VM itself).
+      if (item.kind === 'container') await this.startIfStopped(item, caller)
+      result = item.kind === 'vm'
+        ? await this.vm().exec(item.containerId, command, { workdir, timeoutSeconds })
+        : await this.deps.docker.exec(item.containerId, command, { workdir, timeoutSeconds })
+    } finally {
+      const left = (this.busy.get(item.id) || 1) - 1
+      if (left > 0) this.busy.set(item.id, left)
+      else this.busy.delete(item.id)
+    }
+    // sbx exits 125 when it can't run the command, e.g. the VM was removed outside Studio.
+    if (item.kind === 'vm' && result.exitCode === 125 && /not found|no such|does not exist/i.test(result.output)) {
+      this.forget(item, 'VM gone')
+      throw new SandboxError(`Sandbox ${item.id} is gone (its VM was removed): make a new one`, 404)
+    }
     this.touch(item)
-    // `label`: what the history shows instead of the full script (the agent backend sends the model's own command).
-    this.log(item, 'exec', { command: str(input.label, 500).trim() || command, exitCode: result.exitCode, ms: this.now() - started })
+    // `label`: shown in the history next to the full script (the agent backend sends the model's own command).
+    // The real command is always kept: a label can't hide what ran.
+    const label = str(input.label, 500).trim()
+    this.log(item, 'exec', { command, ...(label && label !== command ? { label } : {}), exitCode: result.exitCode, ms: this.now() - started })
     const out = tail(result.output)
     return { sandbox: item.id, exitCode: result.exitCode, timedOut: result.exitCode === 137 && this.now() - started >= timeoutSeconds * 1000 - 500,
       output: out.text, truncated: out.truncated }
@@ -488,9 +518,9 @@ export class SandboxService {
         await this.deps.docker.remove(container.Id, this.deps.instance).catch(() => false)
         removed.push(id)
         if (item) this.log(item, 'removed', { reason: 'expired' })
-      } else if (item?.session && container.State === 'running' && (item.lastUsedAt || item.createdAt) < this.now() - IDLE_PAUSE_MS) {
+      } else if (item?.session && container.State === 'running' && !this.isBusy(id) && (item.lastUsedAt || item.createdAt) < this.now() - IDLE_PAUSE_MS) {
         // Idle chat sandbox: stop it (files kept) so it holds no CPU or memory until its next command.
-        await this.deps.docker.stop(container.Id, this.deps.instance).then(() => this.log(item, 'paused', { reason: 'idle' }), () => undefined)
+        await this.pauseItem(item, 'idle').catch(() => undefined)
       }
     }
     try { this.history.prune() } catch { /* best effort */ }
@@ -522,8 +552,8 @@ export class SandboxService {
       if (item.expiresAt <= this.now()) {
         if (item.session) await this.saveWork(item)
         await this.deps.vm.remove(item.containerId).then(() => { removed.push(item.id); this.log(item, 'removed', { reason: 'expired' }) }, () => undefined)
-      } else if (item.session && live.get(item.containerId) === 'running' && (item.lastUsedAt || item.createdAt) < this.now() - IDLE_PAUSE_MS) {
-        await this.deps.vm.stop(item.containerId).then(() => this.log(item, 'paused', { reason: 'idle' }), () => undefined)
+      } else if (item.session && live.get(item.containerId) === 'running' && !this.isBusy(item.id) && (item.lastUsedAt || item.createdAt) < this.now() - IDLE_PAUSE_MS) {
+        await this.pauseItem(item, 'idle').catch(() => undefined)
       }
     }
     // A VM sbx has that Studio no longer knows (made, then Studio's index lost) is left alone: sbx ls shows it.
@@ -649,11 +679,12 @@ export class SandboxService {
   }
 
   /** Starts a paused container again (its address on the proxy network may change). Returns whether it was stopped. */
-  private async startIfStopped(item: Indexed): Promise<boolean> {
+  private async startIfStopped(item: Indexed, caller: SandboxCaller = {}): Promise<boolean> {
     this.requireDocker()
     const info = await this.deps.docker.inspect(item.containerId)
     if (!info) throw new SandboxError(`Sandbox ${item.id} is gone (its container was removed): make a new one`, 404)
     if (info.State?.Running) return false
+    await this.makeRoom(item, caller)
     await this.deps.docker.start(item.containerId)
     if (item.network === 'internet') {
       const ip = await this.deps.docker.ipOn(item.containerId, this.egressNetwork()).catch(() => '')
@@ -664,6 +695,40 @@ export class SandboxService {
     return true
   }
 
+  /**
+   * Starting a paused sandbox counts against the same limits as making one: when they are reached,
+   * the chat sandbox (same owner, for a lent cap) idle longest is paused first; else the start is refused.
+   */
+  private async makeRoom(item: Indexed, caller: SandboxCaller) {
+    const lent = caller.owner ? caller.limits : undefined
+    const running = (await this.list()).filter(box => box.id !== item.id && (box.state === 'running' || box.state === 'unknown'))
+    const full = (boxes: SandboxInfo[], max: number) => boxes.length >= max
+    const mine = running.filter(box => box.owner === (item.owner || ''))
+    const overAll = full(running, MAX_SANDBOXES)
+    const overLent = !!lent && full(mine, lent.max)
+    if (!overAll && !overLent) return
+    const pool = (overLent ? mine : running).filter(box => box.session && !this.isBusy(box.id) && box.lastUsedAt < this.now() - 60_000)
+      .sort((a, b) => a.lastUsedAt - b.lastUsedAt)
+    const oldest = pool[0]
+    if (!oldest) {
+      throw new SandboxError(overLent
+        ? `This Studio lends your Studio ${lent!.max} running sandbox${lent!.max === 1 ? '' : 'es'} at a time: remove or pause one first`
+        : `${MAX_SANDBOXES} sandboxes are running already: remove or pause one first`, 409)
+    }
+    await this.pauseItem(this.read()[oldest.id], 'making room')
+  }
+
+  /** Stops it (files kept), and gives its proxy address back so the next sandbox there doesn't get its extra sites. */
+  private async pauseItem(item: Indexed, reason: string) {
+    if (item.kind === 'vm') await this.vm().stop(item.containerId)
+    else { this.requireDocker(); await this.deps.docker.stop(item.containerId, this.deps.instance) }
+    if (item.ip) {
+      this.change(index => { if (index[item.id]) index[item.id].ip = '' })
+      if (item.allow?.length) await this.refreshEgress().catch(() => undefined)
+    }
+    this.log(item, 'paused', { reason })
+  }
+
   /** The chat's sandbox, if it still has one (started again when paused); `{ sandbox: null }` when not. */
   async attach(input: Record<string, unknown>, caller: SandboxCaller = {}) {
     const session = cleanSession(input.session)
@@ -672,24 +737,33 @@ export class SandboxService {
     const found = Object.values(this.read()).filter(item => item.session === session && (item.owner || '') === owner).sort((a, b) => b.createdAt - a.createdAt)[0]
     if (!found) return { sandbox: null }
     const item = this.get(found.id, caller)
+    let resumed = false
     if (item.kind === 'container') {
-      try { await this.startIfStopped(item) } catch (error) {
+      try { resumed = await this.startIfStopped(item, caller) } catch (error) {
         if ((error as SandboxError).status !== 404) throw error
-        this.change(index => { delete index[item.id] })
-        this.log(item, 'removed', { reason: 'container gone' })
+        this.forget(item, 'container gone')
         return { sandbox: null }
       }
     }
     const shown = (await this.list(caller)).find(box => box.id === item.id) || null
-    return { sandbox: shown }
+    if (item.kind === 'vm' && shown?.state === 'gone') { this.forget(item, 'VM gone'); return { sandbox: null } }
+    // A paused VM starts on its next exec (sbx exec does).
+    if (item.kind === 'vm' && shown && shown.state !== 'running' && shown.state !== 'unknown') resumed = true
+    // `resumed`: it was paused, so programs that were running in it (servers, jobs) have stopped.
+    return { sandbox: shown, ...(resumed ? { resumed: true } : {}) }
+  }
+
+  /** Drops a sandbox whose container or VM is gone from under Studio. */
+  private forget(item: Indexed, reason: string) {
+    this.change(index => { delete index[item.id] })
+    this.log(item, 'removed', { reason })
   }
 
   /** Stops the sandbox without removing it: files and installs stay, it holds no CPU or memory. */
   async pause(input: Record<string, unknown>, caller: SandboxCaller = {}) {
     const item = this.get(input.sandbox, caller)
-    if (item.kind === 'vm') await this.vm().stop(item.containerId)
-    else { this.requireDocker(); await this.deps.docker.stop(item.containerId, this.deps.instance) }
-    this.log(item, 'paused', { reason: str(input.reason, 80) || 'paused' })
+    if (this.isBusy(item.id)) throw new SandboxError(`Sandbox ${item.id} is running a command: pause it when that ends`, 409)
+    await this.pauseItem(this.read()[item.id], str(input.reason, 80) || 'paused')
     return { sandbox: item.id, paused: true }
   }
 
