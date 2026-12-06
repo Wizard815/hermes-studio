@@ -93,11 +93,14 @@ to an allowed site look the same, which is why the allowlist is the default.
 | --- | --- |
 | list | The sandboxes here and on paired Studios (each with `host`), and the distro presets |
 | capacity | What this Studio can make (`kinds`: container, vm), how many run, how many more fit, and why VMs can't be made (`vm`) |
-| create | `where` (`here`, `auto` or a paired Studio's name), `kind` (`container` or `vm`), `distro` or `image`, `network`, `minutes`, `memoryGb`, `cpus`, `purpose`, `allow` (extra sites for this sandbox). Without `where` and `kind`, the saved defaults apply |
+| create | `where` (`here`, `auto` or a paired Studio's name), `kind` (`container` or `vm`), `distro` or `image`, `network`, `minutes`, `memoryGb`, `cpus`, `purpose`, `allow` (extra sites for this sandbox), `session` (the chat it belongs to: kept up to 30 days, paused when idle, `/work` saved when removed; the reply's `previous` says what the chat had before). Without `where` and `kind`, the saved defaults apply |
 | exec | `sandbox`, `command` (run with `sh -c`), `workdir` (default `/work`), `timeoutSeconds` (default 300, up to 3600). Returns `exitCode`, `timedOut` and the last 64 KB of output |
 | write_file / read_file | `sandbox`, `path` (absolute), `content` (up to 1 MB) |
 | copy_repo | `sandbox`, `repo` (GitHub or forge git URL), `ref`. Cloned on the Studio machine with its own GitHub or forge login, copied to `/work/NAME`. The token never goes into the sandbox |
 | extend | `sandbox`, `minutes` |
+| attach | `session`: the chat's sandbox if it still has one (started again when paused), else `sandbox: null`. Used by the agent backend |
+| pause | `sandbox`: stops it with its files kept; the next `exec` starts it again |
+| history | `sandbox` or `session` (optional), `limit`: what happened, newest first |
 | remove | `sandbox` |
 | network_log | `sandbox` (optional), `blocked: true` for refused calls only, `limit`. Returns the calls, newest first, and the proxy's rules |
 
@@ -169,10 +172,8 @@ the profile (`<profile>/plugins/studio_sandbox`) and sets
 (the terminal tool, `execute_code`, the file tools) then runs in a sandbox
 instead of on the machine Hermes runs on:
 
-- one sandbox per Hermes session, made on its first command and removed when
-  the session ends (Hermes's idle reaping, or Hermes exiting); Studio removes
-  any that are left when their time is up (default 2 hours, extended while the
-  session works);
+- one sandbox per chat (Hermes session), made on its first command and kept
+  for the whole chat. See [What a chat keeps](#what-a-chat-keeps);
 - where and kind come from the profile's settings (`here`, `auto` or a paired
   Studio; container or VM), saved in config.yaml under
   `terminal.studio_sandbox`;
@@ -187,9 +188,46 @@ Turning it off puts the profile's old backend back (kept in
 terminal until Hermes restarts them. New profiles start with it off.
 
 What goes wrong: if Studio isn't running, every command fails with "Hermes
-Studio at … isn't answering". Start Studio, or turn it off for that profile. A
-one-shot `hermes chat -q` exits without cleanup, so its sandbox stays until its
-time is up.
+Studio at … isn't answering". Start Studio, or turn it off for that profile.
+
+### What a chat keeps
+
+A chat can stop for minutes or days and carry on:
+
+- **Between turns and while idle** the sandbox is paused, not removed: the
+  container (or VM) is stopped, so it holds no CPU or memory, and its files and
+  installs stay. The next command starts it again. Hermes pauses it after 5
+  idle minutes (`terminal.lifetime_seconds`); Studio pauses any chat sandbox
+  idle for 30 minutes itself (a one-shot `hermes chat -q` exits without telling
+  Studio).
+- **Keep for** (per profile, 1 to 30 days, default 7): the sandbox is removed
+  that long after its last command. Before removing it, Studio saves its
+  `/work` folder (up to 256 MB; 2.9 MB for VMs) under
+  `<Studio home>/sandbox/saved/`, kept 30 days.
+- **The next command after that** gets a new sandbox with `/work` put back,
+  and the model's first output starts with a note: the old sandbox was removed
+  and when, whether `/work` came back, and its last commands. So the model
+  rebuilds on purpose (reinstalls packages, restarts services) instead of
+  failing on files it remembers. The same note comes when the paired Studio
+  holding the sandbox isn't answering.
+- **The conversation itself** is Hermes's, not the sandbox's: it is always
+  there when you come back, whatever happened to the sandbox.
+- Helpers (delegated subagents, cron jobs) get their own short sandbox, which
+  is removed when they finish.
+
+Only `/work` is saved. Put the work there (the default folder), or push it to a
+repo.
+
+### History
+
+Studio keeps what happened to each sandbox in
+`<Studio home>/sandbox/history.jsonl`, also after the sandbox is gone: made,
+paused (idle, or the chat closed), started again, each command with its exit
+code and time, `/work` saved or not and why, restored, removed and why. See it
+on the Sandboxes card (Show history), with `GET /api/studio/sandbox/history`
+(`sandbox`, `session`, `limit`) or the tool's `history` action. A paired
+Studio sees only its own sandboxes' history; the Studio asking shows its
+sandboxes on paired Studios too.
 
 Coding agents (Claude Code, Codex, ...) have their own version of this: clean
 rooms ([cleanroom.md](cleanroom.md)).

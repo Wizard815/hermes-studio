@@ -21,6 +21,9 @@ export interface SandboxSummary {
   host?: string
   /** The paired Studio it was lent to ('' for this Studio's own). */
   owner?: string
+  /** The chat it belongs to ('' for one made by hand). */
+  session?: string
+  lastUsedAt?: number
   /** Set instead of the rest when a paired Studio did not answer. */
   error?: string
 }
@@ -35,7 +38,7 @@ export interface AgentSandboxStatus {
   kind: 'container' | 'vm'
   distro: string
   network: 'internet' | 'none'
-  minutes: number
+  keepDays: number
   backend: string
   previousBackend: string
   installed: boolean
@@ -49,6 +52,29 @@ export const fetchAgentSandboxes = () => request<{ profiles: AgentSandboxStatus[
 /** `profile: "*"` turns it on or off for every profile. */
 export const saveAgentSandbox = (profile: string, change: Partial<Omit<AgentSandboxStatus, 'profile' | 'backend' | 'previousBackend' | 'installed'>>) =>
   request<{ profiles: AgentSandboxStatus[] }>(`${base}/agents`, { method: 'PUT', body: JSON.stringify({ profile, ...change }) })
+export interface SandboxEvent {
+  at: number
+  sandbox: string
+  event: 'created' | 'resumed' | 'paused' | 'exec' | 'saved' | 'not_saved' | 'restored' | 'removed'
+  session: string
+  owner: string
+  kind?: string
+  command?: string
+  exitCode?: number
+  ms?: number
+  reason?: string
+  bytes?: number
+  /** 'here' or the paired Studio that holds the sandbox. */
+  host?: string
+}
+export const fetchSandboxHistory = (opts: { sandbox?: string; session?: string; limit?: number } = {}) => {
+  const params = new URLSearchParams()
+  if (opts.sandbox) params.set('sandbox', opts.sandbox)
+  if (opts.session) params.set('session', opts.session)
+  if (opts.limit) params.set('limit', String(opts.limit))
+  const qs = params.toString()
+  return request<{ events: SandboxEvent[] }>(`${base}/history${qs ? `?${qs}` : ''}`)
+}
 export const removeSandbox = (id: string) => request<{ sandbox: string; removed: boolean }>(`${base}/${encodeURIComponent(id)}`, { method: 'DELETE' })
 
 /** What sandboxes with internet may reach through Studio's proxy (docs/sandbox.md). */

@@ -71,9 +71,13 @@ async function openFixture(page: Page, options: { docker?: boolean } = {}) {
     }
     if (path === '/api/studio/sandbox/agents' && request.method() === 'PUT') {
       const body = request.postDataJSON()
-      return route.fulfill({ json: { profiles: [{ profile: 'default', enabled: !!body.enabled, where: body.where || 'auto', kind: body.kind || 'container', distro: 'ubuntu', network: 'internet', minutes: 120, backend: body.enabled ? 'studio_sandbox' : 'local', previousBackend: body.enabled ? 'local' : '', installed: true }] } })
+      return route.fulfill({ json: { profiles: [{ profile: 'default', enabled: !!body.enabled, where: body.where || 'auto', kind: body.kind || 'container', distro: 'ubuntu', network: 'internet', keepDays: 7, backend: body.enabled ? 'studio_sandbox' : 'local', previousBackend: body.enabled ? 'local' : '', installed: true }] } })
     }
-    if (path === '/api/studio/sandbox/agents') return route.fulfill({ json: { profiles: [{ profile: 'default', enabled: false, where: 'auto', kind: 'container', distro: 'ubuntu', network: 'internet', minutes: 120, backend: 'local', previousBackend: '', installed: false }] } })
+    if (path === '/api/studio/sandbox/agents') return route.fulfill({ json: { profiles: [{ profile: 'default', enabled: false, where: 'auto', kind: 'container', distro: 'ubuntu', network: 'internet', keepDays: 7, backend: 'local', previousBackend: '', installed: false }] } })
+    if (path === '/api/studio/sandbox/history') return route.fulfill({ json: { events: [
+      { at: Date.now(), sandbox: 'bbbbbbbbbb', event: 'paused', session: 'default:chat', owner: '', reason: 'chat idle', host: 'unraid' },
+      { at: Date.now() - 60_000, sandbox: 'bbbbbbbbbb', event: 'exec', session: 'default:chat', owner: '', command: 'pytest -q', exitCode: 1, host: 'unraid' },
+    ] } })
     if (path === '/api/studio/sandbox/network-log') return route.fulfill({ json: { rules: { mode: 'allowlist', allow: [], block: [], defaults: { allow: [], block: [] } }, calls: [] } })
     if (path === '/api/studio/peers') return route.fulfill({ json: { self: { id: 'hwui_me', label: 'codebox' }, peers: [{ id: 'hwui_unraid', url: 'http://unraid:8648', label: 'unraid', approved: true, projects: [], group: false, introducedBy: '', createdAt: 1, lastSeenAt: 1, lend: { sandboxes: false, max: 2, memoryGb: 8 } }] } })
     return route.fulfill({ json: {} })
@@ -159,5 +163,11 @@ test('shows sandboxes on paired Studios and turns on agents working in a sandbox
   await agents.getByRole('switch', { name: 'Work in a sandbox for default' }).click()
   await expect.poll(() => requests.find(r => r.path === '/api/studio/sandbox/agents')?.body).toEqual({ profile: 'default', enabled: true })
   await expect(agents.getByTestId('sandbox-agents-default')).toContainText('in a sandbox')
+  await expect(agents.getByTestId('sandbox-agents-keep-note')).toContainText('pauses when the chat is idle')
+  await card.getByTestId('sandbox-history-toggle').click()
+  const history = card.getByTestId('sandbox-history')
+  await expect(history).toContainText('pytest -q')
+  await expect(history).toContainText('chat idle')
+  await expect(history).toContainText('on unraid')
   expect(errors).toEqual([])
 })

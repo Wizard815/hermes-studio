@@ -3,7 +3,7 @@ import { spawn, spawnSync } from 'node:child_process'
 /**
  * VM sandboxes (docs/sandbox.md#vm-sandboxes): Docker Sandboxes' `sbx` CLI makes one microVM per
  * sandbox, with its own kernel and its own Docker inside. Studio drives it only through `sbx create`,
- * `sbx exec`, `sbx ls` and `sbx rm`, so it works the same when `STUDIO_SBX` is `ssh vm-host sbx`
+ * `sbx exec`, `sbx ls`, `sbx stop` and `sbx rm`, so it works the same when `STUDIO_SBX` is `ssh vm-host sbx`
  * (Studio's container on Unraid can't run sbx itself: sbx needs Ubuntu 24.04+ with KVM).
  * Files go in and out through `sbx exec -i` (stdin), never `sbx cp`, so no host path is involved.
  */
@@ -18,6 +18,8 @@ export interface SandboxVm {
   exec(name: string, command: string, opts: { workdir?: string; timeoutSeconds: number; stdin?: Buffer }): Promise<VmExecResult>
   /** Names of the sandboxes sbx has, with their status (running, stopped, …). */
   list(prefix: string): Promise<Map<string, string>>
+  /** Stops the VM, keeping its disk; the next exec starts it again (`sbx exec` does). */
+  stop(name: string): Promise<void>
   remove(name: string): Promise<void>
 }
 
@@ -112,6 +114,11 @@ export class SbxVm implements SandboxVm {
     const listed = await this.run(['ls'], { timeoutSeconds: 60 })
     if (listed.exitCode !== 0) throw new Error(`sbx ls failed: ${listed.output.trim().slice(-300)}`)
     return new Map([...parseSbxList(listed.output)].filter(([name]) => name.startsWith(prefix)))
+  }
+
+  async stop(name: string): Promise<void> {
+    const done = await this.run(['stop', name], { timeoutSeconds: 180 })
+    if (done.exitCode !== 0 && !/not running|already stopped/i.test(done.output)) throw new Error(`sbx stop failed: ${done.output.trim().slice(-300)}`)
   }
 
   async remove(name: string): Promise<void> {

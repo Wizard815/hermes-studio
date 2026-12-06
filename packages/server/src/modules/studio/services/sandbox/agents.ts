@@ -18,7 +18,8 @@ export interface AgentSandboxSettings {
   kind: 'container' | 'vm'
   distro: string
   network: 'internet' | 'none'
-  minutes: number
+  /** Days a chat's sandbox is kept after its last command (paused while idle), then removed with /work saved. */
+  keepDays: number
 }
 
 export interface AgentSandboxStatus extends AgentSandboxSettings {
@@ -38,6 +39,8 @@ export interface AgentSandboxDeps {
   pluginSource: () => string
   /** Studio's address as Hermes on this machine reaches it. */
   studioUrl: () => string
+  /** Studio's home folder, where the backend finds the profile's run token (Hermes gateways don't get HERMES_WEB_UI_HOME). */
+  webUiHome?: () => string
 }
 
 const asObject = (value: unknown): Record<string, any> => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : {})
@@ -51,7 +54,7 @@ export function cleanAgentSettings(raw: unknown, base?: Partial<AgentSandboxSett
     kind: pick('kind') === 'vm' ? 'vm' : 'container',
     distro: DISTROS.has(distro) ? distro : 'ubuntu',
     network: pick('network') === 'none' ? 'none' : 'internet',
-    minutes: Math.min(24 * 60, Math.max(15, Number(pick('minutes')) || 120)),
+    keepDays: Math.min(30, Math.max(1, Math.round(Number(pick('keepDays') ?? value.keep_days) || 7))),
   }
 }
 
@@ -111,7 +114,7 @@ export class AgentSandboxService {
       const terminal = { ...asObject(data.terminal) }
       const before = asObject(terminal[AGENT_SANDBOX_BACKEND])
       const settings = cleanAgentSettings(input, cleanAgentSettings(before))
-      const block: Record<string, any> = { ...before, ...settings, url: this.deps.studioUrl(), profile }
+      const block: Record<string, any> = { ...before, ...settings, url: this.deps.studioUrl(), profile, ...(this.deps.webUiHome ? { web_ui_home: this.deps.webUiHome() } : {}) }
       const plugins = { ...asObject(data.plugins) }
       const enabled = new Set<string>(Array.isArray(plugins.enabled) ? plugins.enabled.map(String) : [])
       const current = String(terminal.backend || 'local')

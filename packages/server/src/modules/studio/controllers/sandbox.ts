@@ -42,6 +42,14 @@ export async function networkLog(ctx: Context) {
   } catch (error) { fail(ctx, error) }
 }
 
+/** What happened to sandboxes here and on paired Studios, kept after they are gone (history.ts). */
+export async function history(ctx: Context) {
+  try {
+    const q = ctx.query
+    ctx.body = await getSandboxRouter().tool('history', { sandbox: q.sandbox, session: q.session, limit: q.limit })
+  } catch (error) { fail(ctx, error) }
+}
+
 /** Where new sandboxes go and what kind they are, unless an agent says (router.ts). */
 export async function getPlacement(ctx: Context) {
   try { ctx.body = { placement: getSandboxRouter().placement(), capacity: await getSandbox().capacity() } } catch (error) { fail(ctx, error) }

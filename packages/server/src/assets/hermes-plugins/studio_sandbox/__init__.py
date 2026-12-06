@@ -1,8 +1,16 @@
 """Studio sandbox terminal backend for Hermes (installed by Hermes Studio, docs/sandbox.md#agents-work-in-a-sandbox).
 
 With ``terminal.backend: studio_sandbox`` every command Hermes runs (the terminal tool, execute_code,
-the file tools) runs in a Studio sandbox instead of on the machine Hermes runs on. Studio makes the
-sandbox the first time a session needs one and removes it when the session ends:
+the file tools) runs in a Studio sandbox instead of on the machine Hermes runs on. Each chat (Hermes
+session) gets its own sandbox, made on its first command and kept for the whole chat:
+
+- between turns and while the chat is idle the sandbox is paused (stopped, files and installs kept)
+  and starts again on the next command, even days later;
+- it is removed ``keep_days`` (default 7) after its last command; Studio saves /work first, and the
+  chat's next sandbox gets /work back, with a note to the model about what was lost;
+- Studio keeps a history of each sandbox (made, commands with exit codes, paused, removed and why).
+
+Where and what:
 
 - where: ``here`` (this Studio), ``auto`` (here when there is room, else a paired Studio that lends
   sandboxes) or a paired Studio's name;
@@ -44,8 +52,12 @@ logger = logging.getLogger(__name__)
 
 BACKEND = "studio_sandbox"
 DEFAULT_URL = f"http://127.0.0.1:{os.environ.get('HERMES_WEB_UI_PORT') or os.environ.get('PORT') or '8648'}"
-# A session's sandbox lives this long, and is extended when a command runs in its last half.
-LIFETIME_MINUTES = 120
+# A chat's sandbox is kept this many days after its last command (Studio extends it on every command).
+KEEP_DAYS = 7
+# Task ids of short-lived helpers: their sandbox is removed when they finish, not kept.
+EPHEMERAL_PREFIXES = ("subagent-", "sa-", "cron:")
+# Hermes's prompt builder asks every non-local backend for its OS once; answered without making a sandbox.
+PROBE_TASK = "prompt-backend-probe"
 TOKEN_ENVS = frozenset({"HERMES_WEB_UI_TOKEN"})
 BASH_BOOTSTRAP = (
     "mkdir -p /work; command -v bash >/dev/null 2>&1 || { apk add --no-cache bash || "
@@ -58,18 +70,52 @@ class StudioSandboxError(RuntimeError):
     pass
 
 
-# Sessions whose sandbox is still up: removed when Hermes exits (a one-shot `hermes chat` never
-# reaches idle reaping). Studio also removes any sandbox whose time is up.
+# Sessions whose sandbox is up: paused when Hermes exits. A one-shot `hermes chat` leaves through
+# os._exit and skips this; Studio pauses any chat sandbox idle for 30 minutes itself.
 _LIVE: "set[StudioSandboxEnvironment]" = set()
 
 
 @atexit.register
-def _remove_on_exit() -> None:
+def _pause_on_exit() -> None:
     for env in list(_LIVE):
         try:
             env.cleanup()
         except Exception:
             pass
+
+
+def _ago(ms: float) -> str:
+    seconds = max(0, time.time() - float(ms or 0) / 1000)
+    if seconds < 120:
+        return "just now"
+    if seconds < 7200:
+        return f"{int(seconds // 60)} minutes ago"
+    if seconds < 172800:
+        return f"{int(seconds // 3600)} hours ago"
+    return f"{int(seconds // 86400)} days ago"
+
+
+def previous_notice(previous: Optional[dict[str, Any]], *, unreachable: str = "") -> str:
+    """What the model is told when its chat gets a new sandbox, so it rebuilds on purpose."""
+    lines: list[str] = []
+    if unreachable:
+        lines.append(f"[Studio sandbox] This chat's sandbox is on {unreachable}, which isn't answering, so this command runs in a NEW, empty sandbox.")
+    if previous:
+        restored = previous.get("restored")
+        lines.append(
+            f"[Studio sandbox] This is a NEW sandbox. This chat's earlier sandbox was removed {_ago(previous.get('removedAt') or 0)}"
+            f" ({previous.get('reason') or 'removed'})."
+        )
+        if restored:
+            lines.append(f"/work was restored from the copy saved then ({int(restored.get('bytes') or 0) // 1024} KB). Anything installed outside /work (packages, services) is gone: reinstall what you need.")
+        else:
+            lines.append("Nothing was restored: files from before are gone. Rebuild what you need.")
+        commands = [c for c in previous.get("commands") or [] if c.get("command")]
+        if commands:
+            lines.append("Its last commands were:")
+            for c in commands[-8:]:
+                lines.append(f"  $ {str(c.get('command'))[:200]}  (exit {c.get('exitCode', '?')})")
+    return ("\n".join(lines) + "\n\n") if lines else ""
 
 
 def _settings() -> dict[str, Any]:
@@ -82,8 +128,20 @@ def _settings() -> dict[str, Any]:
         return {}
 
 
+def command_label(script: str) -> str:
+    """The model's own command inside Hermes's wrapper (``eval '...'``), for Studio's history;
+    "(setup)" for Hermes's own steps (shell snapshot, bootstrap)."""
+    start = script.find("eval '")
+    if start < 0:
+        return "(setup)"
+    end = script.find("\n\n__hermes_rc", start)
+    inner = script[start + 6:end if end > 0 else None]
+    return inner.replace("'\"'\"'", "'").replace("'\\''", "'").strip()[:500] or "(setup)"
+
+
 def _web_ui_home() -> Path:
-    raw = os.environ.get("HERMES_WEB_UI_HOME") or os.environ.get("HERMES_WEBUI_STATE_DIR")
+    # Studio writes its home into the config: a Hermes gateway Studio starts doesn't get HERMES_WEB_UI_HOME.
+    raw = str(_settings().get("web_ui_home") or "") or os.environ.get("HERMES_WEB_UI_HOME") or os.environ.get("HERMES_WEBUI_STATE_DIR")
     return Path(raw) if raw else Path.home() / ".hermes-web-ui"
 
 
@@ -158,9 +216,15 @@ class StudioSandboxEnvironment(BaseEnvironment):  # type: ignore[misc,valid-type
         self.settings = settings
         self.client = client or StudioClient(str(settings.get("url") or ""), str(settings.get("profile") or os.environ.get("HERMES_PROFILE") or ""))
         self.task_id = task_id
+        self.session = f"{self.client.profile or 'default'}:{task_id}"[:200]
+        self.ephemeral = str(task_id).startswith(EPHEMERAL_PREFIXES)
         self.sandbox: Optional[dict[str, Any]] = None
+        self._notice = ""
         self._lock = threading.Lock()
         self.init_session()
+
+    # Kept across turns: Hermes skips its per-turn teardown and only calls cleanup() when idle or closing.
+    _persistent = True
 
     # --- the sandbox ---
     def _create_fields(self) -> dict[str, Any]:
@@ -169,7 +233,7 @@ class StudioSandboxEnvironment(BaseEnvironment):  # type: ignore[misc,valid-type
         fields: dict[str, Any] = {
             "kind": kind,
             "where": str(s.get("where") or "here"),
-            "minutes": int(s.get("minutes") or LIFETIME_MINUTES),
+            "minutes": 60 if self.ephemeral else int(s.get("keepDays") or s.get("keep_days") or KEEP_DAYS) * 24 * 60,
             "purpose": f"Hermes session {self.task_id}"[:300],
         }
         if kind == "container":
@@ -182,22 +246,31 @@ class StudioSandboxEnvironment(BaseEnvironment):  # type: ignore[misc,valid-type
     def _ensure(self) -> dict[str, Any]:
         with self._lock:
             if self.sandbox is None:
-                made = self.client.call("create", self._create_fields(), timeout=900)
+                unreachable = ""
+                if not self.ephemeral:
+                    # The chat's sandbox from an earlier turn (or days ago), started again if paused.
+                    try:
+                        found = self.client.call("attach", {"session": self.session}, timeout=300)
+                    except StudioSandboxError as error:
+                        logger.warning("Could not look up this chat's sandbox: %s", error)
+                        found = {}
+                    unreachable = str(found.get("unreachable") or "")
+                    if (found.get("sandbox") or {}).get("id"):
+                        self.sandbox = found["sandbox"]
+                        _LIVE.add(self)
+                        logger.info("Studio sandbox %s again for %s", self.sandbox["id"], self.task_id)
+                        return self.sandbox
+                made = self.client.call("create", {**self._create_fields(), **({} if self.ephemeral else {"session": self.session})}, timeout=900)
                 sandbox = made.get("sandbox") or {}
                 if not sandbox.get("id"):
                     raise StudioSandboxError(f"Studio made no sandbox: {made}")
                 self.sandbox = sandbox
                 _LIVE.add(self)
+                self._notice = previous_notice(made.get("previous"), unreachable=unreachable)
                 # Hermes runs every command with bash (alpine and some slim images lack it).
-                self.client.call("exec", {"sandbox": sandbox["id"], "command": BASH_BOOTSTRAP, "workdir": "/", "timeoutSeconds": 600}, timeout=700)
+                self.client.call("exec", {"sandbox": sandbox["id"], "command": BASH_BOOTSTRAP, "label": "(setup: bash)", "workdir": "/", "timeoutSeconds": 600}, timeout=700)
                 logger.info("Studio sandbox %s (%s, %s) for %s", sandbox["id"], sandbox.get("kind"), sandbox.get("host", "here"), self.task_id)
-            sandbox = self.sandbox
-            expires = float(sandbox.get("expiresAt") or 0) / 1000
-            minutes = int(self.settings.get("minutes") or LIFETIME_MINUTES)
-            if expires and expires - time.time() < minutes * 30:
-                extended = self.client.call("extend", {"sandbox": sandbox["id"], "minutes": minutes})
-                sandbox["expiresAt"] = extended.get("expiresAt") or sandbox.get("expiresAt")
-            return sandbox
+            return self.sandbox
 
     def _run_bash(self, cmd_string: str, *, login: bool = False, timeout: int = 120, stdin_data: str | None = None):
         command = cmd_string
@@ -205,34 +278,55 @@ class StudioSandboxEnvironment(BaseEnvironment):  # type: ignore[misc,valid-type
             command = f"printf %s {shlex.quote(stdin_data)} | {cmd_string}"
         shell_cmd = f"bash {'-l ' if login else ''}-c {shlex.quote(command)}"
 
+        if self.task_id == PROBE_TASK:
+            return _ThreadedProcessHandle(lambda: ("os=Linux\nkernel=unknown\n", 0))
+
+        def run_once() -> dict[str, Any]:
+            sandbox = self._ensure()
+            return self.client.call(
+                "exec",
+                {"sandbox": sandbox["id"], "command": shell_cmd, "label": command_label(cmd_string), "workdir": "/", "timeoutSeconds": max(1, int(timeout))},
+                timeout=max(1, int(timeout)) + 90,
+            )
+
         def exec_fn() -> tuple[str, int]:
             try:
-                sandbox = self._ensure()
-                done = self.client.call(
-                    "exec",
-                    {"sandbox": sandbox["id"], "command": shell_cmd, "workdir": "/", "timeoutSeconds": max(1, int(timeout))},
-                    timeout=max(1, int(timeout)) + 90,
-                )
+                try:
+                    done = run_once()
+                except StudioSandboxError as error:
+                    if "(404)" not in str(error):
+                        raise
+                    # Removed under us (expired, or by hand): the chat gets a new one, with a note.
+                    with self._lock:
+                        self.sandbox = None
+                    done = run_once()
             except StudioSandboxError as error:
                 return (f"{error}\n", 1)
             output = str(done.get("output") or "")
             if done.get("truncated"):
                 output = "[only the last 64 KB of output]\n" + output
+            if self._notice:
+                output, self._notice = self._notice + output, ""
             return (output, int(done.get("exitCode", 1)))
 
         return _ThreadedProcessHandle(exec_fn)
 
-    def cleanup(self):
+    def cleanup(self, force_remove: bool = False):
+        """Idle or closing: pause the chat's sandbox (kept for its next command); a helper's, or one
+        Hermes asks to remove (``force_remove``), is removed."""
         with self._lock:
             sandbox, self.sandbox = self.sandbox, None
         _LIVE.discard(self)
         if not sandbox:
             return
         try:
-            self.client.call("remove", {"sandbox": sandbox["id"]})
+            if self.ephemeral or force_remove:
+                self.client.call("remove", {"sandbox": sandbox["id"], "reason": "helper finished" if self.ephemeral else "removed by Hermes"}, timeout=600)
+            else:
+                self.client.call("pause", {"sandbox": sandbox["id"], "reason": "chat idle"}, timeout=300)
         except StudioSandboxError as error:
-            # Studio removes it anyway when its time is up.
-            logger.warning("Could not remove Studio sandbox %s: %s", sandbox.get("id"), error)
+            # Studio pauses idle chat sandboxes and removes expired ones itself.
+            logger.warning("Could not %s Studio sandbox %s: %s", "remove" if self.ephemeral or force_remove else "pause", sandbox.get("id"), error)
 
 
 class StudioSandboxProvider(TerminalEnvironmentProvider):  # type: ignore[misc,valid-type]
@@ -243,7 +337,7 @@ class StudioSandboxProvider(TerminalEnvironmentProvider):  # type: ignore[misc,v
 
     @property
     def description(self) -> str:
-        return "Run commands in a throwaway Hermes Studio sandbox (container or microVM, here or on a paired Studio)."
+        return "Run commands in a Hermes Studio sandbox per chat (container or microVM, here or on a paired Studio), paused when idle."
 
     @property
     def skip_container_guards(self) -> bool:

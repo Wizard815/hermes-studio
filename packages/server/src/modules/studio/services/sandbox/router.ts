@@ -23,6 +23,8 @@ export interface SandboxPlacement {
 export const DEFAULT_PLACEMENT: SandboxPlacement = { where: 'here', kind: 'container' }
 
 interface RemoteEntry { peer: string; label: string }
+/** Where each chat's sandbox lives (`session`), so its next turn finds it again on the same Studio. */
+type SessionPlaces = Record<string, RemoteEntry>
 
 const str = (value: unknown, max = 200) => (typeof value === 'string' ? value : value == null ? '' : String(value)).trim().slice(0, max)
 
@@ -68,6 +70,46 @@ export class SandboxRouter {
     this.writeJson('remote.json', all)
   }
 
+  private sessions(): SessionPlaces { return this.readJson('sessions.json', {}) }
+
+  private setSession(session: string, entry: RemoteEntry | null) {
+    if (!session) return
+    const all = this.sessions()
+    if (entry) all[session] = entry
+    else if (!all[session]) return
+    else delete all[session]
+    this.writeJson('sessions.json', all)
+  }
+
+  /** The chat's sandbox wherever it lives; on a paired Studio that isn't answering: `{ sandbox: null, unreachable }`. */
+  private async attach(fields: Record<string, unknown>): Promise<unknown> {
+    const session = str(fields.session, 200)
+    const place = session ? this.sessions()[session] : undefined
+    if (!place) return this.deps.local.tool('attach', fields)
+    let reply: any
+    try { reply = await this.deps.peers().remoteSandbox(place.peer, 'attach', fields) } catch (error) {
+      return { sandbox: null, unreachable: place.label, error: (error as Error).message }
+    }
+    const id = str(reply?.sandbox?.id, 40)
+    if (!id) return { sandbox: null }
+    this.setRemote(id, place)
+    return { sandbox: { ...reply.sandbox, host: place.label } }
+  }
+
+  /** Events from this Studio and every paired Studio holding sandboxes for it, newest first. */
+  private async history(fields: Record<string, unknown>): Promise<unknown> {
+    const local = await this.deps.local.tool('history', fields) as { events: any[] }
+    const events = local.events.map(event => ({ ...event, host: 'here' }))
+    const peers = new Map<string, string>()
+    for (const entry of [...Object.values(this.remotes()), ...Object.values(this.sessions())]) peers.set(entry.peer, entry.label)
+    for (const [peer, label] of peers) {
+      const reply = await this.deps.peers().remoteSandbox(peer, 'history', fields).catch(() => null)
+      if (Array.isArray(reply?.events)) events.push(...reply.events.map((event: any) => ({ ...event, host: label })))
+    }
+    const limit = Math.min(1000, Math.max(1, Number(fields.limit) || 200))
+    return { events: events.sort((a, b) => b.at - a.at).slice(0, limit) }
+  }
+
   private async findPeer(nameOrId: string) {
     const peers = await this.deps.peers().approvedPeers()
     const want = nameOrId.toLowerCase()
@@ -95,11 +137,17 @@ export class SandboxRouter {
       const defaults = this.placement()
       const kind: SandboxKind = input.kind === 'vm' ? 'vm' : input.kind === 'container' ? 'container' : defaults.kind
       const target = await this.place(str(input.where, 120) || defaults.where, kind)
-      if (!target) return this.deps.local.tool('create', { ...fields, kind })
+      const session = str(fields.session, 200)
+      if (!target) {
+        const made = await this.deps.local.tool('create', { ...fields, kind })
+        this.setSession(session, null)
+        return made
+      }
       const reply = await this.deps.peers().remoteSandbox(target.id, 'create', { ...fields, kind })
       const id = str(reply?.sandbox?.id, 40)
       if (id) this.setRemote(id, { peer: target.id, label: target.label })
-      return { sandbox: { ...reply?.sandbox, host: target.label } }
+      if (id) this.setSession(session, { peer: target.id, label: target.label })
+      return { ...reply, sandbox: { ...reply?.sandbox, host: target.label } }
     }
     if (action === 'list') {
       const local = await this.deps.local.tool('list', fields) as any
@@ -114,6 +162,8 @@ export class SandboxRouter {
       return { ...local, sandboxes: [...local.sandboxes.map((item: any) => ({ ...item, host: 'here' })), ...remote] }
     }
     if (action === 'capacity') return this.deps.local.capacity()
+    if (action === 'attach') return this.attach(fields)
+    if (action === 'history' && !str(input.sandbox, 40)) return this.history(fields)
     const id = str(input.sandbox, 40)
     const remote = id ? this.remotes()[id] : undefined
     if (!remote) return this.deps.local.tool(action, fields)

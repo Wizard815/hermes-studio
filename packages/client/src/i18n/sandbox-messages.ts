@@ -63,12 +63,36 @@ export const sandboxMessages = {
         "every": "every profile",
         "allOn": "Turn on for every profile",
         "newChats": "New profiles start without it: turn it on for them here.",
-        "saveFailed": "Could not save: {error}"
+        "saveFailed": "Could not save: {error}",
+        "keep": "Keep for",
+        "keepDays": "{n} days",
+        "keepNote": "Each chat keeps its own sandbox. It pauses when the chat is idle and starts again on the next command. It is removed this long after the last command; /work is saved first and comes back in the chat's next sandbox."
       },
       "lend": {
         "label": "Lend sandboxes",
         "max": "{n} at a time",
         "maxLabel": "Sandboxes this Studio may have running here at once"
+      },
+      "state": {
+        "exited": "paused",
+        "paused": "paused"
+      },
+      "history": {
+        "title": "History",
+        "intro": "What happened to each sandbox, kept after it is gone.",
+        "show": "Show history",
+        "hide": "Hide history",
+        "empty": "Nothing has happened yet.",
+        "events": {
+          "created": "made",
+          "resumed": "started again",
+          "paused": "paused",
+          "exec": "ran",
+          "saved": "/work saved",
+          "not_saved": "/work not saved",
+          "restored": "/work restored",
+          "removed": "removed"
+        }
       }
     }
   },
@@ -135,12 +159,36 @@ export const sandboxMessages = {
         "every": "jedes Profil",
         "allOn": "Für jedes Profil einschalten",
         "newChats": "Neue Profile starten ohne: schalte es hier für sie ein.",
-        "saveFailed": "Konnte nicht speichern: {error}"
+        "saveFailed": "Konnte nicht speichern: {error}",
+        "keep": "Behalten",
+        "keepDays": "{n} Tage",
+        "keepNote": "Jeder Chat hat seine eigene Sandbox. Sie pausiert, wenn der Chat ruht, und startet beim nächsten Befehl wieder. Sie wird so lange nach dem letzten Befehl entfernt; /work wird vorher gesichert und kommt in der nächsten Sandbox des Chats zurück."
       },
       "lend": {
         "label": "Sandboxes verleihen",
         "max": "{n} gleichzeitig",
         "maxLabel": "Wie viele Sandboxes dieses Studio hier gleichzeitig laufen lassen darf"
+      },
+      "state": {
+        "exited": "pausiert",
+        "paused": "pausiert"
+      },
+      "history": {
+        "title": "Verlauf",
+        "intro": "Was mit jeder Sandbox passiert ist, auch nachdem sie weg ist.",
+        "show": "Verlauf zeigen",
+        "hide": "Verlauf ausblenden",
+        "empty": "Noch nichts passiert.",
+        "events": {
+          "created": "erstellt",
+          "resumed": "wieder gestartet",
+          "paused": "pausiert",
+          "exec": "ausgeführt",
+          "saved": "/work gesichert",
+          "not_saved": "/work nicht gesichert",
+          "restored": "/work wiederhergestellt",
+          "removed": "entfernt"
+        }
       }
     }
   },
@@ -207,12 +255,36 @@ export const sandboxMessages = {
         "every": "todos los perfiles",
         "allOn": "Activar para todos los perfiles",
         "newChats": "Los perfiles nuevos empiezan sin esto: actívalo aquí.",
-        "saveFailed": "No se pudo guardar: {error}"
+        "saveFailed": "No se pudo guardar: {error}",
+        "keep": "Conservar",
+        "keepDays": "{n} días",
+        "keepNote": "Cada chat tiene su propio sandbox. Se pausa cuando el chat está inactivo y arranca de nuevo con el siguiente comando. Se elimina este tiempo después del último comando; /work se guarda antes y vuelve en el siguiente sandbox del chat."
       },
       "lend": {
         "label": "Prestar sandboxes",
         "max": "{n} a la vez",
         "maxLabel": "Cuántos sandboxes puede tener ese Studio aquí a la vez"
+      },
+      "state": {
+        "exited": "en pausa",
+        "paused": "en pausa"
+      },
+      "history": {
+        "title": "Historial",
+        "intro": "Lo que pasó con cada sandbox, guardado aunque ya no exista.",
+        "show": "Ver historial",
+        "hide": "Ocultar historial",
+        "empty": "Aún no ha pasado nada.",
+        "events": {
+          "created": "creado",
+          "resumed": "arrancado de nuevo",
+          "paused": "pausado",
+          "exec": "ejecutó",
+          "saved": "/work guardado",
+          "not_saved": "/work no guardado",
+          "restored": "/work restaurado",
+          "removed": "eliminado"
+        }
       }
     }
   },
@@ -279,12 +351,36 @@ export const sandboxMessages = {
         "every": "tous les profils",
         "allOn": "Activer pour tous les profils",
         "newChats": "Les nouveaux profils commencent sans : activez-le ici.",
-        "saveFailed": "Échec de l'enregistrement : {error}"
+        "saveFailed": "Échec de l'enregistrement : {error}",
+        "keep": "Garder",
+        "keepDays": "{n} jours",
+        "keepNote": "Chaque chat a son propre bac à sable. Il se met en pause quand le chat est inactif et redémarre à la commande suivante. Il est supprimé ce délai après la dernière commande ; /work est sauvegardé avant et revient dans le prochain bac à sable du chat."
       },
       "lend": {
         "label": "Prêter des sandboxes",
         "max": "{n} à la fois",
         "maxLabel": "Nombre de sandboxes que ce Studio peut avoir ici en même temps"
+      },
+      "state": {
+        "exited": "en pause",
+        "paused": "en pause"
+      },
+      "history": {
+        "title": "Historique",
+        "intro": "Ce qui est arrivé à chaque bac à sable, gardé après sa suppression.",
+        "show": "Voir l’historique",
+        "hide": "Masquer l’historique",
+        "empty": "Rien ne s’est encore passé.",
+        "events": {
+          "created": "créé",
+          "resumed": "redémarré",
+          "paused": "mis en pause",
+          "exec": "a exécuté",
+          "saved": "/work sauvegardé",
+          "not_saved": "/work non sauvegardé",
+          "restored": "/work restauré",
+          "removed": "supprimé"
+        }
       }
     }
   },
@@ -351,12 +447,36 @@ export const sandboxMessages = {
         "every": "todos os perfis",
         "allOn": "Ligar para todos os perfis",
         "newChats": "Perfis novos começam sem isto: ligue aqui.",
-        "saveFailed": "Não foi possível salvar: {error}"
+        "saveFailed": "Não foi possível salvar: {error}",
+        "keep": "Manter por",
+        "keepDays": "{n} dias",
+        "keepNote": "Cada chat tem o seu próprio sandbox. Ele pausa quando o chat está parado e volta no próximo comando. É removido esse tempo depois do último comando; /work é salvo antes e volta no próximo sandbox do chat."
       },
       "lend": {
         "label": "Emprestar sandboxes",
         "max": "{n} por vez",
         "maxLabel": "Quantos sandboxes esse Studio pode ter aqui ao mesmo tempo"
+      },
+      "state": {
+        "exited": "pausado",
+        "paused": "pausado"
+      },
+      "history": {
+        "title": "Histórico",
+        "intro": "O que aconteceu com cada sandbox, guardado mesmo depois de removido.",
+        "show": "Mostrar histórico",
+        "hide": "Ocultar histórico",
+        "empty": "Nada aconteceu ainda.",
+        "events": {
+          "created": "criado",
+          "resumed": "iniciado de novo",
+          "paused": "pausado",
+          "exec": "executou",
+          "saved": "/work salvo",
+          "not_saved": "/work não salvo",
+          "restored": "/work restaurado",
+          "removed": "removido"
+        }
       }
     }
   },
@@ -423,12 +543,36 @@ export const sandboxMessages = {
         "every": "все профили",
         "allOn": "Включить для всех профилей",
         "newChats": "Новые профили начинают без этого: включите здесь.",
-        "saveFailed": "Не удалось сохранить: {error}"
+        "saveFailed": "Не удалось сохранить: {error}",
+        "keep": "Хранить",
+        "keepDays": "{n} дн.",
+        "keepNote": "У каждого чата своя песочница. Она приостанавливается, когда чат простаивает, и запускается снова при следующей команде. Она удаляется через это время после последней команды; /work сохраняется заранее и возвращается в следующей песочнице чата."
       },
       "lend": {
         "label": "Одалживать песочницы",
         "max": "{n} одновременно",
         "maxLabel": "Сколько песочниц эта Studio может держать здесь одновременно"
+      },
+      "state": {
+        "exited": "на паузе",
+        "paused": "на паузе"
+      },
+      "history": {
+        "title": "История",
+        "intro": "Что происходило с каждой песочницей; хранится и после удаления.",
+        "show": "Показать историю",
+        "hide": "Скрыть историю",
+        "empty": "Пока ничего не произошло.",
+        "events": {
+          "created": "создана",
+          "resumed": "запущена снова",
+          "paused": "на паузе",
+          "exec": "выполнено",
+          "saved": "/work сохранён",
+          "not_saved": "/work не сохранён",
+          "restored": "/work восстановлен",
+          "removed": "удалена"
+        }
       }
     }
   },
@@ -495,12 +639,36 @@ export const sandboxMessages = {
         "every": "her profil",
         "allOn": "Her profil için aç",
         "newChats": "Yeni profiller bunsuz başlar: burada açın.",
-        "saveFailed": "Kaydedilemedi: {error}"
+        "saveFailed": "Kaydedilemedi: {error}",
+        "keep": "Saklama süresi",
+        "keepDays": "{n} gün",
+        "keepNote": "Her sohbetin kendi sanal alanı vardır. Sohbet boştayken duraklar ve bir sonraki komutta yeniden başlar. Son komuttan bu kadar sonra kaldırılır; /work önce kaydedilir ve sohbetin bir sonraki sanal alanına geri gelir."
       },
       "lend": {
         "label": "Sandbox ödünç ver",
         "max": "aynı anda {n}",
         "maxLabel": "O Studio'nun burada aynı anda çalıştırabileceği sandbox sayısı"
+      },
+      "state": {
+        "exited": "duraklatıldı",
+        "paused": "duraklatıldı"
+      },
+      "history": {
+        "title": "Geçmiş",
+        "intro": "Her sanal alana ne olduğu; kaldırıldıktan sonra da saklanır.",
+        "show": "Geçmişi göster",
+        "hide": "Geçmişi gizle",
+        "empty": "Henüz bir şey olmadı.",
+        "events": {
+          "created": "oluşturuldu",
+          "resumed": "yeniden başladı",
+          "paused": "duraklatıldı",
+          "exec": "çalıştırdı",
+          "saved": "/work kaydedildi",
+          "not_saved": "/work kaydedilmedi",
+          "restored": "/work geri yüklendi",
+          "removed": "kaldırıldı"
+        }
       }
     }
   },
@@ -567,12 +735,36 @@ export const sandboxMessages = {
         "every": "كل الملفات",
         "allOn": "تشغيل لكل الملفات",
         "newChats": "الملفات الجديدة تبدأ بدونه: شغّله هنا.",
-        "saveFailed": "تعذر الحفظ: {error}"
+        "saveFailed": "تعذر الحفظ: {error}",
+        "keep": "الاحتفاظ لمدة",
+        "keepDays": "{n} أيام",
+        "keepNote": "لكل محادثة صندوقها الخاص. يتوقف مؤقتًا عندما تكون المحادثة خاملة ويعود مع الأمر التالي. يُحذف بعد هذه المدة من آخر أمر؛ تُحفظ /work أولًا وتعود في الصندوق التالي للمحادثة."
       },
       "lend": {
         "label": "إعارة البيئات المعزولة",
         "max": "{n} في الوقت نفسه",
         "maxLabel": "عدد البيئات التي يمكن لذلك الـ Studio تشغيلها هنا في الوقت نفسه"
+      },
+      "state": {
+        "exited": "متوقف مؤقتًا",
+        "paused": "متوقف مؤقتًا"
+      },
+      "history": {
+        "title": "السجل",
+        "intro": "ما حدث لكل صندوق، ويبقى بعد حذفه.",
+        "show": "عرض السجل",
+        "hide": "إخفاء السجل",
+        "empty": "لم يحدث شيء بعد.",
+        "events": {
+          "created": "أُنشئ",
+          "resumed": "بدأ من جديد",
+          "paused": "أُوقف مؤقتًا",
+          "exec": "نفّذ",
+          "saved": "حُفظت /work",
+          "not_saved": "لم تُحفظ /work",
+          "restored": "استُعيدت /work",
+          "removed": "حُذف"
+        }
       }
     }
   },
@@ -639,12 +831,36 @@ export const sandboxMessages = {
         "every": "すべてのプロファイル",
         "allOn": "すべてのプロファイルでオン",
         "newChats": "新しいプロファイルはオフで始まります。ここでオンにしてください。",
-        "saveFailed": "保存できませんでした: {error}"
+        "saveFailed": "保存できませんでした: {error}",
+        "keep": "保持期間",
+        "keepDays": "{n} 日",
+        "keepNote": "チャットごとに専用のサンドボックスがあります。チャットが止まっている間は一時停止し、次のコマンドで再開します。最後のコマンドからこの期間が過ぎると削除されます。/work は先に保存され、そのチャットの次のサンドボックスに戻ります。"
       },
       "lend": {
         "label": "サンドボックスを貸す",
         "max": "同時に {n}",
         "maxLabel": "その Studio がここで同時に動かせるサンドボックス数"
+      },
+      "state": {
+        "exited": "一時停止中",
+        "paused": "一時停止中"
+      },
+      "history": {
+        "title": "履歴",
+        "intro": "各サンドボックスで起きたこと。削除後も残ります。",
+        "show": "履歴を表示",
+        "hide": "履歴を隠す",
+        "empty": "まだ何も起きていません。",
+        "events": {
+          "created": "作成",
+          "resumed": "再開",
+          "paused": "一時停止",
+          "exec": "実行",
+          "saved": "/work を保存",
+          "not_saved": "/work を保存できず",
+          "restored": "/work を復元",
+          "removed": "削除"
+        }
       }
     }
   },
@@ -711,12 +927,36 @@ export const sandboxMessages = {
         "every": "모든 프로필",
         "allOn": "모든 프로필에 켜기",
         "newChats": "새 프로필은 꺼진 상태로 시작합니다. 여기서 켜세요.",
-        "saveFailed": "저장하지 못했습니다: {error}"
+        "saveFailed": "저장하지 못했습니다: {error}",
+        "keep": "보관 기간",
+        "keepDays": "{n}일",
+        "keepNote": "채팅마다 자기 샌드박스가 있습니다. 채팅이 쉬는 동안 일시 정지되고 다음 명령에서 다시 시작됩니다. 마지막 명령 후 이 기간이 지나면 삭제되며, /work는 먼저 저장되어 그 채팅의 다음 샌드박스로 돌아옵니다."
       },
       "lend": {
         "label": "샌드박스 빌려주기",
         "max": "동시에 {n}개",
         "maxLabel": "그 Studio가 여기서 동시에 실행할 수 있는 샌드박스 수"
+      },
+      "state": {
+        "exited": "일시 정지됨",
+        "paused": "일시 정지됨"
+      },
+      "history": {
+        "title": "기록",
+        "intro": "각 샌드박스에 일어난 일. 삭제된 뒤에도 남습니다.",
+        "show": "기록 보기",
+        "hide": "기록 숨기기",
+        "empty": "아직 아무 일도 없습니다.",
+        "events": {
+          "created": "생성됨",
+          "resumed": "다시 시작됨",
+          "paused": "일시 정지됨",
+          "exec": "실행",
+          "saved": "/work 저장됨",
+          "not_saved": "/work 저장 안 됨",
+          "restored": "/work 복원됨",
+          "removed": "삭제됨"
+        }
       }
     }
   },
@@ -783,12 +1023,36 @@ export const sandboxMessages = {
         "every": "所有配置文件",
         "allOn": "为所有配置文件打开",
         "newChats": "新配置文件默认关闭：在这里打开。",
-        "saveFailed": "无法保存：{error}"
+        "saveFailed": "无法保存：{error}",
+        "keep": "保留",
+        "keepDays": "{n} 天",
+        "keepNote": "每个对话有自己的沙箱。对话空闲时暂停，下一条命令时再启动。最后一条命令之后过了这段时间就删除；/work 会先保存，并在该对话的下一个沙箱中恢复。"
       },
       "lend": {
         "label": "借出沙盒",
         "max": "同时 {n} 个",
         "maxLabel": "那个 Studio 在这里同时能运行的沙盒数"
+      },
+      "state": {
+        "exited": "已暂停",
+        "paused": "已暂停"
+      },
+      "history": {
+        "title": "历史",
+        "intro": "每个沙箱发生了什么，删除后仍保留。",
+        "show": "显示历史",
+        "hide": "隐藏历史",
+        "empty": "还没有发生任何事。",
+        "events": {
+          "created": "已创建",
+          "resumed": "已重新启动",
+          "paused": "已暂停",
+          "exec": "运行",
+          "saved": "/work 已保存",
+          "not_saved": "/work 未保存",
+          "restored": "/work 已恢复",
+          "removed": "已删除"
+        }
       }
     }
   },
@@ -855,12 +1119,36 @@ export const sandboxMessages = {
         "every": "所有設定檔",
         "allOn": "為所有設定檔開啟",
         "newChats": "新設定檔預設關閉：在這裡開啟。",
-        "saveFailed": "無法儲存：{error}"
+        "saveFailed": "無法儲存：{error}",
+        "keep": "保留",
+        "keepDays": "{n} 天",
+        "keepNote": "每個對話有自己的沙箱。對話閒置時暫停，下一個指令時再啟動。最後一個指令之後過了這段時間就刪除；/work 會先儲存，並在該對話的下一個沙箱中還原。"
       },
       "lend": {
         "label": "借出沙盒",
         "max": "同時 {n} 個",
         "maxLabel": "那個 Studio 在這裡同時能執行的沙盒數"
+      },
+      "state": {
+        "exited": "已暫停",
+        "paused": "已暫停"
+      },
+      "history": {
+        "title": "歷史",
+        "intro": "每個沙箱發生了什麼，刪除後仍保留。",
+        "show": "顯示歷史",
+        "hide": "隱藏歷史",
+        "empty": "還沒有發生任何事。",
+        "events": {
+          "created": "已建立",
+          "resumed": "已重新啟動",
+          "paused": "已暫停",
+          "exec": "執行",
+          "saved": "/work 已儲存",
+          "not_saved": "/work 未儲存",
+          "restored": "/work 已還原",
+          "removed": "已刪除"
+        }
       }
     }
   }

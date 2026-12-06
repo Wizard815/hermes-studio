@@ -27,6 +27,7 @@ const whereOptions = computed(() => [
   { label: t('sandbox.where.auto'), value: 'auto' },
   ...peers.value.filter(peer => peer.approved).map(peer => ({ label: t('sandbox.where.on', { host: peer.label }), value: peer.label })),
 ])
+const keepOptions = computed(() => [1, 3, 7, 14, 30].map(n => ({ label: t('sandbox.agents.keepDays', { n }), value: n })))
 const kindOptions = computed(() => [
   { label: t('sandbox.kind.container'), value: 'container' },
   { label: t('sandbox.kind.vm'), value: 'vm' },
@@ -103,9 +104,14 @@ onMounted(() => { void load() })
             <span>{{ t('sandbox.kind.label') }}</span>
             <NSelect size="small" :value="item.kind" :options="kindOptions" @update:value="(value: 'container' | 'vm') => save(item.profile, { kind: value })" />
           </label>
+          <label class="sandbox-field">
+            <span>{{ t('sandbox.agents.keep') }}</span>
+            <NSelect size="small" :value="item.keepDays" :options="keepOptions" :data-testid="`sandbox-agents-keep-${item.profile}`" @update:value="(value: number) => save(item.profile, { keepDays: value })" />
+          </label>
         </div>
       </li>
     </ul>
+    <p class="lab-muted" data-testid="sandbox-agents-keep-note">{{ t('sandbox.agents.keepNote') }}</p>
     <div class="sandbox-row">
       <NButton size="small" secondary :loading="busy === '*'" data-testid="sandbox-agents-all" @click="save('*', { enabled: true })">{{ t('sandbox.agents.allOn') }}</NButton>
       <span class="lab-muted">{{ t('sandbox.agents.newChats') }}</span>

@@ -181,6 +181,14 @@ export class SandboxDocker {
     return (all || []).filter((c: any) => c?.Labels?.[LABEL_INSTANCE] === instance && c?.Labels?.[LABEL_SANDBOX])
   }
 
+  /** Stops the container (files kept) if it is this Studio's sandbox; `start` runs it again. */
+  async stop(id: string, instance: string): Promise<void> {
+    const info = await this.inspect(id)
+    if (!info || info.Config?.Labels?.[LABEL_INSTANCE] !== instance || !info.Config?.Labels?.[LABEL_SANDBOX]) throw Object.assign(new Error('Not this Studio\'s sandbox'), { status: 404 })
+    const res = await this.api('POST', `/containers/${encodeURIComponent(id)}/stop?t=5`, undefined, 60_000)
+    if (res.status !== 204 && res.status !== 304) throw engineError(res.status, res.body)
+  }
+
   /** Removes the container (and its anonymous volumes) if it is this Studio's sandbox. */
   async remove(id: string, instance: string): Promise<boolean> {
     const info = await this.inspect(id)

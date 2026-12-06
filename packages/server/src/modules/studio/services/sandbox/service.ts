@@ -10,6 +10,7 @@ import { forgeConfig, forgeGitEnv, onForge, type ForgeConfig } from '../forge'
 import { pullReference } from '../test-lab/templates'
 import { LABEL_EXPIRES, LABEL_INSTANCE, LABEL_SANDBOX, SandboxDocker } from './docker'
 import type { SandboxVm } from './vm'
+import { SandboxHistory, type PreviousSandbox } from './history'
 import { blockedOf, cleanRules, DEFAULT_RULES, hostList, EGRESS_ALIAS, EGRESS_CONF_DIR, EGRESS_IMAGE, EGRESS_LOG, parseAccessLog, proxyEnv, squidConfig, type EgressEntry, type EgressRules } from './egress'
 
 /**
@@ -25,6 +26,15 @@ const MAX_OUTPUT = 64 * 1024
 const MAX_FILE = 1024 * 1024
 const MAX_SANDBOXES = 8
 const MAX_LOG_BYTES = 5 * 1024 * 1024
+/** A chat's sandbox (`session`) idle this long is paused (stopped, files kept) until its next command. */
+export const IDLE_PAUSE_MS = 30 * 60_000
+/** A chat's sandbox may be kept up to this long after its last command. */
+const MAX_KEEP_MINUTES = 30 * 24 * 60
+/** /work is saved when a chat's sandbox is removed, if it is no bigger than this. */
+const MAX_SAVE_BYTES = 256 * 1024 * 1024
+/** A VM's /work goes out through sbx exec as base64: smaller, so it fits what Studio reads back. */
+const MAX_VM_SAVE_BYTES = 2_900_000
+const SESSION = /^[\w.:@\-]{1,200}$/
 const LABEL_ROLE = 'studio.sandbox.role'
 const LABEL_OWNER = 'studio.sandbox.owner'
 /** A repo a paired Studio sends in (put_archive), as base64: under Studio's 20 MB request limit. */
@@ -64,6 +74,10 @@ export interface SandboxInfo {
   kind: SandboxKind
   /** The paired Studio this sandbox was lent to ('' when this Studio made it for itself). */
   owner: string
+  /** The chat it belongs to ('' for one made by hand): kept between turns, paused when idle, /work saved when removed. */
+  session: string
+  /** Its last command (or when it was made). */
+  lastUsedAt: number
 }
 
 export type SandboxKind = 'container' | 'vm'
@@ -118,11 +132,19 @@ function tail(text: string): { text: string; truncated: boolean } {
   return { text: text.slice(-MAX_OUTPUT), truncated: true }
 }
 
-type Indexed = SandboxInfo & { containerId: string; ip?: string }
+type Indexed = SandboxInfo & { containerId: string; ip?: string; keepMinutes?: number }
 
 export class SandboxService {
   constructor(private readonly deps: SandboxDeps) {}
   private egressReady: Promise<string> | null = null
+  private historyStore: SandboxHistory | null = null
+  /** What happened to each sandbox, kept after it is gone (history.ts). */
+  get history(): SandboxHistory {
+    return this.historyStore ??= new SandboxHistory(() => this.deps.home(), () => this.now())
+  }
+  private log(item: Pick<Indexed, 'id' | 'session' | 'owner' | 'kind'>, event: Parameters<SandboxHistory['add']>[0]['event'], extra: Record<string, unknown> = {}) {
+    try { this.history.add({ sandbox: item.id, session: item.session || '', owner: item.owner || '', kind: item.kind || 'container', event, ...extra }) } catch { /* the log never stops the work */ }
+  }
 
   private now() { return this.deps.now?.() ?? Date.now() }
   private indexFile() { return join(this.deps.home(), 'sandboxes.json') }
@@ -151,7 +173,7 @@ export class SandboxService {
     const item = ID.test(key) ? this.read()[key] : undefined
     // A paired Studio sees only the sandboxes it made; this Studio sees all of them.
     if (!item || (caller.owner && item.owner !== caller.owner)) throw new SandboxError(`No sandbox ${key || '(none given)'}: list shows the ones that exist`, 404)
-    return { ...item, kind: item.kind || 'container' as SandboxKind, owner: item.owner || '' }
+    return { ...item, kind: item.kind || 'container' as SandboxKind, owner: item.owner || '', session: item.session || '', lastUsedAt: item.lastUsedAt || item.createdAt }
   }
 
   private vm(): SandboxVm {
@@ -185,7 +207,8 @@ export class SandboxService {
     return Object.values(index).filter(item => !caller.owner || item.owner === caller.owner)
       .map(full => {
         const { containerId: _c, ip: _ip, ...item } = full
-        return { ...item, allow: item.allow || [], kind: item.kind || 'container', owner: item.owner || '', state: state(full) }
+        const { keepMinutes: _k, ...shown } = item
+        return { ...shown, allow: item.allow || [], kind: item.kind || 'container', owner: item.owner || '', session: item.session || '', lastUsedAt: item.lastUsedAt || item.createdAt, state: state(full) }
       })
       .sort((a, b) => b.createdAt - a.createdAt)
   }
@@ -202,6 +225,7 @@ export class SandboxService {
     const allow = network === 'internet' ? hostList(input.allow).slice(0, 20) : []
     const refused = blockedOf(allow, this.egressRules().block)
     if (refused.length) throw new SandboxError(`${refused.join(', ')} ${refused.length > 1 ? 'are' : 'is'} on Studio's block list (AI APIs, model hubs): ask the person to change the rules on the Test Lab page`, 403)
+    const session = cleanSession(input.session)
     const { minutes, memoryGb, cpus } = await this.limits(input, caller)
     if (!(await this.deps.docker.hasImage(image))) await this.pullImage(image)
     const id = randomBytes(5).toString('hex')
@@ -217,17 +241,20 @@ export class SandboxService {
     })
     const ip = network === 'internet' ? await this.deps.docker.ipOn(containerId, this.egressNetwork()).catch(() => '') : ''
     const item: Indexed = { id, containerId, ip, image, imageId: await this.deps.docker.imageId(image).catch(() => ''), network, purpose: str(input.purpose, 300),
-      createdAt, expiresAt, state: 'running', repos: [] as string[], allow, kind: 'container', owner: caller.owner || '' }
+      createdAt, expiresAt, state: 'running', repos: [] as string[], allow, kind: 'container', owner: caller.owner || '',
+      session, lastUsedAt: createdAt, ...(session ? { keepMinutes: minutes } : {}) }
     this.change(index => { index[id] = item })
+    this.log(item, 'created')
     if (allow.length) await this.refreshEgress()
-    const { containerId: _c, ip: _ip, ...out } = item
+    const { containerId: _c, ip: _ip, keepMinutes: _k, ...out } = item
     return out
   }
 
   /** Lifetime and size, within this Studio's limits and, for a paired Studio, what it is lent. */
   private async limits(input: Record<string, unknown>, caller: SandboxCaller) {
     const lent = caller.owner ? caller.limits : undefined
-    const minutes = Math.min(24 * 60, Math.max(5, Number(input.minutes) || 60))
+    // A chat's sandbox is kept for days after its last command (paused when idle); others live a day at most.
+    const minutes = Math.min(cleanSession(input.session) ? MAX_KEEP_MINUTES : 24 * 60, Math.max(5, Number(input.minutes) || 60))
     const memoryGb = Math.min(lent?.memoryGb ?? 32, 32, Math.max(0.25, Number(input.memoryGb) || 4))
     const cpus = Math.min(16, Math.max(0.5, Number(input.cpus) || 2))
     const all = await this.list()
@@ -248,6 +275,7 @@ export class SandboxService {
     if (input.network === 'none') throw new SandboxError('VM sandboxes use sbx\'s network policy and can\'t be cut off here: use a container sandbox for network: none')
     if (input.image || input.distro) throw new SandboxError('VM sandboxes start from sbx\'s own image (Ubuntu with Docker inside): leave out distro and image, and install what you need with exec')
     if (input.allow) throw new SandboxError('Extra sites for a VM sandbox are set on its host with `sbx policy allow network <host>`, not with allow')
+    const session = cleanSession(input.session)
     const { minutes, memoryGb, cpus } = await this.limits(input, caller)
     const id = randomBytes(5).toString('hex')
     const name = `${this.vmPrefix()}${id}`
@@ -257,9 +285,11 @@ export class SandboxService {
       throw new SandboxError(`Could not make the VM: ${(error as Error).message}`, 502)
     }
     const item: Indexed = { id, containerId: name, image: 'sbx shell (microVM)', imageId: '', network: 'internet', purpose: str(input.purpose, 300),
-      createdAt, expiresAt: createdAt + minutes * 60_000, state: 'running', repos: [], allow: [], kind: 'vm', owner: caller.owner || '' }
+      createdAt, expiresAt: createdAt + minutes * 60_000, state: 'running', repos: [], allow: [], kind: 'vm', owner: caller.owner || '',
+      session, lastUsedAt: createdAt, ...(session ? { keepMinutes: minutes } : {}) }
     this.change(index => { index[id] = item })
-    const { containerId: _c, ip: _ip, ...out } = item
+    this.log(item, 'created')
+    const { containerId: _c, ip: _ip, keepMinutes: _k, ...out } = item
     return out
   }
 
@@ -270,6 +300,7 @@ export class SandboxService {
       if (done.exitCode !== 0) throw new SandboxError(`Could not copy into the VM: ${done.output.trim().slice(-300)}`, 502)
       return
     }
+    await this.startIfStopped(item)
     await this.deps.docker.exec(item.containerId, `mkdir -p '${dir.replace(/'/g, `'\\''`)}'`, { workdir: '/', timeoutSeconds: 30 })
     await this.deps.docker.putArchive(item.containerId, dir, tar)
   }
@@ -312,9 +343,14 @@ export class SandboxService {
     const timeoutSeconds = Math.min(3600, Math.max(1, Number(input.timeoutSeconds) || 300))
     const workdir = input.workdir ? sandboxPath(input.workdir) : '/work'
     const started = this.now()
+    // A paused container starts again on its next command (sbx exec starts a stopped VM itself).
+    if (item.kind === 'container') await this.startIfStopped(item)
     const result = item.kind === 'vm'
       ? await this.vm().exec(item.containerId, command, { workdir, timeoutSeconds })
       : await this.deps.docker.exec(item.containerId, command, { workdir, timeoutSeconds })
+    this.touch(item)
+    // `label`: what the history shows instead of the full script (the agent backend sends the model's own command).
+    this.log(item, 'exec', { command: str(input.label, 500).trim() || command, exitCode: result.exitCode, ms: this.now() - started })
     const out = tail(result.output)
     return { sandbox: item.id, exitCode: result.exitCode, timedOut: result.exitCode === 137 && this.now() - started >= timeoutSeconds * 1000 - 500,
       output: out.text, truncated: out.truncated }
@@ -424,9 +460,11 @@ export class SandboxService {
 
   async remove(input: Record<string, unknown>, caller: SandboxCaller = {}) {
     const item = this.get(input.sandbox, caller)
+    if (item.session) await this.saveWork(item)
     if (item.kind === 'vm') await this.vm().remove(item.containerId)
     else if (this.deps.docker.available()) await this.deps.docker.remove(item.containerId, this.deps.instance)
     this.change(index => { delete index[item.id] })
+    this.log(item, 'removed', { reason: str(input.reason, 80) || 'removed' })
     // Its address may go to the next sandbox: take its extra sites back.
     if (item.allow?.length) await this.refreshEgress().catch(() => undefined)
     return { sandbox: item.id, removed: true }
@@ -443,12 +481,19 @@ export class SandboxService {
     const live = await this.deps.docker.list(this.deps.instance)
     for (const container of live) {
       const id = container.Labels?.[LABEL_SANDBOX] || ''
-      const expires = known[id]?.expiresAt ?? Number(container.Labels?.[LABEL_EXPIRES] || 0)
+      const item = known[id]
+      const expires = item?.expiresAt ?? Number(container.Labels?.[LABEL_EXPIRES] || 0)
       if (expires <= this.now()) {
+        if (item?.session) await this.saveWork(item)
         await this.deps.docker.remove(container.Id, this.deps.instance).catch(() => false)
         removed.push(id)
+        if (item) this.log(item, 'removed', { reason: 'expired' })
+      } else if (item?.session && container.State === 'running' && (item.lastUsedAt || item.createdAt) < this.now() - IDLE_PAUSE_MS) {
+        // Idle chat sandbox: stop it (files kept) so it holds no CPU or memory until its next command.
+        await this.deps.docker.stop(container.Id, this.deps.instance).then(() => this.log(item, 'paused', { reason: 'idle' }), () => undefined)
       }
     }
+    try { this.history.prune() } catch { /* best effort */ }
     const liveIds = new Set(live.map(c => c.Labels?.[LABEL_SANDBOX]))
     // A sandbox made while this ran isn't in `live` yet: forget a missing one only when it is older
     // than a minute or Docker says its container is gone.
@@ -475,7 +520,10 @@ export class SandboxService {
     for (const item of vms) {
       if (!live.has(item.containerId)) { if (item.createdAt < this.now() - 60_000) gone.push(item.id); continue }
       if (item.expiresAt <= this.now()) {
-        await this.deps.vm.remove(item.containerId).then(() => removed.push(item.id), () => undefined)
+        if (item.session) await this.saveWork(item)
+        await this.deps.vm.remove(item.containerId).then(() => { removed.push(item.id); this.log(item, 'removed', { reason: 'expired' }) }, () => undefined)
+      } else if (item.session && live.get(item.containerId) === 'running' && (item.lastUsedAt || item.createdAt) < this.now() - IDLE_PAUSE_MS) {
+        await this.deps.vm.stop(item.containerId).then(() => this.log(item, 'paused', { reason: 'idle' }), () => undefined)
       }
     }
     // A VM sbx has that Studio no longer knows (made, then Studio's index lost) is left alone: sbx ls shows it.
@@ -589,11 +637,122 @@ export class SandboxService {
     return { rules: this.egressRules(), calls: picked }
   }
 
+  /** Last command now; a chat's sandbox is kept `keepMinutes` past it. */
+  private touch(item: Indexed) {
+    const now = this.now()
+    this.change(index => {
+      const it = index[item.id]
+      if (!it) return
+      it.lastUsedAt = now
+      if (it.session && it.keepMinutes) it.expiresAt = Math.max(it.expiresAt, now + it.keepMinutes * 60_000)
+    })
+  }
+
+  /** Starts a paused container again (its address on the proxy network may change). Returns whether it was stopped. */
+  private async startIfStopped(item: Indexed): Promise<boolean> {
+    this.requireDocker()
+    const info = await this.deps.docker.inspect(item.containerId)
+    if (!info) throw new SandboxError(`Sandbox ${item.id} is gone (its container was removed): make a new one`, 404)
+    if (info.State?.Running) return false
+    await this.deps.docker.start(item.containerId)
+    if (item.network === 'internet') {
+      const ip = await this.deps.docker.ipOn(item.containerId, this.egressNetwork()).catch(() => '')
+      this.change(index => { if (index[item.id]) index[item.id].ip = ip })
+      if (item.allow?.length) await this.refreshEgress().catch(() => undefined)
+    }
+    this.log(item, 'resumed')
+    return true
+  }
+
+  /** The chat's sandbox, if it still has one (started again when paused); `{ sandbox: null }` when not. */
+  async attach(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    const session = cleanSession(input.session)
+    if (!session) throw new SandboxError('Give the session (the chat) whose sandbox to find')
+    const owner = caller.owner || ''
+    const found = Object.values(this.read()).filter(item => item.session === session && (item.owner || '') === owner).sort((a, b) => b.createdAt - a.createdAt)[0]
+    if (!found) return { sandbox: null }
+    const item = this.get(found.id, caller)
+    if (item.kind === 'container') {
+      try { await this.startIfStopped(item) } catch (error) {
+        if ((error as SandboxError).status !== 404) throw error
+        this.change(index => { delete index[item.id] })
+        this.log(item, 'removed', { reason: 'container gone' })
+        return { sandbox: null }
+      }
+    }
+    const shown = (await this.list(caller)).find(box => box.id === item.id) || null
+    return { sandbox: shown }
+  }
+
+  /** Stops the sandbox without removing it: files and installs stay, it holds no CPU or memory. */
+  async pause(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    const item = this.get(input.sandbox, caller)
+    if (item.kind === 'vm') await this.vm().stop(item.containerId)
+    else { this.requireDocker(); await this.deps.docker.stop(item.containerId, this.deps.instance) }
+    this.log(item, 'paused', { reason: str(input.reason, 80) || 'paused' })
+    return { sandbox: item.id, paused: true }
+  }
+
+  /** Copies /work of a chat's sandbox to Studio before it is removed, for the chat's next sandbox. */
+  private async saveWork(item: Indexed): Promise<void> {
+    try {
+      let tar: Buffer
+      if (item.kind === 'vm') {
+        if (!this.deps.vm?.available()) return
+        const done = await this.deps.vm.exec(item.containerId, `n=$(tar -C / -cf - work 2>/dev/null | wc -c); if [ "$n" -gt ${MAX_VM_SAVE_BYTES} ]; then echo "BIG $n"; exit 5; fi; tar -C / -cf - work 2>/dev/null | base64 | tr -d '\\n'`, { workdir: '/', timeoutSeconds: 300 })
+        if (done.exitCode === 5) { this.log(item, 'not_saved', { reason: `/work is ${done.output.trim().split(' ')[1] || 'over 2.9 MB'} bytes: VMs save up to 2.9 MB` }); return }
+        if (done.exitCode !== 0) throw new Error(done.output.trim().slice(-200))
+        tar = Buffer.from(done.output.trim(), 'base64')
+      } else {
+        if (!this.deps.docker.available()) return
+        tar = await this.deps.docker.getArchive(item.containerId, '/work')
+      }
+      if (tar.length > MAX_SAVE_BYTES) { this.log(item, 'not_saved', { reason: `/work is ${tar.length} bytes: over 256 MB`, bytes: tar.length }); return }
+      this.history.save({ session: item.session, owner: item.owner || '', sandbox: item.id }, tar)
+      this.log(item, 'saved', { bytes: tar.length })
+    } catch (error) {
+      this.log(item, 'not_saved', { reason: String((error as Error).message || error).slice(0, 200) })
+    }
+  }
+
+  /** A chat's new sandbox: its /work back from the saved copy, and what the old one was. */
+  private async carryOver(sandbox: SandboxInfo, caller: SandboxCaller): Promise<PreviousSandbox | null> {
+    const owner = caller.owner || ''
+    const before = this.history.previous(sandbox.session, owner, sandbox.id)
+    const saved = this.history.load(sandbox.session, owner)
+    let restored: PreviousSandbox['restored'] = null
+    if (saved) {
+      try {
+        await this.putTar(this.read()[sandbox.id], '/', saved.tar)
+        restored = { savedAt: saved.meta.savedAt, bytes: saved.meta.bytes }
+        this.log({ ...sandbox }, 'restored', { bytes: saved.meta.bytes, reason: `from ${saved.meta.sandbox}` })
+      } catch (error) {
+        this.log({ ...sandbox }, 'not_saved', { reason: `could not restore /work: ${String((error as Error).message).slice(0, 160)}` })
+      }
+    }
+    if (!before && !restored) return null
+    return { sandbox: before?.sandbox || saved?.meta.sandbox || '', createdAt: before?.createdAt || 0, removedAt: before?.removedAt || saved?.meta.savedAt || 0,
+      reason: before?.reason || 'removed', commands: before?.commands || [], restored }
+  }
+
+  /** What happened to sandboxes, newest first: all, one sandbox's or one chat's. A paired Studio sees only its own. */
+  historyOf(input: Record<string, unknown>, caller: SandboxCaller = {}) {
+    return { events: this.history.list({ owner: caller.owner ? caller.owner : undefined, sandbox: str(input.sandbox, 40) || undefined,
+      session: cleanSession(input.session) || undefined, limit: Number(input.limit) || 200 }) }
+  }
+
   /** The agent tool: one entry point per action (bin/ekko-studio-mcp.mjs, ekko_studio_use_sandbox). */
   async tool(action: string, input: Record<string, unknown>, caller: SandboxCaller = {}) {
     switch (action) {
       case 'list': return { sandboxes: await this.list(caller), distros: DISTROS }
-      case 'create': return { sandbox: await this.create(input, caller) }
+      case 'create': {
+        const sandbox = await this.create(input, caller)
+        const previous = sandbox.session ? await this.carryOver(sandbox, caller) : null
+        return previous ? { sandbox, previous } : { sandbox }
+      }
+      case 'attach': return this.attach(input, caller)
+      case 'pause': return this.pause(input, caller)
+      case 'history': return this.historyOf(input, caller)
       case 'exec': return this.exec(input, caller)
       case 'write_file': return this.writeFile(input, caller)
       case 'read_file': return this.readFile(input, caller)
@@ -603,9 +762,14 @@ export class SandboxService {
       case 'remove': return this.remove(input, caller)
       case 'network_log': return this.networkLog(input, caller)
       case 'capacity': return this.capacity()
-      default: throw new SandboxError(`Unknown sandbox action ${action}: list, create, exec, write_file, read_file, copy_repo, extend, remove, network_log or capacity`)
+      default: throw new SandboxError(`Unknown sandbox action ${action}: list, create, attach, exec, write_file, read_file, copy_repo, extend, pause, remove, history, network_log or capacity`)
     }
   }
+}
+
+function cleanSession(value: unknown): string {
+  const session = str(value, 200).trim()
+  return SESSION.test(session) ? session : ''
 }
 
 async function pack(cwd: string, entries: string[]): Promise<Buffer> {

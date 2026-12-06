@@ -22,10 +22,14 @@ class FakeVm implements SandboxVm {
     this.execs.push({ name, command, workdir: opts.workdir, stdin: !!opts.stdin })
     const vm = this.vms.get(name)
     if (!vm) return { exitCode: 1, output: 'no such sandbox' }
+    vm.status = 'running' // like sbx exec, a stopped VM starts first
     if (opts.stdin) { vm.files.set(`tar:${command}`, opts.stdin); return { exitCode: 0, output: '' } }
+    // Studio saving /work: hand back a small "tar".
+    if (command.includes('tar -C / -cf - work')) return { exitCode: 0, output: Buffer.from(`work of ${name}`).toString('base64') }
     return { exitCode: 0, output: `ran in ${name}: ${command}\n` }
   }
   async list(prefix: string) { return new Map([...this.vms].filter(([n]) => n.startsWith(prefix)).map(([n, v]) => [n, v.status])) }
+  async stop(name: string) { const vm = this.vms.get(name); if (vm) vm.status = 'stopped' }
   async remove(name: string) { this.vms.delete(name) }
 }
 
@@ -264,5 +268,81 @@ describe('agents work in a sandbox', () => {
     const all = await service.save('*', { enabled: true })
     expect(all.map(item => [item.profile, item.enabled, item.kind, item.distro])).toEqual([['default', true, 'container', 'ubuntu'], ['kid', true, 'container', 'ubuntu']])
     await expect(service.save('nobody', { enabled: true })).rejects.toThrow(/no Hermes profile called "nobody"/)
+  })
+})
+
+describe('A chat keeps its sandbox', () => {
+  function clocked() {
+    const clock = { now: 1_000_000_000_000 }
+    const vm = new FakeVm()
+    const s = new SandboxService({ home: fixedHome(), docker: noDocker, instance: 'inst', forge: null, vm, now: () => clock.now })
+    return { clock, vm, s }
+  }
+  const MIN = 60_000
+
+  it('is kept for days after its last command, pauses when idle and starts again on the next command', async () => {
+    const { clock, vm, s } = clocked()
+    expect(await s.tool('attach', { session: 'default:chat-1' })).toEqual({ sandbox: null })
+    const { sandbox } = await s.tool('create', { kind: 'vm', session: 'default:chat-1', minutes: 7 * 24 * 60 }) as any
+    expect(sandbox).toMatchObject({ session: 'default:chat-1' })
+    expect(sandbox.expiresAt - clock.now).toBe(7 * 24 * 60 * MIN)
+    // Without a session a sandbox still lives a day at most.
+    expect((await s.create({ kind: 'vm', minutes: 7 * 24 * 60 })).expiresAt - clock.now).toBe(24 * 60 * MIN)
+    clock.now += 3 * 24 * 60 * MIN
+    await s.exec({ sandbox: sandbox.id, command: 'pip install flask' })
+    const after = (await s.list()).find(item => item.id === sandbox.id)!
+    expect(after.expiresAt - clock.now).toBe(7 * 24 * 60 * MIN)
+    clock.now += 31 * MIN
+    await s.sweep()
+    const name = `studio-vm-inst-${sandbox.id}`
+    expect(vm.vms.get(name)?.status).toBe('stopped')
+    expect((await s.tool('attach', { session: 'default:chat-1' }) as any).sandbox).toMatchObject({ id: sandbox.id, state: 'stopped' })
+    await s.exec({ sandbox: sandbox.id, command: 'python app.py' })
+    expect(vm.vms.get(name)?.status).toBe('running')
+    const events = (s.historyOf({ sandbox: sandbox.id }).events).map(e => e.event + (e.command ? `:${e.command}` : '') + (e.reason ? `(${e.reason})` : ''))
+    expect(events).toEqual(['exec:python app.py', 'paused(idle)', 'exec:pip install flask', 'created'])
+  })
+
+  it('saves /work when it is removed, and the chat\'s next sandbox gets it back with what happened before', async () => {
+    const { clock, vm, s } = clocked()
+    const { sandbox: first } = await s.tool('create', { kind: 'vm', session: 'default:chat-2', minutes: 24 * 60 }) as any
+    await s.exec({ sandbox: first.id, command: 'apk add bash', label: '(setup: bash)' })
+    await s.exec({ sandbox: first.id, command: "bash -c 'wrapped'", label: 'git clone https://example.com/app && make' })
+    clock.now += 25 * 60 * MIN
+    await s.sweep()
+    expect(vm.vms.has(`studio-vm-inst-${first.id}`)).toBe(false)
+    expect(await s.tool('attach', { session: 'default:chat-2' })).toEqual({ sandbox: null })
+    const made = await s.tool('create', { kind: 'vm', session: 'default:chat-2' }) as any
+    expect(made.previous).toMatchObject({ sandbox: first.id, reason: 'expired', commands: [{ command: 'git clone https://example.com/app && make', exitCode: 0 }] })
+    expect(made.previous.restored.bytes).toBe(Buffer.from(`work of studio-vm-inst-${first.id}`).length)
+    const restored = [...vm.vms.get(`studio-vm-inst-${made.sandbox.id}`)!.files.values()][0]
+    expect(restored.toString()).toBe(`work of studio-vm-inst-${first.id}`)
+    const kinds = s.historyOf({ session: 'default:chat-2' }).events.map(e => e.event)
+    expect(kinds).toEqual(['restored', 'created', 'removed', 'saved', 'exec', 'exec', 'created'])
+    // Another chat starts clean.
+    expect((await s.tool('create', { kind: 'vm', session: 'default:chat-3' }) as any).previous).toBeUndefined()
+  })
+
+  it('keeps a paired Studio to its own history', async () => {
+    const { s } = clocked()
+    const lent = { owner: 'studio-a', limits: { max: 2, memoryGb: 8 } }
+    const { sandbox } = await s.tool('create', { kind: 'vm', session: 'p:c' }, lent) as any
+    await s.tool('exec', { sandbox: sandbox.id, command: 'echo secret-a' }, lent)
+    expect(s.historyOf({}, { owner: 'studio-b', limits: lent.limits }).events).toEqual([])
+    expect(s.historyOf({}, lent).events.length).toBe(2)
+    // The same chat name from another Studio is another chat.
+    expect(await s.tool('attach', { session: 'p:c' }, { owner: 'studio-b', limits: lent.limits })).toEqual({ sandbox: null })
+  })
+
+  it('finds a chat\'s sandbox on the paired Studio that holds it, and shows its history there', async () => {
+    const { codebox, unraid, codeboxId } = await twoStudios()
+    await unraid.peers.update(codeboxId, { lend: { sandboxes: true, max: 2, memoryGb: 8 } })
+    const made = await codebox.router.tool('create', { where: 'unraid', kind: 'vm', session: 'default:chat-9' }) as any
+    expect(made.sandbox.host).toBe('unraid')
+    await codebox.router.tool('pause', { sandbox: made.sandbox.id, reason: 'chat idle' })
+    const again = await codebox.router.tool('attach', { session: 'default:chat-9' }) as any
+    expect(again.sandbox).toMatchObject({ id: made.sandbox.id, host: 'unraid' })
+    const history = await codebox.router.tool('history', {}) as any
+    expect(history.events.map((e: any) => `${e.host}:${e.event}`)).toEqual(['unraid:paused', 'unraid:created'])
   })
 })

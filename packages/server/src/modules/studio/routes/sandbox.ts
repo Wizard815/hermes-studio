@@ -13,5 +13,6 @@ sandboxRoutes.put('/api/studio/sandbox/placement', requireSuperAdmin, ctrl.setPl
 sandboxRoutes.get('/api/studio/sandbox/agents', requireSuperAdmin, ctrl.getAgents)
 sandboxRoutes.put('/api/studio/sandbox/agents', requireSuperAdmin, ctrl.setAgents)
 sandboxRoutes.get('/api/studio/sandbox/network-log', requireSuperAdmin, ctrl.networkLog)
+sandboxRoutes.get('/api/studio/sandbox/history', requireSuperAdmin, ctrl.history)
 sandboxRoutes.delete('/api/studio/sandbox/:id', requireSuperAdmin, ctrl.remove)
 sandboxRoutes.post('/api/studio/sandbox/tool/:action', requireSuperAdmin, ctrl.tool)

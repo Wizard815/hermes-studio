@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { NButton, NPopconfirm, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
-import { fetchSandboxes, removeSandbox, type SandboxSummary } from '@/api/studio/sandbox'
+import { fetchSandboxes, fetchSandboxHistory, removeSandbox, type SandboxEvent, type SandboxSummary } from '@/api/studio/sandbox'
 
 /** Sandboxes agents made (docs/sandbox.md), with Remove. Lives on the Test Lab page. */
 
@@ -30,6 +30,26 @@ async function remove(id: string) {
 }
 
 const time = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+const when = (ms: number) => new Date(ms).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+const stateLabel = (state: string) => (state === 'exited' || state === 'stopped' ? t('sandbox.state.paused') : state)
+
+const historyOpen = ref(false)
+const events = ref<SandboxEvent[]>([])
+const historyError = ref('')
+async function loadHistory() {
+  try {
+    events.value = (await fetchSandboxHistory({ limit: 100 })).events
+    historyError.value = ''
+  } catch (error) { historyError.value = (error as Error).message }
+}
+async function toggleHistory() {
+  historyOpen.value = !historyOpen.value
+  if (historyOpen.value) await loadHistory()
+}
+function detail(event: SandboxEvent): string {
+  if (event.event === 'exec') return `${event.command || ''}${event.exitCode === undefined ? '' : `  → ${event.exitCode}`}`
+  return [event.reason, event.bytes ? `${Math.max(1, Math.round(event.bytes / 1024))} KB` : ''].filter(Boolean).join(' · ')
+}
 
 onMounted(() => { void load(); timer = setInterval(() => { void load() }, 15000) })
 onBeforeUnmount(() => { if (timer) clearInterval(timer) })
@@ -53,9 +73,9 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
           <span v-if="box.host && box.host !== 'here'" class="lab-badge" data-testid="sandbox-host">{{ t('sandbox.where.on', { host: box.host }) }}</span>
           <span v-if="box.owner && (!box.host || box.host === 'here')" class="lab-badge" data-testid="sandbox-lent">{{ t('sandbox.lent') }}</span>
           <template v-if="!box.error">
-            <span class="lab-badge" :data-state="box.state">{{ box.state }}</span>
+            <span class="lab-badge" :data-state="box.state">{{ stateLabel(box.state) }}</span>
             <span class="lab-badge">{{ box.network === 'none' ? t('sandbox.offline') : t('sandbox.internet') }}</span>
-            <span class="lab-muted">{{ t('sandbox.expires', { time: time(box.expiresAt) }) }}</span>
+            <span class="lab-muted">{{ t('sandbox.expires', { time: box.expiresAt - Date.now() > 20 * 3600_000 ? when(box.expiresAt) : time(box.expiresAt) }) }}</span>
           </template>
         </div>
         <span v-if="box.purpose" class="lab-muted">{{ box.purpose }}</span>
@@ -69,6 +89,23 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
         </NPopconfirm>
       </li>
     </ul>
+    <div class="sandbox-head">
+      <span class="lab-muted">{{ t('sandbox.history.intro') }}</span>
+      <NButton size="small" secondary :aria-expanded="historyOpen" data-testid="sandbox-history-toggle" @click="toggleHistory">{{ historyOpen ? t('sandbox.history.hide') : t('sandbox.history.show') }}</NButton>
+    </div>
+    <template v-if="historyOpen">
+      <p v-if="historyError" class="lab-error" role="alert">{{ t('sandbox.loadFailed', { error: historyError }) }}</p>
+      <p v-else-if="!events.length" class="lab-muted" role="status">{{ t('sandbox.history.empty') }}</p>
+      <ol v-else class="sandbox-history" data-testid="sandbox-history" aria-live="polite">
+        <li v-for="(event, i) in events" :key="`${event.at}-${event.sandbox}-${i}`" :data-event="event.event">
+          <span class="lab-muted">{{ when(event.at) }}</span>
+          <code>{{ event.sandbox }}</code>
+          <span v-if="event.host && event.host !== 'here'" class="lab-badge">{{ t('sandbox.where.on', { host: event.host }) }}</span>
+          <strong>{{ t(`sandbox.history.events.${event.event}`) }}</strong>
+          <span class="sandbox-history-detail" :class="{ failed: event.event === 'exec' && event.exitCode !== 0 }">{{ detail(event) }}</span>
+        </li>
+      </ol>
+    </template>
   </section>
 </template>
 
@@ -92,6 +129,10 @@ onBeforeUnmount(() => { if (timer) clearInterval(timer) })
 .lab-error { margin: 0; color: $error; }
 .lab-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .sandbox-item { display: flex; flex-direction: column; gap: 4px; padding: 8px 0; align-items: flex-start; border-top: var(--border-width, 1px) solid $border-light; }
+.sandbox-history { display: flex; flex-direction: column; gap: 4px; max-height: 320px; margin: 0; padding: 0; overflow-y: auto; list-style: none; font-size: 12px; }
+.sandbox-history li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.sandbox-history-detail { font-family: var(--font-mono, monospace); color: $text-secondary; overflow-wrap: anywhere; }
+.sandbox-history-detail.failed { color: $warning; }
 .sandbox-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lab-badge {
   padding: 0 6px;

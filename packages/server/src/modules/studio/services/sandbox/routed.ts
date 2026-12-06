@@ -37,6 +37,7 @@ export function getAgentSandboxes(): AgentSandboxService {
     updateConfig: updateConfigYamlForProfile,
     pluginSource: agentSandboxPluginSource,
     studioUrl: () => process.env.STUDIO_SANDBOX_AGENT_URL || `http://127.0.0.1:${config.port}`,
+    webUiHome: () => getWebUiHome(),
   })
   return agents
 }

@@ -72,7 +72,7 @@ export interface PeerSandboxes {
 }
 
 /** Sandbox actions a paired Studio may ask for; copy_repo is not one (it sends put_archive instead). */
-export const PEER_SANDBOX_ACTIONS = ['capacity', 'list', 'create', 'exec', 'write_file', 'read_file', 'put_archive', 'extend', 'remove', 'network_log'] as const
+export const PEER_SANDBOX_ACTIONS = ['capacity', 'list', 'create', 'attach', 'exec', 'write_file', 'read_file', 'put_archive', 'extend', 'pause', 'remove', 'history', 'network_log'] as const
 
 /** One thing that crossed between this Studio and a paired one. */
 export interface BridgeLogEntry {
@@ -559,7 +559,7 @@ export class PeerService {
   async remoteSandbox(id: string, action: string, input: Record<string, unknown>): Promise<any> {
     const peer = await this.peer(id)
     if (!(PEER_SANDBOX_ACTIONS as readonly string[]).includes(action)) fail(`Sandboxes on another Studio take ${PEER_SANDBOX_ACTIONS.join(', ')}`, 400)
-    const waitSeconds = action === 'exec' ? Math.min(3600, Math.max(1, Number(input.timeoutSeconds) || 300)) + 60 : action === 'create' ? 600 : 120
+    const waitSeconds = action === 'exec' ? Math.min(3600, Math.max(1, Number(input.timeoutSeconds) || 300)) + 60 : action === 'create' || action === 'remove' ? 600 : 180
     const reply = await this.send(peer.url, 'POST', `/sandbox/${action}`, input, waitSeconds * 1000)
     if (action === 'create' || action === 'remove') {
       await this.record({ peer: peer.id, label: peer.label, direction: 'out', kind: 'sandbox', project: '', text: `${action} ${String(reply?.sandbox?.id || input.sandbox || '')}`.trim(), by: 'studio' })
