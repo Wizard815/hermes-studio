@@ -339,7 +339,8 @@ export class ProjectCommitReader {
   }
 
   private async askModel(model: SummaryModel, details: string): Promise<string> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    // X-Argos-App: Argos (the homelab model hub) shows usage and applies rules per app; other servers ignore it.
+    const headers: Record<string, string> = { 'Content-Type': 'application/json', 'X-Argos-App': 'hermes-studio' }
     if (model.apiKey) headers.Authorization = `Bearer ${model.apiKey}`
     let response
     try {
