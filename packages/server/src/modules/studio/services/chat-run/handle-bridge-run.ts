@@ -521,7 +521,7 @@ async function handleBridgeRunImpl(
   // message of every request. Compose only when a caller hands us nothing.
   let fullInstructions = callbackContext?.instructions
     || instructions
-    || getSystemPrompt(undefined, { source: data.session_source || data.source, mcpCapabilities: await hermesStudioMcpCapabilities(profile) })
+    || getSystemPrompt(undefined, { source: data.session_source || data.source, mcpCapabilities: await hermesStudioMcpCapabilities(profile), profile })
   const sessionRow = getSession(session_id)
   if (sessionRow && !sessionRow.user_id && socketUser?.id != null) {
     updateSession(session_id, { user_id: String(socketUser.id) })

@@ -49,6 +49,7 @@ import type { ApiMode, CodingAgentImageInput } from '../protocol/types'
 import { PROVIDER_PRESETS, assertProviderAvailable, isRetiredProvider } from '../../studio/contracts/providers'
 import { getModelContextLength, getModelRuntimeCapabilities } from '../../studio/public/provider-runtime'
 import { getSystemPrompt, studioMcpUsageGuidelines } from '../../studio/public/runs/prompt'
+import { bashHelpGuidance } from '../../studio/public/bash-help'
 import { codingAgentRunManager } from './runtime/run-manager'
 import { mergePiSettings, userSettingsProvidesPiMcpAdapter } from './pi/settings'
 import { ANTIGRAVITY_DEFAULT_SETTINGS, ANTIGRAVITY_INSTALL_URL, prepareAntigravityRuntime, validateAntigravitySettings } from './antigravity/config'
@@ -3210,8 +3211,8 @@ export async function prepareCodingAgentLaunch(id: string, input: CodingAgentLau
     }
     const rootDir = getScopedRuntimeConfigRoot(tool.id, scope, input)
     const systemPrompt = input.groupSystemPrompt?.trim()
-      ? [input.groupSystemPrompt.trim(), studioMcpUsageGuidelines(mcpCapabilities)].filter(Boolean).join('\n\n')
-      : getSystemPrompt(undefined, { mcpCapabilities })
+      ? [input.groupSystemPrompt.trim(), studioMcpUsageGuidelines(mcpCapabilities), bashHelpGuidance(scope.profile)].filter(Boolean).join('\n\n')
+      : getSystemPrompt(undefined, { mcpCapabilities, profile: scope.profile })
     await mkdir(rootDir, { recursive: true })
     if (isNativeCodingAgent(tool.id)) {
       const mcpFile = tool.id === 'zcode' ? undefined : getLiveConfigFileDefinition(tool.id, 'mcp')
@@ -3384,10 +3385,10 @@ export async function prepareCodingAgentLaunch(id: string, input: CodingAgentLau
   const contextPolicy = await codingAgentContextPolicy({ profile: scope.profile, provider, model })
   const groupSystemPrompt = String(input.groupSystemPrompt || '').trim()
   const scopedSystemPrompt = tool.id === 'pi' && groupSystemPrompt
-    ? getSystemPrompt(undefined, { mcpCapabilities })
+    ? getSystemPrompt(undefined, { mcpCapabilities, profile: scope.profile })
     : groupSystemPrompt
-      ? [groupSystemPrompt, studioMcpUsageGuidelines(mcpCapabilities)].filter(Boolean).join('\n\n')
-      : getSystemPrompt(undefined, { mcpCapabilities })
+      ? [groupSystemPrompt, studioMcpUsageGuidelines(mcpCapabilities), bashHelpGuidance(scope.profile)].filter(Boolean).join('\n\n')
+      : getSystemPrompt(undefined, { mcpCapabilities, profile: scope.profile })
   const isolatedInput = tool.id === 'pi' || tool.id === 'dsh' || tool.id === 'antigravity' || nativeCodingAgentSupportsScoped(tool.id)
     ? {
         ...input,

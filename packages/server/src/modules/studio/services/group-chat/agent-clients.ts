@@ -2,6 +2,7 @@ import { isPluginAgentId, pluginAgentIsGlobalOnly } from '../agents/registry'
 import { isNativeCodingAgent, isGlobalOnlyCodingAgent } from '../../contracts/agents/native-coding-agents'
 import { hermesStudioMcpCapabilities } from '../chat-run/studio-mcp'
 import { studioMcpUsageGuidelines } from '../../public/runs/prompt'
+import { bashHelpGuidance } from '../../public/bash-help'
 import { findPushRunLink, linkPushRun, type PushRunRef } from '../../repositories/run-push-store'
 import { withTaskPlanTurnContext } from '../task-plan-runs'
 import type { TaskPlanSnapshot } from '../../contracts/task-plan'
@@ -1440,7 +1441,7 @@ export class AgentClient implements GroupAgentExecutor {
 
             const conversationHistory = this.groupConversationHistory(runtimeContext)
             const mcpCapabilities = await hermesStudioMcpCapabilities(this.profile)
-            let instructions = [this.groupSystemPrompt(roomId, msg), studioMcpUsageGuidelines(mcpCapabilities)].filter(Boolean).join('\n\n')
+            let instructions = [this.groupSystemPrompt(roomId, msg), studioMcpUsageGuidelines(mcpCapabilities), bashHelpGuidance(this.profile)].filter(Boolean).join('\n\n')
             const bridge = createGroupPrimaryAgentBridge()
             const sessionId = groupRuntimeSessionId(roomId, this.profile, this.name)
             this.activeSessions.set(roomId, sessionId)

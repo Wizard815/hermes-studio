@@ -10,6 +10,7 @@ async function openFixture(page: Page, options: { toolSearch?: string } = {}) {
   let notice = { sessionId: 'chat-1', profile: 'rea', total: 252, deferred: 247, toolSearchActive: true, toolSearch: 'auto', threshold: 80, at: Date.now(), dismissed: false }
   let toolSearch: unknown = { enabled: options.toolSearch || 'auto' }
   let threshold = 80
+  let bashHelp = { enabled: true, profiles: {} as Record<string, boolean>, allowed: true, script: '/app/dist/homelab-skills/bash-batch/scripts/studio-batch', command: 'studio-batch' }
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(token => { localStorage.setItem('hermes_locale', 'en'); localStorage.setItem('hermes_api_key', token); localStorage.setItem('hermes_active_profile_name', 'rea'); (window as any).__APP_VERSION__ = 'test' }, SUPER_ADMIN_TOKEN)
   await page.routeWebSocket('**/socket.io/**', () => {})
@@ -22,6 +23,13 @@ async function openFixture(page: Page, options: { toolSearch?: string } = {}) {
     if (url.pathname === '/api/studio/tool-load') {
       if (request.method() === 'PUT') threshold = request.postDataJSON().settings.threshold
       return route.fulfill({ json: { settings: { threshold } } })
+    }
+    if (url.pathname === '/api/studio/bash-help') {
+      if (request.method() === 'PUT') {
+        const body = request.postDataJSON()
+        bashHelp = { ...bashHelp, profiles: { ...bashHelp.profiles, [body.profile]: body.enabled } }
+      }
+      return route.fulfill({ json: { settings: bashHelp } })
     }
     if (url.pathname === '/api/hermes/config') {
       if (request.method() === 'PUT') toolSearch = request.postDataJSON().values.tool_search
@@ -87,5 +95,18 @@ test('after a reload the notice reads the profile\'s current tool search: off al
   await expect(banner).toContainText('Tool search is already off for this profile.')
   await expect(page.getByTestId('tool-load-search-off')).toHaveCount(0)
   await expect(banner).not.toContainText('Tool search hides 247')
+  expect(errors).toEqual([])
+})
+
+test('Settings → Tools switches shell batching help for the active profile (docs/bash-help.md)', async ({ page }) => {
+  const { requests, errors } = await openFixture(page)
+  await page.goto('/__tool_load__')
+  const settings = page.getByTestId('tool-search-settings')
+  await expect(settings).toContainText('Shell batching help for rea')
+  const toggle = page.getByTestId('bash-help-switch')
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await expect.poll(() => requests.find(r => r.path === '/api/studio/bash-help')?.body).toEqual({ profile: 'rea', enabled: false })
   expect(errors).toEqual([])
 })

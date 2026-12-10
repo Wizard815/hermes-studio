@@ -1,4 +1,5 @@
 import type { StudioMcpCapabilities } from './mcp-capabilities'
+import { bashHelpGuidance } from '../bash-help'
 
 /**
  * LLM System Prompts and Instructions
@@ -181,7 +182,15 @@ Return the result for this node clearly and concisely. Do not describe the workf
  */
 export function getSystemPrompt(
   customPrompt?: string,
-  options?: { source?: string | null; outputLanguage?: 'zh' | 'en'; mcpCapabilities?: StudioMcpCapabilities },
+  options?: {
+    source?: string | null
+    outputLanguage?: 'zh' | 'en'
+    mcpCapabilities?: StudioMcpCapabilities
+    /** The Hermes profile, for its shell batching switch (docs/bash-help.md). */
+    profile?: string | null
+    /** False for runtimes without a shell tool. */
+    bashHelp?: boolean
+  },
 ): string {
   const parts: string[] = [];
 
@@ -195,6 +204,8 @@ export function getSystemPrompt(
 
   const mcpGuidance = studioMcpUsageGuidelines(options?.mcpCapabilities);
   if (mcpGuidance) parts.push(mcpGuidance);
+  const bashGuidance = options?.bashHelp === false ? '' : bashHelpGuidance(options?.profile)
+  if (bashGuidance) parts.push(bashGuidance);
   parts.push(options?.outputLanguage === 'en'
     ? AI_OUTPUT_FORMAT_GUIDELINES_EN
     : AI_OUTPUT_FORMAT_GUIDELINES);
