@@ -17,7 +17,7 @@ export const CONTEXT_ACTIONS = ['list', 'save', 'restore', 'delete'] as const
 export type ContextAction = typeof CONTEXT_ACTIONS[number]
 
 export interface ContextCaller { id?: string | number | null; role?: string | null }
-export interface ContextChat { id: string; user_id?: string | number | null; studio_user_id?: string | number | null; model?: string | null }
+export interface ContextChat { id: string; user_id?: string | number | null; studio_user_id?: string | number | null; model?: string | null; source?: string | null; agent?: string | null; parent_session_id?: string | null }
 
 export interface SavedContextDeps {
   env?: NodeJS.ProcessEnv
@@ -25,7 +25,30 @@ export interface SavedContextDeps {
   getChat?: (id: string) => ContextChat | null
   /** The chat's first message from the person, as sent to the model. */
   firstUserMessage?: (id: string) => string
+  setTimer?: (fn: () => void, ms: number) => { unref?: () => void } | unknown
+  clearTimer?: (timer: any) => void
 }
+
+/** Automatic saves and loads: on when Argos is set, unless STUDIO_CONTEXT_AUTO=off. */
+export function autoSettings(env: NodeJS.ProcessEnv = process.env) {
+  const off = /^(0|off|false|no)$/i.test(String(env.STUDIO_CONTEXT_AUTO || '').trim())
+  const num = (value: unknown, fallback: number) => {
+    const n = Number(value)
+    return Number.isFinite(n) && n >= 0 ? n : fallback
+  }
+  return {
+    on: !off && !!argosApi(env),
+    idleMs: num(env.STUDIO_CONTEXT_AUTO_IDLE_MIN, 5) * 60_000,
+    minTokens: num(env.STUDIO_CONTEXT_AUTO_MIN_TOKENS, 8000),
+  }
+}
+
+/** Chats whose model Studio's own agents call (Hermes, Ekko), not a coding agent's own. */
+const modelChat = (chat: ContextChat) => chat.source !== 'coding_agent' && (!chat.agent || chat.agent === 'hermes' || chat.agent === 'ekko-agent')
+
+/** The name a chat's automatic save goes under. */
+export const autoName = (chatId: string) => `auto-${chatId.replace(/[^A-Za-z0-9._-]+/g, '_')}`.slice(0, 64)
+const WARM_TIMEOUT_MS = 90_000
 
 export interface SavedContextRow {
   name: string
@@ -34,6 +57,7 @@ export interface SavedContextRow {
   bytes?: number
   saved_at: string
   first?: string
+  chat?: string
   fits?: boolean
   reason?: string
 }
@@ -57,6 +81,9 @@ const megabytes = (bytes?: number) => bytes ? `${Math.max(1, Math.round(bytes / 
 const thousands = (n: number) => n >= 1000 ? `${Math.round(n / 100) / 10}k` : String(n)
 
 export class SavedContexts {
+  private readonly timers = new Map<string, any>()
+  private readonly warming = new Map<string, Promise<unknown>>()
+
   constructor(private readonly deps: SavedContextDeps = {}) {}
 
   private env() { return this.deps.env ?? process.env }
@@ -114,7 +141,79 @@ export class SavedContexts {
     const match = String(first || '').trim().slice(0, MATCH_MAX)
     if (!match) fail('This chat has no message yet, so there is nothing to save.', 400)
     const model = String(input.model ?? '').trim()
-    return this.argos('POST', '/api/ctx/save', { name, match, ...(model ? { model } : {}) })
+    return this.argos('POST', '/api/ctx/save', { name, match, chat: chat.id, ...(model ? { model } : {}) })
+  }
+
+  private firstOf(id: string): string {
+    return String((this.deps.firstUserMessage ?? (value => getFirstSessionMessageByRole(value, 'user')?.content || ''))(id) || '').trim().slice(0, MATCH_MAX)
+  }
+
+  private row(id: string): ContextChat | null {
+    return (this.deps.getChat ?? (value => getSession(value) as ContextChat | null))(id)
+  }
+
+  /**
+   * A chat's turn ended (run.completed): save its context once it has been
+   * quiet for a while, so reopening it later is fast. A new turn first
+   * cancels the wait. Short or unchanged chats are skipped by Argos.
+   */
+  observeEvent(sessionId: string, event: string) {
+    const auto = autoSettings(this.env())
+    if (!auto.on || !sessionId) return
+    if (event === 'run.started') {
+      this.cancelAutoSave(sessionId)
+      return
+    }
+    if (event !== 'run.completed') return
+    this.cancelAutoSave(sessionId)
+    const timer = (this.deps.setTimer ?? setTimeout)(() => {
+      this.timers.delete(sessionId)
+      void this.autoSave(sessionId).catch(() => { /* best effort: a failed save only means a slower reopen */ })
+    }, auto.idleMs) as any
+    timer?.unref?.()
+    this.timers.set(sessionId, timer)
+  }
+
+  private cancelAutoSave(sessionId: string) {
+    const timer = this.timers.get(sessionId)
+    if (timer !== undefined) (this.deps.clearTimer ?? clearTimeout)(timer)
+    this.timers.delete(sessionId)
+  }
+
+  async autoSave(sessionId: string): Promise<any> {
+    const auto = autoSettings(this.env())
+    const chat = this.row(sessionId)
+    if (!auto.on || !chat || !modelChat(chat)) return null
+    const match = this.firstOf(chat.id)
+    if (!match) return null
+    return this.argos('POST', '/api/ctx/save', { name: autoName(chat.id), match, chat: chat.id, min_tokens: auto.minTokens })
+  }
+
+  /**
+   * Before a chat's turn, and when it is opened: load its saved context back
+   * when no slot holds it any more (its own automatic or named save, else the
+   * chat it was branched from). Quick when nothing is needed; never throws.
+   */
+  warm(sessionId: string): Promise<unknown> {
+    const running = this.warming.get(sessionId)
+    if (running) return running
+    const work = this.warmNow(sessionId).catch(error => ({ ok: false, error: error instanceof Error ? error.message : String(error) }))
+    const capped = Promise.race([work, new Promise(resolve => setTimeout(() => resolve({ ok: false, error: 'timed out' }), WARM_TIMEOUT_MS).unref?.())])
+      .finally(() => this.warming.delete(sessionId))
+    this.warming.set(sessionId, capped)
+    return capped
+  }
+
+  private async warmNow(sessionId: string): Promise<unknown> {
+    if (!autoSettings(this.env()).on) return { ok: true, skipped: 'off' }
+    const chat = this.row(sessionId)
+    if (!chat || !modelChat(chat)) return { ok: true, skipped: 'not a model chat' }
+    const match = this.firstOf(chat.id)
+    if (!match) return { ok: true, skipped: 'empty chat' }
+    const { contexts } = await this.list()
+    const pick = pickContext(contexts, chat.id, id => this.row(id)?.parent_session_id || null)
+    if (!pick) return { ok: true, skipped: 'nothing saved' }
+    return this.argos('POST', '/api/ctx/restore', { name: pick.name, if_needed: true, match })
   }
 
   async restore(input: { name: unknown }) {
@@ -125,12 +224,27 @@ export class SavedContexts {
     return this.argos('DELETE', `/api/ctx/${encodeURIComponent(this.name(input.name))}`)
   }
 
+  /** The chat a saved context came from, for /ctx new NAME. */
+  async sourceChat(name: unknown): Promise<string> {
+    const wanted = this.name(name)
+    const { contexts } = await this.list()
+    const row = contexts.find(item => item.name === wanted)
+    if (!row) fail(`No saved context named ${wanted}. /ctx list shows them.`, 404)
+    if (!row.chat) fail(`${wanted} was not saved from a Studio chat, so there are no messages to copy. Use /ctx restore ${wanted} in the chat it came from.`, 409)
+    if (!this.row(row.chat)) fail(`The chat ${wanted} was saved from is gone.`, 404)
+    return row.chat
+  }
+
   /** One action, for the agents' tool and the HTTP route. */
   async run(action: string, input: Record<string, any>, caller: ContextCaller | null): Promise<any> {
     switch (action) {
       case 'list': return this.list()
       case 'save': return this.save({ sessionId: input.sessionId, name: input.name, model: input.model }, caller)
       case 'restore': return this.restore({ name: input.name })
+      case 'warm': {
+        this.chat(input.sessionId, caller)
+        return this.warm(String(input.sessionId))
+      }
       case 'delete': return this.remove({ name: input.name })
       default: fail(`Unknown action ${action}: use ${CONTEXT_ACTIONS.join(', ')}`, 400)
     }
@@ -152,7 +266,7 @@ export class SavedContexts {
       if (action === 'list') {
         const { contexts, kept } = await this.list()
         if (!contexts.length) return { ok: true, message: 'No saved contexts. /ctx save NAME saves this chat\'s.' }
-        const lines = contexts.map(row => `- ${row.name}: ${row.model}, ${thousands(row.tokens)} tokens${row.bytes ? `, ${megabytes(row.bytes)}` : ''}, ${String(row.saved_at).slice(0, 16).replace('T', ' ')}${row.fits === false ? ` (won't load: ${row.reason})` : row.reason ? ` (${row.reason})` : ''}`)
+        const lines = contexts.map(row => `- ${row.name}${row.name.startsWith('auto-') ? ' (saved by itself)' : ''}: ${row.model}, ${thousands(row.tokens)} tokens${row.bytes ? `, ${megabytes(row.bytes)}` : ''}, ${String(row.saved_at).slice(0, 16).replace('T', ' ')}${row.fits === false ? ` (won't load: ${row.reason})` : row.reason ? ` (${row.reason})` : ''}`)
         return { ok: true, message: ['Saved contexts:', ...lines, ...(kept ? [] : ['Argos keeps this list in memory only: set savedContextsFile to keep it across restarts.'])].join('\n') }
       }
       if (action === 'save') {
@@ -161,6 +275,7 @@ export class SavedContexts {
       }
       if (action === 'restore') {
         const data = await this.restore({ name })
+        if (data?.queued) return { ok: true, message: `${data?.context?.model} isn't loaded, so ${name} loads as it starts, before this chat's next message.` }
         return { ok: true, message: `Loaded ${name} back into ${data?.context?.model} (${thousands(Number(data?.tokens) || 0)} tokens). This chat's next message carries on from there.` }
       }
       const data = await this.remove({ name })
@@ -171,9 +286,28 @@ export class SavedContexts {
   }
 }
 
+/**
+ * The saved context to load for a chat: its own (automatic or named, newest
+ * first), else the chat it was branched from, up to three steps back. Only
+ * ones that still fit their model.
+ */
+export function pickContext(contexts: SavedContextRow[], chatId: string, parentOf: (id: string) => string | null): SavedContextRow | null {
+  const usable = contexts.filter(row => row.fits !== false)
+  const newest = (rows: SavedContextRow[]) => rows.sort((a, b) => String(b.saved_at).localeCompare(String(a.saved_at)))[0] || null
+  let id: string | null = chatId
+  for (let step = 0; id && step < 4; step++) {
+    const own = newest(usable.filter(row => row.name === autoName(id!) || row.chat === id))
+    if (own) return own
+    id = parentOf(id)
+  }
+  return null
+}
+
 const COMMAND_HELP = [
-  'Usage: /ctx [list] | /ctx save NAME | /ctx restore NAME | /ctx delete NAME',
+  'Usage: /ctx [list] | /ctx save NAME | /ctx restore NAME | /ctx new [NAME] | /ctx delete NAME',
   'Save keeps this chat\'s prompt cache in Argos under NAME; restore loads it back so the next message does not read the whole chat again.',
+  '/ctx new NAME starts a new chat with the messages of the chat NAME was saved from, and its context loaded; /ctx new alone does it for this chat.',
+  'Long chats are also saved by themselves when they go quiet, and loaded back when you come back to them.',
 ].join('\n')
 
 let shared: SavedContexts | null = null

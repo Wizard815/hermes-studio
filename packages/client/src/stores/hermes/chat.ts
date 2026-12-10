@@ -14,6 +14,7 @@ import { getActiveProfileName } from '@/api/client'
 import { onAuthInvalidated } from '@/api/auth-invalidation'
 import { inferCodingAgentApiMode, normalizeCodingAgentApiMode, type ChatCodingAgentId } from '@/api/coding-agents'
 import { getDownloadUrl } from '@/api/studio/download'
+import { warmChatContext } from '@/api/studio/saved-context'
 import type { ProviderApiMode } from '@/api/studio/provider-api-mode'
 import { defineStore, getActivePinia } from 'pinia'
 import { ref, computed, onScopeDispose, hasInjectionContext, inject, provide, type InjectionKey } from 'vue'
@@ -2182,6 +2183,8 @@ function createChatState(scopedSessionId?: string) {
     clearSessionCompletedUnread(sessionId)
 
     if (!activeSession.value) return false
+    // Saved contexts: load this chat's context back in Argos while you read, so your next message starts fast.
+    if ((activeSession.value.messageCount ?? 1) > 0) void warmChatContext(sessionId).catch(() => {})
 
     // Unsent drafts have no server history. Resuming them only waits for a
     // response to a session that does not exist until its first run.

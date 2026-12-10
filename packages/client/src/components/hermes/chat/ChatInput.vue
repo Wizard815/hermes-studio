@@ -377,8 +377,8 @@ const filteredBridgeCommands = computed(() => {
     ? []
     : [
         { key: 'command:limits', name: 'limits', args: '', description: t('runLimits.slashCommand') },
-        // "/ctx": save or load this chat's context by name through Argos (docs/saved-context.md).
-        { key: 'command:ctx', name: 'ctx', args: 'save NAME', description: t('runLimits.ctxSlashCommand') },
+        // "/ctx": save or load this chat's context by name through Argos (docs/saved-context.md); coding agents run their own models.
+        ...(isCodingAgentSession.value ? [] : [{ key: 'command:ctx', name: 'ctx', args: 'save NAME', description: t('runLimits.ctxSlashCommand') }]),
       ]
   const withLimits = [...agentCommands, ...limitsCommand]
   const commands = herdrCommandAvailable.value

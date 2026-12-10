@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SavedContexts, argosApi } from '../../packages/server/src/modules/studio/services/saved-context/service'
+import { SavedContexts, argosApi, autoName, pickContext } from '../../packages/server/src/modules/studio/services/saved-context/service'
 
 /** A fake Argos ctx API that records each call. */
 function fakeArgos(reply: (method: string, path: string, body: any) => { status?: number; body: any }) {
@@ -18,6 +18,8 @@ const chats: Record<string, any> = {
   mine: { id: 'mine', studio_user_id: 'u1', model: 'coder' },
   theirs: { id: 'theirs', studio_user_id: 'u2' },
   empty: { id: 'empty', studio_user_id: 'u1' },
+  branch: { id: 'branch', studio_user_id: 'u1', parent_session_id: 'mine' },
+  coder: { id: 'coder', studio_user_id: 'u1', agent: 'claude', source: 'coding_agent' },
 }
 const make = (fetcher: typeof fetch, env: Record<string, string> = { ARGOS_URL: 'http://argos:8080/v1', ARGOS_API_KEY: 'k' }) => new SavedContexts({
   env, fetch: fetcher,
@@ -37,7 +39,7 @@ describe('saved contexts', () => {
     const out = await make(argos.fetcher).command('mine', ' save projectX', me)
     expect(out.ok).toBe(true)
     expect(out.message).toContain('41.2k tokens of coder')
-    expect(argos.calls).toEqual(['POST http://argos:8080/api/ctx/save {"name":"projectX","match":"Plan the projectX garage shelves"} auth'])
+    expect(argos.calls).toEqual(['POST http://argos:8080/api/ctx/save {"name":"projectX","match":"Plan the projectX garage shelves","chat":"mine"} auth'])
   })
 
   it('refuses another person\'s chat, bad names and empty chats before calling Argos', async () => {
@@ -69,5 +71,62 @@ describe('saved contexts', () => {
   it('says what to set when Argos is not configured', async () => {
     const out = await make(fakeArgos(() => ({ body: {} })).fetcher, {}).command('mine', 'list', me)
     expect(out.message).toMatch(/set ARGOS_URL/)
+  })
+
+  it('a long chat that goes quiet is saved by itself, and a new turn cancels the wait', async () => {
+    const argos = fakeArgos(() => ({ body: { ok: true, skipped: 'only 300 tokens' } }))
+    const timers: Array<{ fn: () => void; cleared: boolean }> = []
+    const svc = new SavedContexts({
+      env: { ARGOS_URL: 'http://argos:8080/v1', STUDIO_CONTEXT_AUTO_IDLE_MIN: '5', STUDIO_CONTEXT_AUTO_MIN_TOKENS: '9000' },
+      fetch: argos.fetcher, getChat: id => chats[id] ?? null, firstUserMessage: () => 'Plan the projectX garage shelves',
+      setTimer: fn => { const t = { fn, cleared: false }; timers.push(t); return t },
+      clearTimer: t => { t.cleared = true },
+    })
+    svc.observeEvent('mine', 'run.completed')
+    svc.observeEvent('mine', 'run.started')
+    expect(timers[0].cleared).toBe(true)
+    svc.observeEvent('mine', 'run.completed')
+    timers[1].fn()
+    await new Promise(r => setTimeout(r, 0))
+    expect(argos.calls).toEqual(['POST http://argos:8080/api/ctx/save {"name":"auto-mine","match":"Plan the projectX garage shelves","chat":"mine","min_tokens":9000}'])
+    // coding agents run their own models: nothing to save
+    svc.observeEvent('coder', 'run.completed')
+    timers[2].fn()
+    await new Promise(r => setTimeout(r, 0))
+    expect(argos.calls).toHaveLength(1)
+    // off switch
+    const off = new SavedContexts({ env: { ARGOS_URL: 'http://argos:8080/v1', STUDIO_CONTEXT_AUTO: 'off' }, setTimer: fn => { timers.push({ fn, cleared: false }); return 0 } })
+    off.observeEvent('mine', 'run.completed')
+    expect(timers).toHaveLength(3)
+  })
+
+  it('opening or sending loads the chat\'s own save, else the one of the chat it was branched from', async () => {
+    const rows = [
+      { name: autoName('mine'), model: 'coder', tokens: 50000, saved_at: '2026-12-10T01:00:00Z', chat: 'mine', fits: true },
+      { name: 'projectX', model: 'coder', tokens: 60000, saved_at: '2026-12-10T02:00:00Z', chat: 'mine', fits: true },
+      { name: 'old', model: 'coder', tokens: 1, saved_at: '2026-12-10T03:00:00Z', chat: 'gone', fits: false },
+    ]
+    const parentOf = (id: string) => chats[id]?.parent_session_id ?? null
+    expect(pickContext(rows, 'mine', parentOf)?.name).toBe('projectX')
+    expect(pickContext(rows, 'branch', parentOf)?.name).toBe('projectX')
+    expect(pickContext(rows, 'gone', parentOf)).toBeNull()
+
+    const argos = fakeArgos((method) => method === 'GET' ? { body: { ok: true, contexts: rows } } : { body: { ok: true, skipped: 'a slot already holds this chat' } })
+    const svc = make(argos.fetcher)
+    const [a, b] = await Promise.all([svc.warm('branch'), svc.warm('branch')])
+    expect(a).toEqual(b)
+    expect(argos.calls).toEqual([
+      'GET http://argos:8080/api/ctx auth',
+      'POST http://argos:8080/api/ctx/restore {"name":"projectX","if_needed":true,"match":"Plan the projectX garage shelves"} auth',
+    ])
+    expect(await svc.warm('coder')).toMatchObject({ skipped: 'not a model chat' })
+  })
+
+  it('/ctx new NAME finds the chat the context came from', async () => {
+    const argos = fakeArgos(() => ({ body: { ok: true, contexts: [{ name: 'projectX', model: 'coder', tokens: 1, saved_at: 'x', chat: 'mine' }, { name: 'api', model: 'coder', tokens: 1, saved_at: 'x' }] } }))
+    const svc = make(argos.fetcher)
+    expect(await svc.sourceChat('projectX')).toBe('mine')
+    await expect(svc.sourceChat('api')).rejects.toThrow(/not saved from a Studio chat/)
+    await expect(svc.sourceChat('nope')).rejects.toMatchObject({ status: 404 })
   })
 })

@@ -122,11 +122,13 @@ import { savedContexts } from '../services/saved-context/service'
 import { observeWatcherChatEvent } from '../services/watcher'
 import { observeApprovalAlertChatEvent } from '../services/approval-alerts'
 import type { RunLimitHit } from '../../../../../shared/run-limits'
-import { persistSessionCommandMessage } from '../services/chat-run/session-command'
+import { branchChat, persistSessionCommandMessage } from '../services/chat-run/session-command'
 
 /** Every chat run event reaches webhooks here; run limits (docs/agent-limits.md) and the watcher watch the same stream. */
 function observeChatRunWebhookEvent(input: Parameters<typeof publishChatRunWebhookEvent>[0]): boolean {
   try { observeRunLimitEvent(input.sessionId, input.event, input.payload) } catch { /* limits never break a run */ }
+  // Saved contexts (docs/saved-context.md): a long chat that goes quiet is saved in Argos by itself.
+  try { savedContexts().observeEvent(input.sessionId, input.event) } catch { /* never breaks a run */ }
   // The watcher (docs/watcher.md) notes approvals asked, approved and denied in every chat type.
   observeWatcherChatEvent(input.sessionId, input.event, input.payload as Record<string, any> | undefined, input.agent)
   // Approval alerts (docs/approval-alerts.md): the same approvals, for phones and Mattermost.
@@ -1170,10 +1172,12 @@ export class ChatRunSocket {
             return
           }
           if (!shared && typeof data.input === 'string' && /^\/ctx(?:\s|$)/i.test(data.input.trim())) {
-            await this.savedContextCommand(socket, data.session_id, data.input.trim().slice('/ctx'.length), data.queue_id, socketUser ?? null)
+            await this.savedContextCommand(socket, data.session_id, data.input.trim().slice('/ctx'.length), data.queue_id, socketUser ?? null, runProfile)
             if (!state.isWorking) this.dequeueNextQueuedRun(socket, data.session_id, runProfile)
             return
           }
+          // Load the chat's saved context back when no slot holds it any more, so it does not read everything again.
+          if (!shared) await savedContexts().warm(data.session_id)
           const ekkoExecution = isEkkoAgentExecution(data)
           if (ekkoExecution) {
             data.agent_id = 'ekko-agent'
@@ -3382,9 +3386,38 @@ export class ChatRunSocket {
   }
 
   /** `/ctx` in any chat: save or load its prompt cache by name through Argos (docs/saved-context.md). */
-  private async savedContextCommand(socket: Socket, sessionId: string, args: string, queueId: string | undefined, caller: { id?: string | number | null; role?: string | null } | null) {
-    const result = await savedContexts().command(sessionId, args, caller)
+  private async savedContextCommand(socket: Socket, sessionId: string, args: string, queueId: string | undefined, caller: { id?: string | number | null; role?: string | null } | null, profile: string) {
     const state = getOrCreateSession(this.sessionMap, sessionId)
+    const [verb, name] = args.trim().split(/\s+/)
+    if (/^(new|branch)$/i.test(verb || '')) {
+      // a new chat with the old messages, and their context loaded under it
+      persistSessionCommandMessage(sessionId, state, `/ctx${args.trim() ? ` ${args.trim()}` : ''}`)
+      let message = ''
+      let fork: ReturnType<typeof branchChat> = null
+      try {
+        const contexts = savedContexts()
+        const source = name ? await contexts.sourceChat(name) : sessionId
+        const sourceRow = getSession(source)
+        if (!sourceRow || (caller?.role !== 'super_admin' && String(sourceRow.studio_user_id ?? sourceRow.user_id ?? '') !== String(caller?.id ?? '') && (sourceRow.studio_user_id ?? sourceRow.user_id))) throw new Error('That chat is not yours')
+        fork = branchChat(source, '', { profile, model: sourceRow.model, provider: sourceRow.provider })
+        if (!fork) throw new Error('No messages to copy from that chat')
+        this.sessionMap.delete(fork.id)
+        const loaded: any = name ? await contexts.restore({ name }).catch(error => ({ error: error instanceof Error ? error.message : String(error) })) : await contexts.warm(fork.id)
+        message = `New chat "${fork.title || fork.id}" with the messages of ${name || 'this chat'}`
+          + (loaded?.error ? `. Its context did not load (${loaded.error}); the first message reads the chat in full.` : '. Its context is loaded, so it carries on without reading it all again.')
+      } catch (error) {
+        message = `Context new failed: ${error instanceof Error ? error.message : String(error)}`
+      }
+      persistSessionCommandMessage(sessionId, state, message)
+      this.emitToSession(socket, sessionId, 'session.command', fork ? {
+        event: 'session.command', command: 'ctx', action: 'branch', ok: true, terminal: !state.isWorking, queue_id: queueId,
+        parentSessionId: fork.parentSessionId, newSessionId: fork.id, newSessionTitle: fork.title, branchSession: fork, message,
+      } : {
+        event: 'session.command', command: 'ctx', action: 'ctx', ok: false, terminal: !state.isWorking, message, queue_id: queueId,
+      })
+      return
+    }
+    const result = await savedContexts().command(sessionId, args, caller)
     persistSessionCommandMessage(sessionId, state, `/ctx${args.trim() ? ` ${args.trim()}` : ''}`)
     persistSessionCommandMessage(sessionId, state, result.message)
     this.emitToSession(socket, sessionId, 'session.command', {
