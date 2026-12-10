@@ -52,6 +52,9 @@ def _profile_env(_profile):
     yield
 bridge_runtime._profile_env = _profile_env
 sys.modules["bridge_runtime"] = bridge_runtime
+bridge_mcp = types.ModuleType("bridge_mcp")
+bridge_mcp.get_mcp_runtime = lambda *_a, **_k: None
+sys.modules["bridge_mcp"] = bridge_mcp
 
 spec = importlib.util.spec_from_file_location(
     "bridge_pool",

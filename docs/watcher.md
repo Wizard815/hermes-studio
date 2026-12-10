@@ -82,6 +82,21 @@ Auto mode never reaches the watcher: an agent in auto never asks, and trust
 rules only answer questions. What stops a run is what stopped it before: run
 limits, a clean room's blocked hosts, and pipelock when you turn it on.
 
+## The composer's Full Access / Ask switch
+
+Ekko Studio 0.8.34 added a per-chat switch in the composer (the shield). In
+this fork it sits on top of the approval modes above:
+
+- **Ask** (the default for new chats here; upstream defaults to Full Access):
+  the agent's own mode from Settings (ask, guarded or auto), the chat's `/yolo`,
+  "for this chat" answers and trust rules all apply as before.
+- **Full Access**: the chat runs as auto. Hermes's approvals are answered once
+  for you and coding agents act without asking. Trust rules are not consulted.
+- Cursor, Z Code, Grok and the ACP agents that upstream taught to ask now ask
+  through the same Studio card.
+- Bots, group chats and workflows ignore the switch (upstream treats them as
+  Full Access because nobody is there to answer).
+
 ## A task's or a job's approval mode
 
 - **Agent work task**: its mode is its chat's own mode, the one `/yolo` sets

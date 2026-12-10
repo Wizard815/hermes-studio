@@ -52,6 +52,7 @@ interface JwtPayload {
   username: string
   role: UserRole
   type: 'access' | 'app_access'
+  purpose?: 'interactive' | 'model_run'
   app_device_code?: string
   app_connection_type?: AppConnectionType
   app_token_id?: string
@@ -64,9 +65,12 @@ declare module 'koa' {
   interface DefaultState {
     user?: AuthenticatedUser
     profile?: RequestProfile
+    interactiveLogin?: boolean
+    legacyAccountLogin?: boolean
+    agentRunCredential?: boolean
     serverTokenAuth?: boolean
     modelApiKey?: { id: string; models: string[] }
-    modelGateway?: { userId: number; profile: string }
+    modelGateway?: { userId: number; profile: string; sessionId?: string }
     /** Signed in with a Studio key made for Omi (docs/omi.md). */
     omiKey?: OmiKeyIdentity
     /** Signed in with a paired phone's key (docs/approval-alerts.md). */
@@ -180,6 +184,7 @@ export function signUserJwt(
   secret: string,
   now = Date.now(),
   expiresSeconds = DEFAULT_EXPIRES_SECONDS,
+  purpose: 'interactive' | 'model_run' = 'interactive',
 ): string {
   const iat = Math.floor(now / 1000)
   const payload: JwtPayload = {
@@ -187,6 +192,7 @@ export function signUserJwt(
     username: user.username,
     role: user.role,
     type: 'access',
+    purpose,
     aud: JWT_AUDIENCE,
     iat,
     exp: iat + expiresSeconds,
@@ -273,7 +279,7 @@ export async function issueAppJwt(
 
 export async function issueModelRunJwt(user: Pick<UserRecord, 'id' | 'username' | 'role'>): Promise<string> {
   const secret = await getJwtSecret()
-  return signUserJwt(user, secret, Date.now(), getModelRunJwtExpiresSeconds())
+  return signUserJwt(user, secret, Date.now(), getModelRunJwtExpiresSeconds(), 'model_run')
 }
 
 export function toAuthenticatedUser(user: Pick<UserRecord, 'id' | 'username' | 'role'>): AuthenticatedUser {
@@ -310,11 +316,15 @@ export async function inspectAppUserToken(token: string): Promise<AppUserTokenIn
   }
 }
 
-export async function authenticateUserToken(token: string): Promise<AuthenticatedUser | null> {
+function isInteractiveLogin(payload: JwtPayload): boolean {
+  return payload.type === 'app_access' || payload.purpose === 'interactive'
+}
+
+export async function authenticateUserToken(token: string, interactiveOnly = false): Promise<AuthenticatedUser | null> {
   const secret = await getJwtSecret()
 
   const payload = token ? verifyUserJwt(token, secret) : null
-  if (!payload) return null
+  if (!payload || (interactiveOnly && !isInteractiveLogin(payload))) return null
 
   if (payload.type === 'app_access' && !isAppConnectionTokenActive(
     payload.app_device_code || '',
@@ -394,9 +404,13 @@ export async function requireUserJwt(ctx: Context, next: Next): Promise<void> {
     const owner = credential ? findUserById(credential.userId) : null
     if (!credential || !owner || owner.status !== 'active') { ctx.status = 401; ctx.body = { error: 'Invalid internal model credential' }; return }
     ctx.state.user = toAuthenticatedUser(owner)
-    const profile = ctx.get('x-studio-profile') || credential.profile || getDefaultProfileForUser(owner.id)
-    if (ctx.get('x-studio-profile') && owner.role !== 'super_admin' && !userCanAccessProfile(owner.id, profile)) { ctx.status = 403; ctx.body = { error: 'Profile is not available for this user' }; return }
-    ctx.state.modelGateway = { userId: owner.id, profile }
+    const requestedProfile = ctx.get('x-studio-profile')
+    const profile = (credential.sessionId ? credential.profile : requestedProfile) || credential.profile || getDefaultProfileForUser(owner.id)
+    if ((credential.sessionId && requestedProfile && requestedProfile !== profile)
+      || ((requestedProfile || credential.sessionId) && owner.role !== 'super_admin' && !userCanAccessProfile(owner.id, profile))) {
+      ctx.status = 403; ctx.body = { error: 'Profile is not available for this user' }; return
+    }
+    ctx.state.modelGateway = { userId: owner.id, profile, ...(credential.sessionId && { sessionId: credential.sessionId }) }
     ctx.state.profile = { name: profile }
     await next()
     return
@@ -497,6 +511,7 @@ export async function requireUserJwt(ctx: Context, next: Next): Promise<void> {
     ctx.state.profile = { name: binding.profile }
     // Which chat and agent made the request (activity records name them).
     ctx.state.runBinding = { sessionId: binding.sessionId, agentId: binding.agentId }
+    ctx.state.agentRunCredential = true
     await next()
     return
   }
@@ -540,6 +555,10 @@ export async function requireUserJwt(ctx: Context, next: Next): Promise<void> {
   }
   if (personRefs.length) ctx.state.personSession = getSession(personRefs[0])
   ctx.state.user = toAuthenticatedUser(user)
+  // Legacy access JWTs cannot distinguish a browser login from a model run.
+  ctx.state.interactiveLogin = isInteractiveLogin(payload)
+  ctx.state.legacyAccountLogin = payload.type === 'access' && payload.purpose === undefined
+  ctx.state.agentRunCredential = payload.purpose === 'model_run'
   touchUserLogin(user.id)
   await next()
 }
@@ -551,6 +570,26 @@ export async function requireSuperAdmin(ctx: Context, next: Next): Promise<void>
     return
   }
   await next()
+}
+
+export async function requireAgentAccountLogin(ctx: Context, next: Next): Promise<void> {
+  if (ctx.state.user && !ctx.state.sessionShare && !ctx.state.agentRunCredential) {
+    if (ctx.state.interactiveLogin) return next()
+    // Older browser and model credentials have the same shape. The local
+    // desktop can attest to its current session without sending its secret.
+    if (ctx.state.legacyAccountLogin && process.env.HERMES_DESKTOP === 'true' && isLoopbackRequest(ctx)) {
+      const [minute, proof] = ctx.get('x-studio-agent-login').split('.')
+      const now = Math.floor(Date.now() / 60_000)
+      if ((minute === String(now) || minute === String(now - 1)) && proof) {
+        const secret = await getToken()
+        if (secret && safeEqual(proof, sign(`studio-agent-login:${minute}:${requestToken(ctx)}`, secret))) return next()
+      }
+    }
+  }
+  ctx.status = 403
+  ctx.body = ctx.state.legacyAccountLogin
+    ? { error: 'Sign in to Studio once to update this older session, then open the agent again.', code: 'AGENT_LOGIN_LEGACY_SESSION' }
+    : { error: 'Sign in to Studio to manage shared agent accounts.', code: 'AGENT_FORBIDDEN' }
 }
 
 export async function requireAdmin(ctx: Context, next: Next): Promise<void> {

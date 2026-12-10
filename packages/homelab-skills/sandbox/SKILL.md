@@ -7,7 +7,7 @@ metadata:
     - throwaway container
     - microvm
     - clean environment
-    - try on another distro
+    - test install
     - untrusted code
     - gpu job
     - runner

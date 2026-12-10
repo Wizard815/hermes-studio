@@ -36,8 +36,9 @@ describe('agents ask in Studio before acting', () => {
   })
 
   it('drops the act-unchecked flag for Cursor and Antigravity when they should ask', () => {
-    expect(buildCursorTurnArgs([], '', false, [], true)).toContain('--force')
-    expect(buildCursorTurnArgs([], '', false, [], false)).not.toContain('--force')
+    // Cursor asks through Studio's hook plugin (upstream); only a turn that asks drops --force.
+    expect(buildCursorTurnArgs([], '', false, [], false)).toContain('--force')
+    expect(buildCursorTurnArgs([], '', false, [], true)).not.toContain('--force')
     expect(buildAntigravityTurnArgs([], '', false, '', true)).toContain('--dangerously-skip-permissions')
     expect(buildAntigravityTurnArgs(['--dangerously-skip-permissions'], '', false, '', false)).not.toContain('--dangerously-skip-permissions')
   })

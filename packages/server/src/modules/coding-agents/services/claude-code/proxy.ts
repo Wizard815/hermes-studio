@@ -3,6 +3,7 @@ import { isNativeCodingAgent } from '../../../studio/contracts/agents/native-cod
 import type { Context } from 'koa'
 import { config } from '../../../studio/public/config'
 import { gatewayToken } from '../../../studio/public/model-gateway-adapters'
+import type { ProviderRequestAffinity } from '../../../studio/public/provider-http'
 import {
   anthropicMessagesUrl as resolveAnthropicMessagesUrl,
   chatCompletionsUrl as resolveChatCompletionsUrl,
@@ -28,7 +29,7 @@ import {
   openAiResponsesSseToResponsesEvents,
   type CanonicalResponsesEvent,
 } from '../../protocol/adapters/responses-stream'
-import { agentRunGateway, ProviderApiError } from '../../protocol/gateway'
+import { agentRunGateway, providerRequestAffinity, ProviderApiError } from '../../protocol/gateway'
 import { teeAsyncIterable } from '../../protocol/stream-tee'
 import { codingAgentRunManager } from '../runtime/run-manager'
 import { reportRunLimitUsage } from '../../protocol/run-limit-usage'
@@ -38,7 +39,7 @@ import { GenerationClock } from '../../../studio/public/generation-time'
 
 export interface ClaudeCodeProxyTargetInput extends AgentTargetInput {}
 
-type ClaudeCodeProxyTarget = RegisteredAgentTarget<ClaudeCodeProxyTargetInput>
+type ClaudeCodeProxyTarget = RegisteredAgentTarget<ClaudeCodeProxyTargetInput> & { affinity?: ProviderRequestAffinity }
 
 function recordTargetUsage(target: ClaudeCodeProxyTarget, event: CanonicalResponsesEvent, apiDuration?: number, baseUrl?: string) {
   if (target.onUsageEvent) target.onUsageEvent(event, apiDuration, baseUrl)
@@ -73,7 +74,8 @@ function requireTarget(ctx: Context): ClaudeCodeProxyTarget | null {
     ctx.body = { type: 'error', error: { type: 'authentication_error', message: 'Invalid Claude proxy token' } }
     return null
   }
-  return { ...target, reasoningCodec: (ctx.state as any).modelGatewayReasoningCodec, requestHeaders: { ...(ctx.get('anthropic-beta') ? { 'anthropic-beta': ctx.get('anthropic-beta') } : {}), ...(ctx.get('anthropic-version') ? { 'anthropic-version': ctx.get('anthropic-version') } : {}) }, signal: (ctx.state as any).modelGatewaySignal || target.signal }
+  return { ...target, reasoningCodec: (ctx.state as any).modelGatewayReasoningCodec, requestHeaders: { ...(ctx.get('anthropic-beta') ? { 'anthropic-beta': ctx.get('anthropic-beta') } : {}), ...(ctx.get('anthropic-version') ? { 'anthropic-version': ctx.get('anthropic-version') } : {}) }, signal: (ctx.state as any).modelGatewaySignal || target.signal,
+    affinity: providerRequestAffinity(ctx, target) }
 }
 
 function anthropicMessagesUrl(target: ClaudeCodeProxyTarget): string {
@@ -293,7 +295,7 @@ async function callAnthropicMessages(target: ClaudeCodeProxyTarget, body: any): 
     url: anthropicMessagesUrl(target),
     apiKey: target.apiKey,
     ownerUserId: target.ownerUserId, profile: target.profile, model: target.model, signal: target.signal,
-    sessionId: target.chatSessionId || target.agentSessionId || target.routeKey,
+    affinity: target.affinity,
     provider: target.provider,
     headers: {
       ...(target.apiKey ? { 'x-api-key': target.apiKey } : {}),
@@ -317,7 +319,7 @@ async function callOpenAiChat(target: ClaudeCodeProxyTarget, body: any): Promise
     url: resolveChatCompletionsUrl(target.baseUrl),
     apiKey: target.apiKey,
     ownerUserId: target.ownerUserId, profile: target.profile, model: target.model, signal: target.signal,
-    sessionId: target.chatSessionId || target.agentSessionId || target.routeKey,
+    affinity: target.affinity,
     provider: target.provider,
     body: anthropicToOpenAiChat(body, target),
   })
@@ -336,7 +338,7 @@ async function callOpenAiResponses(target: ClaudeCodeProxyTarget, body: any): Pr
     url: resolveResponsesUrl(target.baseUrl),
     apiKey: target.apiKey,
     ownerUserId: target.ownerUserId, profile: target.profile, model: target.model, signal: target.signal,
-    sessionId: target.chatSessionId || target.agentSessionId || target.routeKey,
+    affinity: target.affinity,
     provider: target.provider,
     body: anthropicToOpenAiResponses(body, target),
   })
@@ -383,7 +385,7 @@ async function openAiChatToAnthropicSseStream(target: ClaudeCodeProxyTarget, bod
     url: resolveChatCompletionsUrl(target.baseUrl),
     apiKey: target.apiKey,
     ownerUserId: target.ownerUserId, profile: target.profile, model: target.model, signal: target.signal,
-    sessionId: target.chatSessionId || target.agentSessionId || target.routeKey,
+    affinity: target.affinity,
     provider: target.provider,
     body: anthropicToOpenAiChat(body, target, true),
   })
@@ -403,7 +405,7 @@ async function anthropicMessagesSseStream(target: ClaudeCodeProxyTarget, body: a
     url: anthropicMessagesUrl(target),
     apiKey: target.apiKey,
     ownerUserId: target.ownerUserId, profile: target.profile, model: target.model, signal: target.signal,
-    sessionId: target.chatSessionId || target.agentSessionId || target.routeKey,
+    affinity: target.affinity,
     provider: target.provider,
     headers: {
       ...(target.apiKey ? { 'x-api-key': target.apiKey } : {}),
@@ -457,7 +459,7 @@ async function openAiResponsesToAnthropicSseStream(target: ClaudeCodeProxyTarget
     url: resolveResponsesUrl(target.baseUrl),
     apiKey: target.apiKey,
     ownerUserId: target.ownerUserId, profile: target.profile, model: target.model, signal: target.signal,
-    sessionId: target.chatSessionId || target.agentSessionId || target.routeKey,
+    affinity: target.affinity,
     provider: target.provider,
     body: anthropicToOpenAiResponses(body, target, true),
   })

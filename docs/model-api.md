@@ -141,6 +141,14 @@ an inserted `/v1`. The gateway applies Codex's native streaming-only, `store=fal
 request policy and omits unsupported sampling/output-limit fields. JSON callers
 receive the collected terminal Responses object from that upstream stream.
 
+When Chat Completions thinking models are exposed through Responses, the gateway
+seals their reasoning text in `encrypted_content` for clients such as Hermes to
+retain and replay. The gateway restores that text for subsequent tool calls;
+DeepSeek-compatible history without captured reasoning receives a non-empty
+placeholder. Upstream SSE keep-alive comments become `response.in_progress`
+events so Responses clients can observe an active connection during inference
+queues or long thinking pauses.
+
 ## Provider ownership and migration
 
 On the authenticated user's first access, Studio imports all accessible Profiles
@@ -154,6 +162,13 @@ display preferences and the generated internal key live directly in this account
 directory. Additional OAuth identities have Provider-owned `credentials/` slots.
 The `profiles/` directory holds source backups, import/projection metadata and
 runtime model selections; it does not partition the live Provider pool.
+
+Refreshing one Provider resolves only its own credentials. A global refresh skips
+unavailable grants and keeps the last working catalog when a probe fails. Live
+catalogs and their restore snapshots are shared across Profiles, and catalog
+changes update the Hermes gateway projection. Removing a Provider clears its
+account record, catalog and runtime selections; credentials still referenced by
+another Provider are retained. Source backups and other accounts are unchanged.
 
 Session and message tables, history formats and session IDs are unchanged.
 Stored logical Provider IDs and gateway-qualified selections are resolved to the
@@ -193,10 +208,34 @@ Legacy URL compatibility lives in the shared model gateway middleware. The
 unmounted proxy routers/controllers and their separate model-list handlers have
 been removed; the gateway reuses the active Coding Agent protocol adapters.
 
+Ekko keeps logical model IDs and sends the Provider ID in `x-studio-provider`.
+This internal header uses `encodeURIComponent` with
+`x-studio-provider-encoding: uri`, so Chinese and other Unicode Provider names
+remain valid HTTP headers.
+The gateway decodes it before account routing; older unencoded headers retain
+their literal meaning, including percent signs. Stored Provider names and IDs
+do not need to change.
+
 Gateway composition is confined to `bootstrap/model-gateway-adapter.ts`: Studio
 owns credential persistence/restoration and outbound HTTP policy; Coding Agents
 own protocol dispatch and target lifetimes behind their public adapter. Studio
 does not import concrete agent implementations.
+
+Saved native CLI credentials are loaded on demand. Startup does not rebuild their
+targets or validate every historical model selection. On the first request for a
+saved credential, Studio reads its SHA-256-named record in each active account,
+checks ownership, Profile access and the current model configuration, then
+registers that target with current upstream credentials. Concurrent requests for
+the same credential share the lookup. Restored targets use a 128-entry LRU cache;
+credential and route lookups in the protocol registry are indexed. Normal session
+continuation still prepares its own target through the existing launch path.
+
+The old shared Codex/Grok and Pi configuration directories are imported into these
+account-owned credential records once by the startup-task registry. The completion
+marker prevents subsequent launches from rescanning those directories. Shared
+legacy credentials with ambiguous account ownership are left alone; continuing
+the session creates an account-scoped credential. This does not change the
+one-time Hermes Provider import or the on-demand Hermes gateway projection.
 
 Plugins declaring `http` can intercept `/api/ekko-studio/models/*` through the
 existing global HTTP middleware. `onRequest` receives the parsed client request
