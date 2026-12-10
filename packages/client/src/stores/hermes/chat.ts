@@ -3868,7 +3868,8 @@ function createChatState(scopedSessionId?: string) {
     // conversation, and the reply comes back through the transcript mirror.
     // A waiting pane has no agent running: the message goes through Studio as usual.
     // "/limits" is Studio's own command in every chat type (docs/agent-limits.md), never typed into a pane.
-    const isRunLimitsCommand = !attachments?.length && /^\/limits(?:\s|$)/i.test(trimmedContent)
+    // "/ctx" too: save or load this chat's context through Argos (docs/saved-context.md).
+    const isRunLimitsCommand = !attachments?.length && /^\/(?:limits|ctx)(?:\s|$)/i.test(trimmedContent)
     const herdrLink = !attachments?.length && trimmedContent && !isRunLimitsCommand ? useSessionStateStore().herdrLink(sid) : undefined
     if (herdrLink && !herdrLink.waiting) {
       try {

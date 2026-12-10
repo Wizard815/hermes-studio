@@ -41,6 +41,7 @@ export const runLimitsMessages = {
         failed: 'Could not change the limit',
       },
       slashCommand: 'Show or change this chat\'s run limits',
+      ctxSlashCommand: 'Save or load this chat\'s context by name (Argos)',
     },
   },
   zh: {
@@ -84,6 +85,7 @@ export const runLimitsMessages = {
         failed: '无法更改限制',
       },
       slashCommand: '查看或更改此聊天的运行限制',
+      ctxSlashCommand: '按名称保存或加载此聊天的上下文（Argos）',
     },
   },
   'zh-TW': {
@@ -127,6 +129,7 @@ export const runLimitsMessages = {
         failed: '無法變更限制',
       },
       slashCommand: '檢視或變更此聊天的執行限制',
+      ctxSlashCommand: '依名稱儲存或載入此聊天的上下文（Argos）',
     },
   },
   ja: {
@@ -170,6 +173,7 @@ export const runLimitsMessages = {
         failed: '制限を変更できませんでした',
       },
       slashCommand: 'このチャットの実行制限を表示・変更',
+      ctxSlashCommand: 'このチャットのコンテキストを名前で保存・読み込み（Argos）',
     },
   },
   ko: {
@@ -213,6 +217,7 @@ export const runLimitsMessages = {
         failed: '제한을 바꿀 수 없습니다',
       },
       slashCommand: '이 채팅의 실행 제한 보기 또는 변경',
+      ctxSlashCommand: '이 채팅의 컨텍스트를 이름으로 저장하거나 불러오기 (Argos)',
     },
   },
   de: {
@@ -256,6 +261,7 @@ export const runLimitsMessages = {
         failed: 'Das Limit konnte nicht geändert werden',
       },
       slashCommand: 'Lauf-Limits dieses Chats anzeigen oder ändern',
+      ctxSlashCommand: 'Kontext dieses Chats unter einem Namen speichern oder laden (Argos)',
     },
   },
   es: {
@@ -299,6 +305,7 @@ export const runLimitsMessages = {
         failed: 'No se pudo cambiar el límite',
       },
       slashCommand: 'Ver o cambiar los límites de ejecución de este chat',
+      ctxSlashCommand: 'Guardar o cargar el contexto de este chat por nombre (Argos)',
     },
   },
   fr: {
@@ -342,6 +349,7 @@ export const runLimitsMessages = {
         failed: 'Impossible de modifier la limite',
       },
       slashCommand: 'Afficher ou modifier les limites d\'exécution de ce chat',
+      ctxSlashCommand: 'Enregistrer ou charger le contexte de ce chat par nom (Argos)',
     },
   },
   pt: {
@@ -385,6 +393,7 @@ export const runLimitsMessages = {
         failed: 'Não foi possível alterar o limite',
       },
       slashCommand: 'Ver ou alterar os limites de execução deste chat',
+      ctxSlashCommand: 'Salvar ou carregar o contexto deste chat por nome (Argos)',
     },
   },
   ru: {
@@ -428,6 +437,7 @@ export const runLimitsMessages = {
         failed: 'Не удалось изменить лимит',
       },
       slashCommand: 'Показать или изменить лимиты запуска этого чата',
+      ctxSlashCommand: 'Сохранить или загрузить контекст этого чата по имени (Argos)',
     },
   },
   tr: {
@@ -471,6 +481,7 @@ export const runLimitsMessages = {
         failed: 'Sınır değiştirilemedi',
       },
       slashCommand: 'Bu sohbetin çalıştırma sınırlarını göster veya değiştir',
+      ctxSlashCommand: 'Bu sohbetin bağlamını adıyla kaydet veya yükle (Argos)',
     },
   },
   ar: {
@@ -514,6 +525,7 @@ export const runLimitsMessages = {
         failed: 'تعذر تغيير الحد',
       },
       slashCommand: 'عرض حدود التشغيل لهذه المحادثة أو تغييرها',
+      ctxSlashCommand: 'حفظ سياق هذه المحادثة أو تحميله بالاسم (Argos)',
     },
   },
 }

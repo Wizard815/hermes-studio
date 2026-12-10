@@ -121,6 +121,15 @@ describe('Studio MCP: arguments are checked before Studio is called', () => {
     expect(bad.hits).toEqual([])
   })
 
+  it('context actions go to Studio\'s saved context route with the calling chat, and nothing else', async () => {
+    const out = await mcp.call('ekko_studio_use_context', { action: 'save', arguments: { name: 'projectX' } })
+    expect(out.error).toBe('')
+    expect(out.hits).toEqual(['POST /api/studio/context/save {"name":"projectX","sessionId":""}'])
+    const bad = await mcp.call('ekko_studio_use_context', { action: 'wipe' })
+    expect(bad.error).toMatch(/action must be one of: save, restore, list, delete/)
+    expect(bad.hits).toEqual([])
+  })
+
   it('sandbox actions go to Studio\'s sandbox tool route, and nothing else', async () => {
     const out = await mcp.call('ekko_studio_use_sandbox', { action: 'create', arguments: { distro: 'fedora', purpose: 'try the install script' } })
     expect(out.error).toBe('')

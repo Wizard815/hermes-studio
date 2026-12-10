@@ -46,6 +46,7 @@ import { agentWorkPublicRoutes, agentWorkRoutes } from '../modules/studio/routes
 import { commandCenterRoutes } from '../modules/studio/routes/command-center'
 import { projectRoutes } from '../modules/studio/routes/projects'
 import { chatMessageRoutes } from '../modules/studio/routes/chat-messages'
+import { savedContextRoutes } from '../modules/studio/routes/saved-context'
 import { federationPublicRoutes, peerRoutes } from '../modules/studio/routes/peers'
 import { runLimitRoutes } from '../modules/studio/routes/run-limits'
 import { toolLoadRoutes } from '../modules/studio/routes/tool-load'
@@ -181,6 +182,7 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(commandCenterRoutes.routes())
   app.use(projectRoutes.routes())
   app.use(chatMessageRoutes.routes())
+  app.use(savedContextRoutes.routes())
   app.use(peerRoutes.routes())
   app.use(runLimitRoutes.routes())
   app.use(toolLoadRoutes.routes())

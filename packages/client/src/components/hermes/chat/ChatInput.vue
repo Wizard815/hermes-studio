@@ -375,7 +375,11 @@ const filteredBridgeCommands = computed(() => {
   // "/limits": this chat's run limits, in every chat type (docs/agent-limits.md).
   const limitsCommand: SlashCommandOption[] = props.draft || /^person-(main|task)-/.test(composerSession.value?.id || '')
     ? []
-    : [{ key: 'command:limits', name: 'limits', args: '', description: t('runLimits.slashCommand') }]
+    : [
+        { key: 'command:limits', name: 'limits', args: '', description: t('runLimits.slashCommand') },
+        // "/ctx": save or load this chat's context by name through Argos (docs/saved-context.md).
+        { key: 'command:ctx', name: 'ctx', args: 'save NAME', description: t('runLimits.ctxSlashCommand') },
+      ]
   const withLimits = [...agentCommands, ...limitsCommand]
   const commands = herdrCommandAvailable.value
     ? [

@@ -118,6 +118,7 @@ import { personBackgroundTaskCount } from '../repositories/person-presence-store
 import { personCollaborationPendingCount } from '../repositories/person-stage-store'
 import { observeChatRunWebhookEvent as publishChatRunWebhookEvent, type ChatRunWebhookAgent } from '../services/webhooks'
 import { getRunLimits, observeRunLimitEvent } from '../services/run-limits'
+import { savedContexts } from '../services/saved-context/service'
 import { observeWatcherChatEvent } from '../services/watcher'
 import { observeApprovalAlertChatEvent } from '../services/approval-alerts'
 import type { RunLimitHit } from '../../../../../shared/run-limits'
@@ -1165,6 +1166,11 @@ export class ChatRunSocket {
           }
           if (!shared && typeof data.input === 'string' && /^\/limits(?:\s|$)/i.test(data.input.trim())) {
             this.runLimitsCommand(socket, data.session_id, data.input.trim().slice('/limits'.length), data.queue_id)
+            if (!state.isWorking) this.dequeueNextQueuedRun(socket, data.session_id, runProfile)
+            return
+          }
+          if (!shared && typeof data.input === 'string' && /^\/ctx(?:\s|$)/i.test(data.input.trim())) {
+            await this.savedContextCommand(socket, data.session_id, data.input.trim().slice('/ctx'.length), data.queue_id, socketUser ?? null)
             if (!state.isWorking) this.dequeueNextQueuedRun(socket, data.session_id, runProfile)
             return
           }
@@ -3371,6 +3377,18 @@ export class ChatRunSocket {
     persistSessionCommandMessage(sessionId, state, result.message)
     this.emitToSession(socket, sessionId, 'session.command', {
       event: 'session.command', command: 'limits', action: 'limits', ok: result.ok,
+      terminal: !state.isWorking, message: result.message, queue_id: queueId,
+    })
+  }
+
+  /** `/ctx` in any chat: save or load its prompt cache by name through Argos (docs/saved-context.md). */
+  private async savedContextCommand(socket: Socket, sessionId: string, args: string, queueId: string | undefined, caller: { id?: string | number | null; role?: string | null } | null) {
+    const result = await savedContexts().command(sessionId, args, caller)
+    const state = getOrCreateSession(this.sessionMap, sessionId)
+    persistSessionCommandMessage(sessionId, state, `/ctx${args.trim() ? ` ${args.trim()}` : ''}`)
+    persistSessionCommandMessage(sessionId, state, result.message)
+    this.emitToSession(socket, sessionId, 'session.command', {
+      event: 'session.command', command: 'ctx', action: 'ctx', ok: result.ok,
       terminal: !state.isWorking, message: result.message, queue_id: queueId,
     })
   }
