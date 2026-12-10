@@ -70,6 +70,9 @@ RUN npm run verify:sharp-runtime
 FROM runtime
 WORKDIR /app
 COPY --from=build /app /app
+# studio-batch on PATH: several shell lookups in one tool call, for every agent (docs/bash-help.md).
+RUN chmod 755 /app/dist/homelab-skills/bash-batch/scripts/studio-batch \
+    && ln -sf /app/dist/homelab-skills/bash-batch/scripts/studio-batch /usr/local/bin/studio-batch
 ENV NODE_OPTIONS=--max-old-space-size=4096
 
 ENV NODE_ENV=production

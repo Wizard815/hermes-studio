@@ -25,6 +25,7 @@ import type { ChatCodingAgentId } from './types'
 import { writeModelRunProfileToken } from './model-run-prompt'
 import type { AuthenticatedUser } from '../../public/auth'
 import { getSystemPrompt, studioMcpUsageGuidelines } from '../../public/runs/prompt'
+import { bashHelpGuidance } from '../../public/bash-help'
 import { getSession, updateSession } from '../../repositories/session-store'
 import { logger } from '../../public/logging'
 import { scheduleSessionTitle } from './session-title'
@@ -221,8 +222,8 @@ async function handleCodingAgentRunImpl(
     const includeBaseSystemPrompt = agentId === 'claude-code' || agentId === 'codex' || agentId === 'pi' || agentId === 'grok' || (agentId === 'cursor' || agentId === 'antigravity' || isNativeCodingAgent(agentId)) || (agentId === 'opencode' || agentId === 'dsh')
     const runPrompt = [
       groupSystemPrompt
-        ? [groupSystemPrompt, studioMcpUsageGuidelines(mcpCapabilities)].filter(Boolean).join('\n\n')
-        : (includeBaseSystemPrompt ? getSystemPrompt(undefined, { source: data.session_source || data.source, mcpCapabilities }) : ''),
+        ? [groupSystemPrompt, studioMcpUsageGuidelines(mcpCapabilities), bashHelpGuidance(profile)].filter(Boolean).join('\n\n')
+        : (includeBaseSystemPrompt ? getSystemPrompt(undefined, { source: data.session_source || data.source, mcpCapabilities, profile }) : ''),
       String(data.instructions || '').trim() === groupSystemPrompt ? '' : String(data.instructions || '').trim(),
     ].filter(Boolean).join('\n')
     // Studio's per-turn context blocks go separately: Claude Code gets them through a hook, so

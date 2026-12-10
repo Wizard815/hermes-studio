@@ -2139,8 +2139,8 @@ export class ChatRunSocket {
       const planContext = mcpCapabilities.interaction ? this.beginTaskPlanRun(data.session_id, profile, !data.background_delegation_id) : undefined
       if (planContext) data.instructions = [data.instructions, taskPlanRunInstruction()].filter(Boolean).join('\n\n')
       let fullInstructions = data.instructions
-        ? `${getSystemPrompt(undefined, { source, mcpCapabilities })}\n${data.instructions}`
-        : getSystemPrompt(undefined, { source, mcpCapabilities })
+        ? `${getSystemPrompt(undefined, { source, mcpCapabilities, profile })}\n${data.instructions}`
+        : getSystemPrompt(undefined, { source, mcpCapabilities, profile })
 
       const onEvent = (event: string, payload: any) => {
         if (data.session_id) this.observeQueueInsertionRunEvent(data.session_id, event, payload)

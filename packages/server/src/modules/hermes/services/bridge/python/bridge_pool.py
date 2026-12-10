@@ -2298,6 +2298,12 @@ class AgentPool:
                 )
                 if instructions:
                     kwargs["system_message"] = instructions
+                # Studio's shell batching block, and Hermes's terminal hint to match (bridge_bash_help).
+                try:
+                    from bridge_bash_help import apply_bash_help
+                    apply_bash_help(session.agent, instructions)
+                except Exception:
+                    pass
                 if conversation_history is not None:
                     kwargs["conversation_history"] = conversation_history
                 # Local patch (reasoning-effort): per-run reasoning effort override (Web UI brain button).

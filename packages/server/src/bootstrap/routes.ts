@@ -50,6 +50,7 @@ import { savedContextRoutes } from '../modules/studio/routes/saved-context'
 import { federationPublicRoutes, peerRoutes } from '../modules/studio/routes/peers'
 import { runLimitRoutes } from '../modules/studio/routes/run-limits'
 import { toolLoadRoutes } from '../modules/studio/routes/tool-load'
+import { bashHelpRoutes } from '../modules/studio/routes/bash-help'
 import { uiSkillsRoutes } from '../modules/studio/routes/ui-skills'
 import { watcherRoutes } from '../modules/studio/routes/watcher'
 import { approvalAlertPublicRoutes, approvalAlertRoutes } from '../modules/studio/routes/approval-alerts'
@@ -186,6 +187,7 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(peerRoutes.routes())
   app.use(runLimitRoutes.routes())
   app.use(toolLoadRoutes.routes())
+  app.use(bashHelpRoutes.routes())
   app.use(uiSkillsRoutes.routes())
   app.use(watcherRoutes.routes())
   app.use(approvalAlertRoutes.routes())

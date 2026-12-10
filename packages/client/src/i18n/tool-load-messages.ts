@@ -24,6 +24,9 @@ export const toolLoadMessages = {
       thresholdLabel: "Warn when a chat has more than",
       thresholdHint: "A Hermes chat with more tools gets a one-time notice, and the watcher notes it. 0 turns the notice off.",
       toolsUnit: "tools",
+      bashLabel: "Shell batching help for {profile}",
+      bashHint: "Teaches every agent in this profile (Hermes, Ekko, Claude Code, Codex) to do several lookups in one shell call with Studio's batch script. Applies from each chat's next message.",
+      bashBlocked: "Turned off for all of Studio by STUDIO_BASH_HELP on the container.",
     },
   },
   "zh": {

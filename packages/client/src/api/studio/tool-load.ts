@@ -28,3 +28,22 @@ export async function saveHermesToolSearch(enabled: ToolSearchSetting, profile?:
     body: JSON.stringify({ section: 'tools', values: { tool_search: { enabled } } }),
   })
 }
+
+/** Shell batching help in every harness's prompt (docs/bash-help.md). */
+export interface BashHelpSettings {
+  enabled: boolean
+  profiles: Record<string, boolean>
+  allowed: boolean
+  script: string
+  command: string
+}
+
+export const fetchBashHelp = () => request<{ settings: BashHelpSettings }>('/api/studio/bash-help')
+export const saveBashHelp = (body: { enabled: boolean | null; profile?: string }) =>
+  request<{ settings: BashHelpSettings }>('/api/studio/bash-help', { method: 'PUT', body: JSON.stringify(body) })
+
+/** Whether a profile gets the help: its own setting, else the default; never when Studio turns it off. */
+export function bashHelpOn(settings: BashHelpSettings, profile: string): boolean {
+  if (!settings.allowed) return false
+  return Object.prototype.hasOwnProperty.call(settings.profiles, profile) ? settings.profiles[profile] : settings.enabled
+}

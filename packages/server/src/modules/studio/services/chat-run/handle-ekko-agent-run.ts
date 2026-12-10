@@ -14,6 +14,7 @@ import { requirePersonWorkspace } from '../person/workspace'
 import { studioSessionAccount } from '../../contracts/runs/usage'
 import { completeRunUsage } from '../../repositories/run-usage-store'
 import { studioMcpUsageGuidelines } from '../../public/runs/prompt'
+import { bashHelpGuidance } from '../../public/bash-help'
 import { leaseEkkoMcpServers } from './ekko-mcp-lease'
 import { studioMcpCapabilities } from '../../public/runs/mcp-capabilities'
 import { builtinAgentPermissionModes, resolveEffectiveAgentPermissionMode } from '../../contracts/agents/permission-mode'
@@ -570,6 +571,7 @@ async function handleEkkoAgentRunImpl(
   const instructions = [
     String(data.instructions || '').trim(),
     studioMcpUsageGuidelines(studioMcpCapabilities(mcpServers)),
+    bashHelpGuidance(profile),
   ].filter(Boolean).join('\n\n')
   const instructionMessages: AgentMessage[] = instructions
     ? [{ role: 'system', content: instructions }]
