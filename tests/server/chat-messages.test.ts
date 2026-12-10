@@ -88,6 +88,53 @@ describe('chat messages', () => {
     expect(messenger.list({ from: 'a' }, { id: 1, role: 'super_admin' }).chats.map(chat => chat.id)).toEqual(['b', 'c', 'd', 'e', 'f', 'x', 't'])
   })
 
+  it('TestChats_listShowsFoldersAndNestingAndFiltersUnderAChat', () => {
+    const { messenger, rows } = setup()
+    const deps = (messenger as any).deps as ChatMessengerDeps
+    deps.folders = () => [{ id: 1, name: 'Games', parent_id: null }, { id: 2, name: 'Japan', parent_id: 1 }]
+    rows.a.category_id = 2
+    rows.b.category_id = 2
+    rows.b.nested_under = 'a'
+    rows.c.category_id = 2
+    rows.c.nested_under = 'a'
+    rows.x.nested_under = 'a'
+    const all = messenger.list({ from: 'f' }, me).chats
+    expect(all.find(chat => chat.id === 'a')).toMatchObject({ folder: 'Games / Japan', nested: 2 })
+    expect(all.find(chat => chat.id === 'b')).toMatchObject({ folder: 'Games / Japan', under: { id: 'a', title: 'Argos fixes' } })
+    expect(all.find(chat => chat.id === 'd')?.folder).toBeUndefined()
+    // "this" is the calling chat; someone else's chat under it is never listed.
+    const under = messenger.list({ from: 'a', under: 'this' }, me)
+    expect(under.under).toEqual({ id: 'a', title: 'Argos fixes' })
+    expect(under.chats.map(chat => chat.id)).toEqual(['b', 'c'])
+    expect(messenger.list({ from: 'f', folder: 'games' }, me).chats.map(chat => chat.id)).toEqual(['a', 'b', 'c'])
+    expect(() => messenger.list({ from: 'a', under: 'x' }, me)).toThrow(/No chat x/)
+  })
+
+  it('TestChats_askManyAsksEveryChatUnderThisOneAtOnce', async () => {
+    const { messenger, rows, runs } = setup()
+    rows.b.nested_under = 'a'
+    rows.c.nested_under = 'a'
+    rows.x.nested_under = 'a'
+    const out = await messenger.askMany({ from: 'a', under: 'this', text: 'Update your lane' }, me)
+    expect(out.asked).toBe(2)
+    expect(out.answered).toBe(2)
+    expect(out.results.map(result => [result.chat, result.reply])).toEqual([['b', 'answer from b'], ['c', 'answer from c']])
+    expect(runs.map(run => run.sessionId).sort()).toEqual(['b', 'c'])
+    // One chat that can't be asked fails alone; someone else's chat is refused.
+    const mixed = await messenger.askMany({ from: 'a', to: ['d', 'x'], text: 'Hi' }, me)
+    expect(mixed.results.find(result => result.chat === 'x')?.error).toMatch(/same person/)
+    expect(mixed.results.find(result => result.chat === 'd')?.ok).toBe(true)
+    await expect(messenger.askMany({ from: 'a', text: 'Hi' }, me)).rejects.toThrow(/Name the chats/)
+  })
+
+  it('TestChats_sendManyQueuesEachAndAnswersComeBackAsTurns', async () => {
+    const { messenger, runs } = setup()
+    const out = await messenger.sendMany({ from: 'a', to: ['b', 'c', 'a'], text: 'Check your lane' }, me)
+    expect(out.sent).toBe(2)
+    await messenger.idle()
+    expect(runs.filter(run => run.sessionId === 'a')).toHaveLength(2)
+  })
+
   it('TestChats_chainsStopAtTheHopLimit', async () => {
     // Each chat asks the next one while answering: a → b → c → d → e → f.
     const order = ['a', 'b', 'c', 'd', 'e', 'f']

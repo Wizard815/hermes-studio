@@ -1,4 +1,6 @@
-import { getSession, listSessions } from '../../public/sessions'
+import { getDb, isSqliteAvailable } from '../../infrastructure/database'
+import { SESSIONS_TABLE } from '../../infrastructure/database/schemas'
+import { getSession, listSessionCategories, listSessions } from '../../public/sessions'
 import { getChatRunServer } from '../../public/chat-run'
 import { logger } from '../../public/logging'
 import { projectService } from '../projects/service'
@@ -22,6 +24,8 @@ import { projectService } from '../projects/service'
  */
 
 export const MAX_HOPS = 4
+/** One ask_many or send_many reaches at most this many chats. */
+export const MANY_MAX = 20
 export const PAIR_SENDS_PER_HOUR = 20
 export const ASK_TIMEOUT_MS = 10 * 60_000
 export const ASK_TIMEOUT_MAX_MS = 30 * 60_000
@@ -30,7 +34,19 @@ const HOUR_MS = 60 * 60_000
 const TEXT_MAX = 8_000
 const REPLY_MAX = 12_000
 
-export interface ChatRow { id: string; title?: string | null; profile?: string | null; user_id?: string | number | null; studio_user_id?: string | number | null; model?: string | null; provider?: string | null; source?: string | null; parent_session_id?: string | null; last_active?: number | null }
+export interface ChatRow { id: string; title?: string | null; profile?: string | null; user_id?: string | number | null; studio_user_id?: string | number | null; model?: string | null; provider?: string | null; source?: string | null; parent_session_id?: string | null; last_active?: number | null; nested_under?: string | null; category_id?: number | null; is_archived?: number | null }
+export interface ChatListEntry {
+  id: string
+  title: string
+  profile: string
+  busy: boolean
+  /** Its folder in the chat list, "Parent / Child". */
+  folder?: string
+  /** The chat it is nested under in the chat list. */
+  under?: { id: string; title: string }
+  /** How many chats are nested under it. */
+  nested?: number
+}
 export interface ChatCaller { id?: string | number | null; role?: string | null }
 export interface ChatTurnResult { ok: boolean; output?: string; error?: string }
 
@@ -47,6 +63,10 @@ export interface ChatMessengerDeps {
   messageHerdrThread?: (ref: { project: string; thread: string }, text: string) => Promise<unknown>
   /** Recent chats, newest first (for the list action). */
   list?: () => ChatRow[]
+  /** Every chat nested under this one in the chat list (docs/chat-list.md), however old. */
+  nestedUnder?: (id: string) => ChatRow[]
+  /** The chat list's folders, for each chat's folder path. */
+  folders?: () => Array<{ id: number; name: string; parent_id: number | null }>
   now?: () => number
   sleep?: (ms: number) => Promise<void>
   busyPollMs?: number
@@ -65,8 +85,8 @@ export class ChatMessenger {
   private readonly queues = new Map<string, Promise<unknown>>()
   /** The hop of the turn a chat is running because of a message (0 for the person's own turns). */
   private readonly hops = new Map<string, number>()
-  /** chat → the chat it is waiting on in an ask. */
-  private readonly waitingOn = new Map<string, string>()
+  /** chat → the chats it is waiting on in asks (several with ask_many). */
+  private readonly waitingOn = new Map<string, Set<string>>()
   private readonly sends = new Map<string, number[]>()
   /** "thread>chat" → when a herdr thread was messaged by that chat: its next send there is the answer. */
   private readonly owed = new Map<string, number>()
@@ -100,9 +120,13 @@ export class ChatMessenger {
   /** Whether `chat` is waiting, directly or through other asks, on `target` (asking back would deadlock). */
   private waitsOn(chat: string, target: string): boolean {
     const seen = new Set<string>()
-    for (let at = this.waitingOn.get(chat); at && !seen.has(at); at = this.waitingOn.get(at)) {
+    const stack = [...(this.waitingOn.get(chat) ?? [])]
+    while (stack.length) {
+      const at = stack.pop()!
       if (at === target) return true
+      if (seen.has(at)) continue
       seen.add(at)
+      stack.push(...(this.waitingOn.get(at) ?? []))
     }
     return false
   }
@@ -152,17 +176,64 @@ export class ChatMessenger {
     return this.deliver(to.id, hop, () => this.deps.run({ sessionId: to.id, profile: to.profile || 'default', input, display: `💬 From “${label(from)}”: ${text}`, timeoutMs, caller }))
   }
 
-  /** The chats this chat can message: the same person's (all of them for a super admin), newest first. */
-  list(input: { from?: unknown; limit?: unknown }, caller: ChatCaller | null): { chats: Array<{ id: string; title: string; profile: string; busy: boolean }> } {
+  /**
+   * The chats this chat can message: the same person's (all of them for a super
+   * admin), newest first. Each says where it sits in the chat list: its folder
+   * and the chat it is nested under (docs/chat-list.md), and how many chats sit
+   * under it. `under` lists only the chats nested under one chat ("this" for
+   * the calling chat); `folder` only those in a folder (or its subfolders).
+   */
+  list(input: { from?: unknown; limit?: unknown; under?: unknown; folder?: unknown }, caller: ChatCaller | null): { chats: ChatListEntry[]; under?: { id: string; title: string }; folder?: string } {
     const fromId = clean(input.from, 200)
     const admin = caller?.role === 'super_admin'
     const me = String(caller?.id ?? '')
     const limit = Math.min(100, Math.max(1, Number(input.limit) || 30))
-    const chats = (this.deps.list?.() ?? [])
-      .filter(row => row.id !== fromId && (admin || (!!me && owner(row) === me)))
-      .slice(0, limit)
-      .map(row => ({ id: row.id, title: label(row), profile: row.profile || 'default', busy: this.deps.busy(row.id) }))
-    return { chats }
+    const mine = (row: ChatRow) => admin || (!!me && owner(row) === me)
+    const folders = new Map((this.deps.folders?.() ?? []).map(folder => [folder.id, folder]))
+    const folderPath = (id: number | null | undefined): string => {
+      const names: string[] = []
+      const seen = new Set<number>()
+      for (let at = id ?? null; at != null && folders.has(at) && !seen.has(at); at = folders.get(at)!.parent_id) {
+        seen.add(at)
+        names.unshift(folders.get(at)!.name)
+      }
+      return names.join(' / ')
+    }
+    const underRaw = clean(input.under, 200)
+    const underId = underRaw === 'this' || underRaw === 'me' ? fromId : underRaw
+    let parent: ChatRow | null = null
+    if (underRaw) {
+      if (!underId) fail('Name the chat to look under (its id, or "this")', 400)
+      parent = this.deps.getSession(underId)
+      if (!parent || !mine(parent)) fail(`No chat ${underId}`, 404)
+    }
+    const folderWanted = clean(input.folder, 200).toLowerCase()
+    let rows = parent
+      ? (this.deps.nestedUnder?.(parent.id) ?? (this.deps.list?.() ?? []).filter(row => row.nested_under === parent!.id))
+      : (this.deps.list?.() ?? [])
+    rows = rows.filter(row => row.id !== fromId && mine(row) && !row.is_archived)
+    if (folderWanted) rows = rows.filter(row => { const path = folderPath(row.category_id).toLowerCase(); return path === folderWanted || path.startsWith(`${folderWanted} / `) || path.split(' / ').includes(folderWanted) })
+    const all = this.deps.list?.() ?? []
+    const titles = new Map(all.map(row => [row.id, label(row)]))
+    const counts = new Map<string, number>()
+    for (const row of all) if (row.nested_under && !row.is_archived && mine(row)) counts.set(row.nested_under, (counts.get(row.nested_under) ?? 0) + 1)
+    const chats = rows.slice(0, limit).map(row => {
+      const entry: ChatListEntry = { id: row.id, title: label(row), profile: row.profile || 'default', busy: this.deps.busy(row.id) }
+      const folder = folderPath(row.category_id)
+      if (folder) entry.folder = folder
+      if (row.nested_under) {
+        const parentTitle = titles.get(row.nested_under) ?? (parent?.id === row.nested_under ? label(parent) : undefined) ?? label(this.deps.getSession(row.nested_under) ?? { id: row.nested_under })
+        entry.under = { id: row.nested_under, title: parentTitle }
+      }
+      const nested = parent ? 0 : counts.get(row.id) ?? 0
+      if (nested) entry.nested = nested
+      return entry
+    })
+    return {
+      chats,
+      ...(parent ? { under: { id: parent.id, title: label(parent) } } : {}),
+      ...(folderWanted ? { folder: clean(input.folder, 200) } : {}),
+    }
   }
 
   private async herdr(sessionId: string) {
@@ -192,12 +263,16 @@ export class ChatMessenger {
       return { chat: to.id, title: label(to), ok: true, reply: '', queued: true, note: `“${label(to)}” is a project thread running in a terminal, so it can't answer right away. Its answer arrives later as a new turn in this chat.` }
     }
     const timeoutMs = Math.min(ASK_TIMEOUT_MAX_MS, Math.max(10_000, Number(input.timeoutMs) || ASK_TIMEOUT_MS))
-    this.waitingOn.set(from.id, to.id)
+    const waits = this.waitingOn.get(from.id) ?? new Set<string>()
+    waits.add(to.id)
+    this.waitingOn.set(from.id, waits)
     try {
       const result = await this.messageTurn(from, to, text, hop, 'tool', timeoutMs, caller)
       return { chat: to.id, title: label(to), ok: result.ok, reply: clean(result.output, REPLY_MAX), ...(result.ok ? {} : { error: result.error || 'The other chat\'s turn failed' }) }
     } finally {
-      if (this.waitingOn.get(from.id) === to.id) this.waitingOn.delete(from.id)
+      const left = this.waitingOn.get(from.id)
+      left?.delete(to.id)
+      if (left && !left.size) this.waitingOn.delete(from.id)
     }
   }
 
@@ -244,6 +319,47 @@ export class ChatMessenger {
     return { chat: to.id, title: label(to), queued: true }
   }
 
+  /**
+   * The chats a many-message goes to: the ids given, or every chat nested
+   * under one chat ("this": the calling chat), or every chat in a folder.
+   * At most MANY_MAX, each once, never the sender.
+   */
+  private targets(input: { from: unknown; to?: unknown; under?: unknown; folder?: unknown }, caller: ChatCaller | null): string[] {
+    const fromId = clean(input.from, 200)
+    let ids: string[]
+    if (Array.isArray(input.to) && input.to.length) ids = input.to.map(id => clean(id, 200)).filter(Boolean)
+    else if (clean(input.under, 200) || clean(input.folder, 200)) ids = this.list({ from: fromId, under: input.under, folder: input.folder, limit: 100 }, caller).chats.map(chat => chat.id)
+    else fail('Name the chats: chats (a list of ids), under (a chat id, or "this") or folder', 400)
+    ids = [...new Set(ids)].filter(id => id !== fromId)
+    if (!ids.length) fail('No chats to message there', 404)
+    if (ids.length > MANY_MAX) fail(`That is ${ids.length} chats; one message goes to at most ${MANY_MAX}. Name fewer.`, 400)
+    return ids
+  }
+
+  /**
+   * Ask several chats the same thing at once and wait for all their answers
+   * (each runs its own turn, in parallel). Each chat is checked like a single
+   * ask; one that can't be asked comes back with its error, the rest still run.
+   */
+  async askMany(input: { from: unknown; to?: unknown; under?: unknown; folder?: unknown; text: unknown; timeoutMs?: unknown }, caller: ChatCaller | null) {
+    const ids = this.targets(input, caller)
+    const results = await Promise.all(ids.map(id => this.ask({ from: input.from, to: id, text: input.text, timeoutMs: input.timeoutMs }, caller)
+      .catch(error => ({ chat: id, title: label(this.deps.getSession(id) ?? { id }), ok: false, reply: '', error: error instanceof Error ? error.message : String(error) }))))
+    return { asked: results.length, answered: results.filter(result => result.ok && !('queued' in result && result.queued)).length, results }
+  }
+
+  /** Send several chats the same message; each answer arrives later as its own turn here. */
+  async sendMany(input: { from: unknown; to?: unknown; under?: unknown; folder?: unknown; text: unknown }, caller: ChatCaller | null) {
+    const ids = this.targets(input, caller)
+    const results: Array<{ chat: string; title: string; queued?: true; error?: string }> = []
+    for (const id of ids) {
+      try { results.push(await this.send({ from: input.from, to: id, text: input.text }, caller)) } catch (error) {
+        results.push({ chat: id, title: label(this.deps.getSession(id) ?? { id }), error: error instanceof Error ? error.message : String(error) })
+      }
+    }
+    return { sent: results.filter(result => result.queued).length, results }
+  }
+
   /** Waits until no delivered turn is queued (tests). */
   async idle(): Promise<void> {
     while (this.queues.size) await Promise.allSettled([...this.queues.values()])
@@ -255,6 +371,11 @@ export function chatRunDeps(): ChatMessengerDeps {
   return {
     getSession: id => getSession(id) as ChatRow | null,
     list: () => listSessions(undefined, undefined, 200, { lite: true }) as unknown as ChatRow[],
+    nestedUnder: id => {
+      if (!isSqliteAvailable()) return []
+      return getDb()!.prepare(`SELECT id, title, profile, user_id, studio_user_id, nested_under, category_id, is_archived, last_active FROM ${SESSIONS_TABLE} WHERE nested_under = ? ORDER BY last_active DESC`).all(id) as unknown as ChatRow[]
+    },
+    folders: () => listSessionCategories(),
     herdrThread: async id => {
       const found = await projectService().forSession(id)
       const thread = found?.role === 'thread' ? found.project.threads.find(item => item.sessionId === id) : undefined

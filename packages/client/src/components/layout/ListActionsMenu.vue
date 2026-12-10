@@ -14,12 +14,15 @@ const props = defineProps<{
   importChats?: boolean
   /** Offer "Clean up chats…" (docs/chat-list.md). */
   cleanup?: boolean
+  /** Offer "Chat board…" (docs/chat-board.md). */
+  board?: boolean
 }>()
 const emit = defineEmits<{
   filter: [profile: string | null]
   batch: []
   import: []
   cleanup: []
+  board: []
 }>()
 const { t } = useI18n()
 const show = ref(false)
@@ -46,6 +49,7 @@ const options = computed<DropdownOption[]>(() => {
     )
   }
   items.push({ key: 'batch', label: t('chat.toggleBatchMode'), disabled: props.batchMode || props.batchDisabled })
+  if (props.board) items.push({ key: 'board', label: t('chatBoard.menu'), disabled: props.batchMode })
   if (props.cleanup) items.push({ key: 'cleanup', label: t('chatList.cleanup'), disabled: props.batchMode })
   if (props.importChats) items.push({ key: 'import', label: t('chatImport.menu'), disabled: props.batchMode })
   return items
@@ -56,6 +60,7 @@ function select(key: string) {
   if (key === 'batch') emit('batch')
   else if (key === 'import') emit('import')
   else if (key === 'cleanup') emit('cleanup')
+  else if (key === 'board') emit('board')
   else if (key === 'all') emit('filter', null)
   else if (key.startsWith('profile:')) emit('filter', key.slice('profile:'.length))
 }

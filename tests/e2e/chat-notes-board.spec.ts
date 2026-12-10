@@ -1,0 +1,71 @@
+import { test, expect, type Page } from '@playwright/test'
+import { resolve } from 'node:path'
+
+const TOKEN = `x.${Buffer.from(JSON.stringify({ role: 'super_admin' })).toString('base64url')}.y`
+
+async function openFixture(page: Page, show: 'notes' | 'board') {
+  const requests: Array<{ path: string; body: any }> = []
+  const errors: string[] = []
+  let notes = [{ label: 'rules', value: 'Short answers.', updated_at: 1, by: 'person' }, { label: 'facts', value: 'Argos on port 8082', updated_at: 2, by: 'agent' }]
+  const lanes = [
+    { chat: 'life', title: 'Auto-Life', cards: [{ id: 'c1', stage: 'owner', title: 'Push the two commits to GitHub', detail: '', waiting_on: null, created_at: 1, updated_at: 1, updated_by: 'agent' }] },
+    { chat: 'dnd', title: 'D&D kit', cards: [
+      { id: 'c2', stage: 'waiting', title: 'Switch the kit to the new engine', detail: 'All 97 checks pass.', waiting_on: 'life', waiting_on_title: 'Auto-Life', created_at: 2, updated_at: 2, updated_by: 'agent' },
+      { id: 'c3', stage: 'done', title: 'Run the kit checks', detail: '', waiting_on: null, created_at: 3, updated_at: 3, updated_by: 'person' },
+    ] },
+  ]
+  page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript(token => { localStorage.setItem('hermes_locale', 'en'); localStorage.setItem('hermes_api_key', token); (window as any).__APP_VERSION__ = 'test' }, TOKEN)
+  await page.routeWebSocket('**/socket.io/**', () => {})
+  await page.route(url => url.pathname.startsWith('/api/'), route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (request.method() !== 'GET') requests.push({ path: url.pathname, body: request.postDataJSON() })
+    const limits = { notes: 8, value: 2000, total: 6000 }
+    if (url.pathname === '/api/studio/chat-notes/chats/chat-1') return route.fulfill({ json: { notes, limits } })
+    if (url.pathname === '/api/studio/chat-notes/chats/chat-1/delete') { notes = notes.filter(note => note.label !== request.postDataJSON().label); return route.fulfill({ json: { notes, limits } }) }
+    if (url.pathname === '/api/studio/chat-notes/chats/chat-1/set') {
+      const { label, value } = request.postDataJSON()
+      notes = [...notes.filter(note => note.label !== label), { label, value, updated_at: 3, by: 'person' }]
+      return route.fulfill({ json: { notes, limits } })
+    }
+    if (url.pathname === '/api/studio/chat-board') return route.fulfill({ json: { board: 'main', stages: ['owner', 'waiting', 'doing', 'next', 'done'], lanes, cards: 3 } })
+    if (url.pathname === '/api/studio/chat-board/boards') return route.fulfill({ json: { boards: [{ name: 'main', cards: 3 }] } })
+    if (url.pathname === '/api/studio/chat-board/person/update') return route.fulfill({ json: { card: {} } })
+    return route.fulfill({ json: {} })
+  })
+  const entry = '/@fs/' + resolve('tests/e2e/fixtures/chat-notes-board.ts').replaceAll('\\', '/').replace(/^\//, '')
+  await page.route('**/__chat_notes_board__*', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="app"></div><script type="module" src="${entry}"></script></body></html>` }))
+  await page.goto(`/__chat_notes_board__?show=${show}`)
+  return { requests, errors }
+}
+
+test('chat notes: the box shows the notes, and saving sends only what changed', async ({ page }) => {
+  const { requests, errors } = await openFixture(page, 'notes')
+  const modal = page.getByTestId('chat-notes-modal')
+  await expect(modal).toContainText('Chat notes')
+  await expect(page.getByTestId('chat-note')).toHaveCount(2)
+  await expect(modal).toContainText('Last changed by the agent')
+  await page.getByTestId('chat-note-value').nth(0).locator('textarea').fill('Short answers.\nBritish English.')
+  await page.getByTestId('chat-note-add').click()
+  await page.getByTestId('chat-note-label').nth(2).locator('input').fill('todo')
+  await page.getByTestId('chat-note-value').nth(2).locator('textarea').fill('Push the commits')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/chat-notes.png` })
+  await page.getByTestId('chat-notes-save').click()
+  await expect.poll(() => requests.map(r => `${r.path.split('/').pop()} ${r.body.label}`)).toEqual(['set rules', 'set todo'])
+  expect(errors).toEqual([])
+})
+
+test('chat board: columns by stage, filter to one chat, move a card, open a chat', async ({ page }) => {
+  const { requests, errors } = await openFixture(page, 'board')
+  await expect(page.getByTestId('chat-board-card')).toHaveCount(3)
+  await expect(page.getByTestId('chat-board-column-owner')).toContainText('Push the two commits to GitHub')
+  await expect(page.getByTestId('chat-board-column-waiting')).toContainText('Waiting on Auto-Life')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/chat-board.png` })
+  await page.getByTestId('chat-board-lane').filter({ hasText: 'D&D kit' }).click()
+  await expect(page.getByTestId('chat-board-card')).toHaveCount(2)
+  await page.getByTestId('chat-board-column-waiting').getByRole('button', { name: /Waiting on Auto-Life/ }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).__opened)).toEqual(['life'])
+  expect(errors).toEqual([])
+  expect(requests).toEqual([])
+})

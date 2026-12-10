@@ -16,6 +16,7 @@ export type SessionMenuIconName =
   | 'herdr'
   | 'studio'
   | 'limits'
+  | 'notes'
 
 interface ActiveSessionMenuLabels {
   outline: string
@@ -24,6 +25,8 @@ interface ActiveSessionMenuLabels {
   copyId: string
   /** "Run limits" (docs/agent-limits.md); left out when not given. */
   runLimits?: string
+  /** "Chat notes" (docs/chat-notes.md); left out when not given. */
+  chatNotes?: string
   /** "Return to Studio" for a chat elevated to herdr; left out when not given. */
   returnToStudio?: string
 }
@@ -129,6 +132,13 @@ function iconChildren(name: SessionMenuIconName): VNodeChild[] {
         h('rect', { x: 9, y: 9, width: 12, height: 12, rx: 2 }),
         h('path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }),
       ]
+    case 'notes':
+      // A pinned note.
+      return [
+        h('path', { d: 'M5 3h14v18l-7-4-7 4z' }),
+        h('path', { d: 'M9 8h6' }),
+        h('path', { d: 'M9 12h4' }),
+      ]
     case 'limits':
       // A gauge: the run's limits.
       return [
@@ -188,6 +198,7 @@ export function buildActiveSessionMenuOptions(
     actionOption(labels.copyId, 'copy-id', 'copy'),
     actionOption(labels.rename, 'rename', 'rename', { disabled: !availability.canRename }),
     actionOption(labels.open, 'open-link', 'open-new', { disabled: !availability.canOpen }),
+    ...(labels.chatNotes ? [actionOption(labels.chatNotes, 'chat-notes', 'notes', { disabled: !availability.canRename })] : []),
     ...(labels.runLimits ? [actionOption(labels.runLimits, 'run-limits', 'limits', { disabled: !availability.canRename })] : []),
     ...(labels.returnToStudio ? [actionOption(labels.returnToStudio, 'return-studio', 'studio')] : []),
   ]

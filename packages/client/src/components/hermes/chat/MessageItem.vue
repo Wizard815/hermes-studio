@@ -1296,6 +1296,8 @@ onBeforeUnmount(() => {
               class="reference-bubble-btn"
               @click="referenceBubbleContent"
               :title="t('chat.referenceMessage')"
+              :aria-label="t('chat.referenceMessage')"
+              data-testid="message-reply"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M9 17l-5-5 5-5" />

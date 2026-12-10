@@ -82,6 +82,7 @@ import {
   respondToChatEkkoToolApproval as respondToEkkoToolApproval,
 } from '../public/chat-agent-runtime'
 import { handleBridgeRun, resumeBridgeRun } from '../services/chat-run/handle-bridge-run'
+import { chatNotes } from '../services/chat-notes/service'
 import { handleCodingAgentRun } from '../services/chat-run/handle-coding-agent-run'
 import { handlePluginAgentRun } from '../services/chat-run/handle-plugin-agent-run'
 import { isPluginAgentId, closePluginAgentSession } from '../services/agents/registry'
@@ -1985,6 +1986,11 @@ export class ChatRunSocket {
     const styleInstruction = replyStyleInstruction(data.reply_style)
     if (styleInstruction) {
       data.instructions = [String(data.instructions || '').trim(), styleInstruction].filter(Boolean).join('\n\n')
+    }
+    // Chat notes (docs/chat-notes.md) ride in the instructions, so compression never drops them.
+    const notesInstruction = data.group_room_id ? '' : chatNotes().instruction(data.session_id)
+    if (notesInstruction) {
+      data.instructions = [String(data.instructions || '').trim(), notesInstruction].filter(Boolean).join('\n\n')
     }
     if (data.session_id) {
       const state = getOrCreateSession(this.sessionMap, data.session_id)

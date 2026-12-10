@@ -1353,7 +1353,8 @@ function openAttachmentPreview(attachment: Attachment) {
       @close="previewAttachment = null"
     />
 
-    <div v-if="activeMessageReference" class="message-reference-preview">
+    <div v-if="activeMessageReference" class="message-reference-preview" data-testid="message-reference-preview">
+      <span class="message-reference-label">{{ t('chatNotes.replyingTo') }}</span>
       <span class="message-reference-text">{{ messageReferencePreview }}</span>
       <button
         type="button"
@@ -2505,6 +2506,11 @@ function openAttachmentPreview(attachment: Attachment) {
   border-radius: var(--radius-component, 8px);
   background: rgba(var(--accent-primary-rgb), 0.07);
   cursor: default;
+}
+
+.message-reference-label {
+  flex-shrink: 0;
+  font-weight: 600;
 }
 
 .message-reference-text {

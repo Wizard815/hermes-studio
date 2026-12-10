@@ -29,6 +29,8 @@ and keep this file small enough to fit into every task context.
 - `docs/projects.md` - Projects in the chat menu: a coordinator chat and threads that run in herdr.
 - `docs/project-commits.md` - board cards list their thread's or PR's commits; hover for a caveman summary from Argos, saved per SHA.
 - `docs/saved-context.md` - saved contexts: `/ctx save|restore|list` and the agents' tool keep a chat's prompt cache by name in Argos.
+- `docs/chat-notes.md` - chat notes: small labelled notes pinned to one chat's prompt (survive compression); chat menu box and `ekko_studio_use_chat_notes`.
+- `docs/chat-board.md` - chat board: shared kanban with one lane per chat (only it edits), board page from the chat list, `ekko_studio_use_board`.
 - `docs/agent-limits.md` - run limits: cost, tokens, time and loop detector per run, for every chat type.
 - `docs/watcher.md` - the Watcher: one alert feed and bell for Studio's guards, trust rules, Settings → Watcher and Clean rooms.
 - `docs/approval-alerts.md` - where approvals reach you: Mattermost, the Studio Own Android app (paired phone key, live stream, notifications with Approve / Reject), both or off.

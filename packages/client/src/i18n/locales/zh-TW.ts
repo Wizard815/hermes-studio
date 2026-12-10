@@ -18,6 +18,8 @@ import { chatListMessages } from '../chat-list-messages'
 import { herdrAppMessages } from '../herdr-app-messages'
 import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
+import { chatNotesMessages } from '../chat-notes-messages'
+import { chatBoardMessages } from '../chat-board-messages'
 import { watcherMessages } from '../watcher-messages'
 import { androidMessages } from '../android-messages'
 import { orbMessages } from '../orb-messages'
@@ -61,6 +63,8 @@ export default {
   ...herdrAppMessages['zh-TW'],
   ...commandCenterMessages['zh-TW'],
   ...runLimitsMessages['zh-TW'],
+  ...chatNotesMessages['zh-TW'],
+  ...chatBoardMessages['zh-TW'],
   ...watcherMessages['zh-TW'],
   ...vscodeMessages['zh-TW'],
   ...screenMessages['zh-TW'],
@@ -1660,7 +1664,7 @@ export default {
     copyBubble: '複製訊息',
     copiedBubble: '已複製',
     copyFailed: '複製失敗',
-    referenceMessage: '引用訊息',
+    referenceMessage: '回覆',
     cancelReference: '取消引用',
     playSpeech: '播放語音',
     pauseSpeech: '暫停',

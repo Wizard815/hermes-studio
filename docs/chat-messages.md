@@ -9,8 +9,10 @@ The agent uses the `ekko_studio_use_chats` tool:
 
 | Action | Arguments | What happens |
 | --- | --- | --- |
-| `list` | `limit` | Your other chats, newest first, with id, title and whether each is busy. |
+| `list` | `limit`, `under`, `folder` | Your other chats, newest first, with id, title, whether each is busy, and where it sits in the chat list: `folder` ("Games / Japan"), `under` (the chat it is nested under) and `nested` (how many chats sit under it). `under: "this"` (or a chat id) lists only the chats nested under that chat; `folder` only the chats in that folder. |
 | `ask` | `chat`, `text`, `timeout_s` (default 600, at most 1800) | The other chat runs one turn on the message. Its answer is the tool's result, so the asking turn waits for it. |
+| `ask_many` | `text`, and `chats` (ids) or `under` or `folder`, `timeout_s` | The same message to up to 20 chats at once. They run in parallel; the tool returns all answers together. A chat that can't be asked comes back with its error; the rest still run. |
+| `send_many` | `text`, and `chats` or `under` or `folder` | The same, but the asking chat goes on at once and each answer arrives later as its own turn. |
 | `send` | `chat`, `text`, `answer` | The asking chat goes on at once. The other chat runs one turn, and its answer arrives later as a new turn in the asking chat. With `answer: true` it answers a message the other chat sent, and nothing comes back. |
 
 The other chat's turn runs through Studio's own chat runs, so it uses that chat's own
@@ -25,6 +27,12 @@ In the chat page these messages show the other chat's name ("From the chat
 "Planner"" or "Reply from the chat "Argos"") instead of yours, and only the message
 text, not the instructions around it. A project thread's mirrored terminal
 transcript is shown the same way.
+
+Use `ask_many` or `send_many` to coordinate several chats, for example every
+chat nested under a planning chat (`under: "this"`). Each one still counts
+against that pair's hourly limit and the 4-message chain limit. For a shared
+plan, keep the work on the [chat board](chat-board.md) and use messages as the
+nudge.
 
 ## Projects
 

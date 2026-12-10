@@ -1,0 +1,24 @@
+import type { Context } from 'koa'
+import { chatBoard } from '../services/chat-board/service'
+
+/** The chat board (docs/chat-board.md): one lane per chat, every chat reads all lanes. */
+function respond(ctx: Context, work: () => unknown) {
+  try {
+    if (ctx.state.sessionShare) ctx.throw(403, 'Studio login required')
+    ctx.body = work()
+  } catch (error) {
+    const status = Number((error as { status?: number })?.status)
+    ctx.status = status >= 400 && status < 600 ? status : 500
+    ctx.body = { error: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+const body = (ctx: Context) => ((ctx.request as any).body || {}) as Record<string, any>
+
+/** The agents' tool: the calling chat (`sessionId`) edits only its own lane. */
+export const tool = (ctx: Context) => respond(ctx, () => chatBoard().tool(String(ctx.params.action || ''), body(ctx), ctx.state.user ?? undefined))
+
+/** The board page: the person's own board, every lane. */
+export const read = (ctx: Context) => respond(ctx, () => chatBoard().person('read', { board: ctx.query.board }, ctx.state.user ?? undefined))
+export const boards = (ctx: Context) => respond(ctx, () => chatBoard().person('boards', {}, ctx.state.user ?? undefined))
+export const person = (ctx: Context) => respond(ctx, () => chatBoard().person(String(ctx.params.action || ''), body(ctx), ctx.state.user ?? undefined))
