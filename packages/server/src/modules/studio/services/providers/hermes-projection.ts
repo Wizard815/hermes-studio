@@ -6,7 +6,7 @@ import { chmod, copyFile, constants, mkdir } from 'node:fs/promises'
 import YAML from 'js-yaml'
 import { config } from '../../public/config'
 import { safeFileStore } from '../../public/safe-file-store'
-import { internalModelCredential, providerProfileDir, providerSourceDir, providerAccountHome } from './account-store'
+import { bindInternalModelSession, internalModelCredential, providerProfileDir, providerSourceDir, providerAccountHome } from './account-store'
 import { providerRouteNamespace, qualifyModelRoute, logicalModelSelection } from './model-routes'
 
 interface Group { provider: string; models: string[]; base_url?: string }
@@ -19,6 +19,8 @@ export const configureProviderProjection = (resolver: NonNullable<typeof modelGr
 }
 export const studioModelGatewayUrl = () => `http://127.0.0.1:${config.port}/api/ekko-studio/models/v1`
 
+const projectionDisabled = () => process.env.HERMES_WEB_UI_DISABLE_PROVIDER_PROJECTION === '1'
+
 function parse(raw: string | undefined): Record<string, any> {
   if (!raw?.trim()) return {}
   let value: unknown
@@ -28,13 +30,15 @@ function parse(raw: string | undefined): Record<string, any> {
 }
 
 export async function synchronizeHermesProvider(profile: string): Promise<void> {
+  if (projectionDisabled()) return
   if (!modelGroups) throw new Error('Provider projection is not configured')
   if (beforeProjection) await beforeProjection(profile).catch(error => console.warn(`[providers] ${profile}: ${error?.message || error}`))
   const dir = providerProfileDir(profile)
   const cfg = await readConfigYamlForProfile(profile)
   const edits = await readSupplementalEdits(profile)
   const credential = await internalModelCredential(profile)
-  const stamp = createHash('sha256').update(JSON.stringify([cfg, edits, credential.token, studioModelGatewayUrl()])).digest('hex')
+  const catalog = await safeFileStore.readText(join(providerAccountHome(), 'catalog.json')).catch(() => '')
+  const stamp = createHash('sha256').update(JSON.stringify([cfg, edits, catalog, credential.token, studioModelGatewayUrl()])).digest('hex')
   const marker = join(dir, 'projection.json')
   const sourceConfig = parse(await safeFileStore.readText(join(providerSourceDir(profile), 'config.yaml')).catch(() => ''))
   // Hermes can rewrite its own main model (e.g. its Local models "activate" or
@@ -120,14 +124,15 @@ async function keepPreGatewayCopy(profileDir: string): Promise<void> {
   }
 }
 
-export async function hermesGatewaySelection(profile: string, provider: string, model: string) {
+export async function hermesGatewaySelection(profile: string, provider: string, model: string, sessionId?: string) {
   const selected = logicalModelSelection(profile, provider, model)
-  if (selected.provider === 'moa') return { model: selected.model, provider: selected.provider }
+  if (projectionDisabled() || selected.provider === 'moa') return { model: selected.model, provider: selected.provider }
   await synchronizeHermesProvider(profile)
   const credential = await internalModelCredential(profile)
   const routedModel = qualifyModelRoute(await providerRouteNamespace(profile, selected.provider), selected.model)
+  const token = sessionId ? bindInternalModelSession(credential, profile, sessionId) : credential.token
   return { provider: 'ekkostudio', model: routedModel,
-    gateway_runtime: { provider: 'custom', api_mode: 'codex_responses', base_url: studioModelGatewayUrl(), api_key: credential.token } }
+    gateway_runtime: { provider: 'custom', api_mode: 'codex_responses', base_url: studioModelGatewayUrl(), api_key: token } }
 }
 
 /**

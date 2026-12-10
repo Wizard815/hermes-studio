@@ -63,6 +63,7 @@ export async function prepareDshRuntime(input: {
   contextPolicy?: CodingAgentContextPolicy
   imageInput?: boolean
   reasoningEffort?: string
+  permissionMode?: 'full_access' | 'ask'
   installationCommand?: string
   launchPath?: string
 }) {
@@ -116,7 +117,8 @@ export async function prepareDshRuntime(input: {
   const streamPluginPath = join(input.rootDir, 'studio-stream.mjs')
   await writeFile(streamPluginPath, DSH_STREAM_PLUGIN, { mode: 0o600 })
   // Asking DSH works in its folder and asks before anything beyond it (DSH asks only to leave its sandbox).
-  const approval = agentAsksBeforeActing('dsh') ? 'ask' : 'never'
+  // The launch's permission mode already folds in the agent's approval mode and the chat's switch.
+  const approval = input.permissionMode ? (input.permissionMode === 'ask' ? 'ask' : 'never') : agentAsksBeforeActing('dsh') ? 'ask' : 'never'
   const sandbox = approval === 'ask' ? 'workspace-write' : 'danger-full-access'
   const overlay: unknown[] = [
     { insert: [{ id: 'ekko-studio-assistant-stream', name: pathToFileURL(streamPluginPath).href }] },

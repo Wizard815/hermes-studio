@@ -160,7 +160,7 @@ Studio 的 harness/build 检查 SDK 变化是否同时修改了架构、ctx 或�
 
 `views[].title/icon/order` 定义页面标题、专属导航图标和排序。workspace 和 agent-settings 页面必须声明宿主命名线条 icon。
 导航项包含 `viewId`、必填 `icon`，以及可选的 `title/order`；标题默认使用目标页面标题，顺序默认 0，同序保持声明顺序。
-同一页面可以分别注册到两类全局导航，两类导航独立设置标题、图标及排序。主侧栏接受命名 icon、包内 PNG/JPEG/WebP/GIF 或 base64 图片；设置侧栏只接受命名 icon，统一颜色、尺寸和描边。
+同一页面可以分别注册到两类全局导航，两类导航独立设置标题、图标及排序。主侧栏与设置侧栏都接受命名 icon、包内 PNG/JPEG/WebP/GIF 或 base64 图片；设置入口保留插件声明的图标与名称，不替换成统一设置图标。
 命名 icon 为 `settings/skills/mcp/code/terminal/bot/folder/book/chart/grid/history/chat`；原始 SVG、远程图片和缺少 icon 的导航声明会被拒绝。
 
 `workspace.sidebar` 可指定一个不与页面 ID 重复的动态侧栏视图，调用同一个客户端入口，`ctx.slot === 'workspace-sidebar'`。
@@ -277,6 +277,7 @@ export function apply(ctx) {
 | `ctx.extensions.rpc.register` | 为前端注册后端函数 |
 | `ctx.events.on(type, handler)` | 订阅 Studio 业务事件，支持精确名称、`chat.*`、`chat.run.*` 等前缀及 `*` |
 | `ctx.extensions.hooks.register` | 注册 Ekko 输入、上下文与工具拦截钩子 |
+| `ctx.extensions.compression.register` | 注册 Hermes / Ekko 普通单聊的摘要函数，随插件启用 |
 | `ctx.extensions.actions.register / ctx.scheduler.every` | 工作流可用动作、非重叠定时执行 |
 | `ctx.lifecycle.acquire / add` | 追踪异步资源获取与清理 |
 | `ctx.log` | 写入管理页可查看的最近 200 条插件日志 |
@@ -446,6 +447,12 @@ iframe 不设置 sandbox，可信插件前端可访问宿主 DOM 和浏览器存
 有声自动播放、Safari/WebView 的站点与容器策略仍需实测；直接网络访问仍受 CORS、混合内容和目标站点策略影响。
 SDK `ARCHITECTURE.md` 提供从已授权字节创建视频 Blob、处理自动播放及清理资源的示例。
 
+## 原聊天中的页面脚本
+
+插件在清单中声明 `page.script`、适用页面和节点类型，启用后自动运行。普通聊天和历史详情把真实消息根传给 `mountPage(root, ctx)`，插件可订阅思考状态、已渲染的推理和工具行，并在原位添加控件或修改交互。脚本与 Studio 同源，卸载时宿主清理登记资源，插件负责还原自己改写的宿主状态。[清单、入口示例与生命周期](../packages/plugin-sdk/docs/ARCHITECTURE.md#原聊天中的页面脚本协议-1)
+
+[思路与调用（Chat Trace）](../tests/fixtures/plugins/chat-trace/README.md) 是可单独安装的测试示例。它把单聊执行中的推理显示为可滚动的多行文本，并保留工具详情和复制操作。
+
 ## Agent 与工作流
 
 默认情况下，启用的工具放在共享的 `ekko-studio-plugins` MCP 服务中。插件可在 `plugin.json` 中选择独立服务名：
@@ -488,17 +495,34 @@ Studio 会将插件变更通知所有已启动的 Hermes Worker，包括群聊�
 适用于启用了该 MCP server 的 Hermes、Ekko 和已接入 Studio MCP 的 Coding Agent。升级后刷新 MCP 管理页，已有 Agent 连接需重新连接或新开一轮运行，以加载独立服务和新工具名。外部运行时可能缓存工具目录，
 安装/启用后刷新 MCP 或开始新一轮运行；禁用后即使目录缓存仍在，调用也会被拒绝。
 
+`message.beforeSend` 在单聊（全部 Agent）、群聊人类消息、BOT 主对话与 BOT 任务追问发出前执行，接收 `{channel,content,displayContent?,sessionId?,roomId?,taskId?,agent?,mode?,mentions?}`，可修改 `content`（单聊/BOT 还可选设 `displayContent`，群聊可选改 `mentions`），或返回 `{deny:'reason'}` 阻止发送，不可篡改 `channel`/`sessionId`/`roomId`/`taskId`/`agent`/`mode`；改写后仍执行群聊附件及 `@all` 权限校验。
 `input.transform` 接收本轮输入消息，`context.transform` 接收每次模型调用的消息副本，
 `tool.before` 接收 `{name,input}`，`tool.after` 接收 `{name,input,result}`。
 返回 `{value}` 修改内容，或 `{deny: 'reason'}` 阻止操作。同一插件按 priority 升序，
 插件间按 ID 排序。工具名不可替换，修改参数后仍经过正常授权。失败或被拒绝的工具
-不会进入 `tool.after`。这些深度钩子仅支持 Ekko；其他 Agent 提供共享工具与业务事件，
-不会伪装为具有模型内部控制能力。Pi/DSH 原生插件不是无需修改就兼容此 SDK。
+不会进入 `tool.after`。`input.transform`/`context.transform`/`tool.before`/`tool.after` 这四个深度钩子仅支持 Ekko；`message.beforeSend` 跨所有 Agent 与会话入口统一生效。Pi/DSH 原生插件不是无需修改就兼容此 SDK。
 
 工作流节点可选择插件动作，填写 JSON 参数。动作 schema 声明 `input` 且参数未提供它时，
 宿主填入节点任务及上游输出。节点复用现有审批、分支、循环、状态、重试和取消机制，
 结果保存到节点会话。调度工作流使用调度创建者身份；没有有效用户身份的任务不能调用插件。
 外部系统可通过已认证的 `POST /api/studio/plugins/:id/invoke` 调用动作。
+
+## 单聊压缩摘要
+
+插件声明 `compression` 权限并在 `apply(ctx)` 注册摘要函数：
+
+```js
+import { summarize } from './summarize.mjs'
+
+export function apply(ctx) {
+  ctx.extensions.compression.register(summarize)
+}
+```
+
+在插件中心启用后，所有 Profile 的普通单聊在自动或手动压缩时都会使用摘要插件。函数接收同一待压缩片段的
+文本 `transcript` 和结构化消息 `history`、可选上一版摘要及 token 预算，并返回摘要正文。Studio 校验摘要后写入原有快照。
+多个摘要插件同时启用时，按插件 ID 排序选第一个可用插件。插件不可用或调用失败时使用内置摘要器。
+接口细节见 [SDK 上下文与能力](../packages/plugin-sdk/docs/STUDIO_CTX.md#单聊压缩摘要)。
 
 ## 入站 HTTP 拦截与改写
 
@@ -576,6 +600,7 @@ export function apply(ctx) {
 
 `getStatus` 返回 `{installed, version, source?, path?, error?}`。普通目录不暴露安装路径。
 管理页的操作绑定 `management.settings/checkUpdate/upgrade/remove`；未提供的操作不显示。
+外部安装的引擎可声明 `management.installGuideUrl`。状态为 `installed:false`、`source:'not-installed'` 时，Agent 卡片提供直达安装文档的链接。
 同时提供 `checkUpdate/upgrade` 的插件 Agent，在 `installed:false` 时显示“安装”。点击后宿主先调用 `checkUpdate` 获取准确版本，再调用 `upgrade` 完成首次安装；安装期间禁用重复操作，成功后刷新状态。已安装时显示“检查更新”及可用的版本升级操作。
 设置回调返回本插件清单中 `slot: 'agent-settings'`的 `viewId` 和可选查询参数；宿主拒绝跨插件页面。该回调与两类全局导航独立，三个 Agent 页面可只声明 agent-settings 与命名 icon，不注册 navigation。
 页面继续通过 `client.mjs` 的 `mount(root, ctx)` 和服务端 `ctx.extensions.rpc.register` 实现。
@@ -739,3 +764,111 @@ The independent cloud server reads root `plugin.json` when a submission is appro
 The plugin center checks the public cloud directory when opened, refreshed, focused after five minutes, and every five minutes while mounted. Requests include only the normalized repository URL, with no local token, cookie, Profile, or referrer. Local lists remain usable when the cloud is unavailable. A matching repository, manifest ID and API version plus a higher semantic version produces an update badge. Development installations are excluded.
 
 Only interactive super administrators can install an update, after confirming trust in the executable code. The selected immutable source and expected manifest version are sent to the existing installer, which verifies the ID and version before replacing the installation and preserves its configuration, enabled state, and rollback version. In addition to `github:owner/repo#<40-character-commit>`, published GitLab.com and Gitee packages use `git+https://<host>/<repository>.git#<40-character-commit>`; moving branch or tag references are rejected.
+
+## 插件名称、描述与入口国际化
+
+保留 `name`、`description`、`views[].title` 和可选导航 `title` 的字符串作为旧宿主与旧插件兼容值。
+新版 SDK 项目必须覆盖 `PLUGIN_LOCALES` 中 Studio 支持的全部语言，逐种提供 `name`、`description`，并用 `views: {viewId: title}` 翻译每个页面。
+独立声明了导航 title 时，还须提供 `navigation: {main?: {viewId: title}, settings?: {viewId: title}}`；省略导航 title 时沿用本语言的页面标题。
+其他语言可按 BCP 47 代码增加，显示按完整语言代码、基础语言、英文、原字符串依次回退。安装目录、插件 ID、视图 ID、数据与权限不随语言变化。
+Studio 的插件中心、详情、页面标题与两类侧栏统一使用这些翻译；插件内容仍须根据 `ctx.locale` 自行国际化，切换语言会重新挂载。
+没有 i18n 或只覆盖旧语言集的已发布插件仍可安装、启用和更新，原名称、描述、图标与入口保持可用。升级 SDK 时一起补齐翻译；新版项目的 harness:check/prepack 检查为必需项。
+
+```json
+{
+  "name": "Version Preview",
+  "description": "Preview Studio versions with isolated source, data and services.",
+  "i18n": {
+    "en": {
+      "name": "Version Preview",
+      "description": "Preview Studio versions with isolated source, data and services.",
+      "views": {
+        "preview": "Version Preview"
+      }
+    },
+    "zh": {
+      "name": "版本预览",
+      "description": "独立预览 Studio 版本，自动管理源码、数据目录与运行服务。",
+      "views": {
+        "preview": "版本预览"
+      }
+    },
+    "zh-TW": {
+      "name": "版本預覽",
+      "description": "獨立預覽 Studio 版本，自動管理原始碼、資料目錄與執行服務。",
+      "views": {
+        "preview": "版本預覽"
+      }
+    },
+    "ja": {
+      "name": "バージョンプレビュー",
+      "description": "ソースコード、データ、サービスを分離して Studio の各バージョンをプレビューします。",
+      "views": {
+        "preview": "バージョンプレビュー"
+      }
+    },
+    "ko": {
+      "name": "버전 미리보기",
+      "description": "소스 코드, 데이터 및 서비스를 격리해 Studio 버전을 미리 봅니다.",
+      "views": {
+        "preview": "버전 미리보기"
+      }
+    },
+    "fr": {
+      "name": "Aperçu de version",
+      "description": "Prévisualisez les versions de Studio avec du code source, des données et des services isolés.",
+      "views": {
+        "preview": "Aperçu de version"
+      }
+    },
+    "es": {
+      "name": "Vista previa de versión",
+      "description": "Previsualiza versiones de Studio con código, datos y servicios aislados.",
+      "views": {
+        "preview": "Vista previa de versión"
+      }
+    },
+    "de": {
+      "name": "Versionsvorschau",
+      "description": "Studio-Versionen mit getrenntem Quellcode, eigenen Daten und Diensten in der Vorschau ausführen.",
+      "views": {
+        "preview": "Versionsvorschau"
+      }
+    },
+    "pt": {
+      "name": "Prévia de versão",
+      "description": "Visualize versões do Studio com código-fonte, dados e serviços isolados.",
+      "views": {
+        "preview": "Prévia de versão"
+      }
+    },
+    "ru": {
+      "name": "Предпросмотр версий",
+      "description": "Предварительный просмотр версий Studio с изолированными исходным кодом, данными и службами.",
+      "views": {
+        "preview": "Предпросмотр версий"
+      }
+    },
+    "ar": {
+      "name": "معاينة الإصدار",
+      "description": "عاين إصدارات Studio باستخدام شيفرة مصدرية وبيانات وخدمات معزولة.",
+      "views": {
+        "preview": "معاينة الإصدار"
+      }
+    },
+    "tr": {
+      "name": "Sürüm önizlemesi",
+      "description": "Studio sürümlerini yalıtılmış kaynak kodu, veri ve hizmetlerle önizleyin.",
+      "views": {
+        "preview": "Sürüm önizlemesi"
+      }
+    }
+  }
+}
+```
+
+插件市场列表支持可选的 i18n 名称/描述元数据，旧目录与旧条目仍显示原字段。修改名称、描述或翻译时也应增加插件版本，使目录同步能够识别新清单。
+
+内置版本预览移除后，旧 `/hermes/version-preview` 链接进入通用插件中心。宿主不绑定预览插件的 ID 或视图名称，也不要求安装该插件；用户按插件清单声明的入口打开页面。
+
+Studio 与 SDK 共用 `PLUGIN_LOCALES` 语言清单，当前包含 en、zh、zh-TW、ja、ko、fr、es、de、pt、ru、ar、tr 共 12 种。新项目的名称、描述、全部页面和显式导航标题必须逐种提供；缺少任一项即检查失败，不能以英文回退代替翻译。回退仅用于旧插件、旧语言集或未知语言的运行兼容。创建模板同时提供全部语言的描述、设置标题与保存文案。插件文档自动使用 ctx.locale 设置 lang/dir，阿拉伯语为 RTL。

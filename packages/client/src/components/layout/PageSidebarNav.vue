@@ -36,6 +36,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const router = useRouter()
 const { openSessionSearch } = useSessionSearch()
+// Fork pages (projects, other computers) stay super-admin only; Agents is for everyone (upstream).
 const canManageAgents = computed(() => isStoredSuperAdmin())
 const hasNavigationRail = useNavigationRail()
 const waitingApprovals = useAgentWorkBadge()
@@ -208,7 +209,7 @@ function openUpstream() {
         <span v-if="waitingApprovals" class="page-sidebar-badge" data-testid="agent-work-badge" :title="t('agentWork.waitingTitle')">{{ waitingApprovals }}</span>
       </button>
       <button
-        v-if="canManageAgents && !hasNavigationRail"
+        v-if="!hasNavigationRail"
         class="page-sidebar-tab"
         :class="{ active: active === 'agents' }"
         type="button"

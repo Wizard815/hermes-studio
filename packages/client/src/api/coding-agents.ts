@@ -1,3 +1,4 @@
+import { agentLoginRequest } from '@/api/agent-login'
 import { request } from './client'
 import { agentMetadata } from '../utils/agent-catalog'
 import type { ProviderApiMode } from './studio/provider-api-mode'
@@ -301,3 +302,83 @@ export function getCleanRoomCheck(sessionId: string) { return request<{ selfChec
 export function rerunCleanRoomCheck(sessionId: string) { return request<{ selfCheck: CleanRoomSelfCheck }>(cleanRoomPath(sessionId, 'check'), { method: 'POST' }) }
 /** The room's outside connection attempts, newest last. */
 export function getCleanRoomEgress(sessionId: string, limit = 200) { return request<CleanRoomEgress>(`${cleanRoomPath(sessionId, 'egress')}?limit=${limit}`) }
+export type CodingAgentLoginMode = 'oauth' | 'device' | 'cli' | 'terminal'
+
+export interface CodingAgentAccountStatus {
+  supported: boolean
+  signedIn: boolean
+  label?: string
+  plan?: string
+  expired?: boolean
+  canLogin?: boolean
+  loginMode?: CodingAgentLoginMode
+  source?: string
+  checkedAt: string
+}
+
+export interface CodingAgentQuotaWindow {
+  id: string
+  label: string
+  usedPercent: number
+  resetsAt?: string
+  displayText?: string
+}
+
+export interface CodingAgentQuotaStatus {
+  supported: boolean
+  windows: CodingAgentQuotaWindow[]
+  balanceText?: string
+  extraUsageText?: string
+  plan?: string
+  asOf?: string
+  checkedAt: string
+  error?: string
+}
+
+export interface CodingAgentTelemetryEntry {
+  id: CodingAgentId
+  account: CodingAgentAccountStatus
+  quota: CodingAgentQuotaStatus
+}
+
+export interface CodingAgentLoginSession {
+  id: string
+  agentId: CodingAgentId
+  mode: CodingAgentLoginMode
+  state: 'waiting' | 'done' | 'failed' | 'canceled'
+  url?: string
+  code?: string
+  pasteCallback?: boolean
+  instructions?: string
+  user?: string
+  plan?: string
+  error?: string
+}
+
+export function fetchCodingAgentsTelemetry(options: { refresh?: boolean; agent?: CodingAgentId; afterLogin?: boolean } = {}) {
+  const params = new URLSearchParams()
+  if (options.refresh) params.set('refresh', 'true')
+  if (options.afterLogin) params.set('afterLogin', 'true')
+  if (options.agent) params.set('agent', options.agent)
+  const query = params.toString()
+  return request<{ agents: Record<string, CodingAgentTelemetryEntry> }>(`/api/coding-agents/telemetry${query ? `?${query}` : ''}`)
+}
+
+export function startCodingAgentLogin(id: CodingAgentId) {
+  return agentLoginRequest<CodingAgentLoginSession>(`/api/coding-agents/${encodeURIComponent(id)}/login`, { method: 'POST' })
+}
+
+export function pollCodingAgentLogin(sessionId: string) {
+  return agentLoginRequest<CodingAgentLoginSession>(`/api/coding-agents/login/${encodeURIComponent(sessionId)}`)
+}
+
+export function submitCodingAgentLoginInput(sessionId: string, value: string) {
+  return agentLoginRequest<CodingAgentLoginSession>(`/api/coding-agents/login/${encodeURIComponent(sessionId)}/input`, {
+    method: 'POST',
+    body: JSON.stringify({ value }),
+  })
+}
+
+export function cancelCodingAgentLogin(sessionId: string) {
+  return agentLoginRequest<{ canceled: boolean }>(`/api/coding-agents/login/${encodeURIComponent(sessionId)}`, { method: 'DELETE' })
+}
