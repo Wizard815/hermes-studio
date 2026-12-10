@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({ navigation: { items: [] as string[], loaded: true, load: vi.fn() }, plugins: vi.fn() }))
 vi.mock('../../packages/client/src/api/studio/plugins', () => ({ pluginCatalog: mocks.plugins }))
+vi.mock('../../packages/client/src/api/client', () => ({ isStoredSuperAdmin: () => false }))
 vi.mock('../../packages/client/src/stores/navigation', () => ({ useNavigationStore: () => mocks.navigation }))
 import { resolveNavigationStartup } from '../../packages/client/src/utils/navigation-startup'
 import { resolveLoginRedirect } from '../../packages/client/src/utils/login-redirect'

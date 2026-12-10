@@ -69,7 +69,7 @@ describe('agent permission mode contract', () => {
       requested: undefined,
       source: 'coding_agent',
       supportedModes: ['full_access', 'ask'],
-    })).toBe('full_access')
+    })).toBe('ask') // fork: direct chats ask unless Full Access was chosen
   })
 })
 
@@ -91,11 +91,11 @@ describe('built-in coding agent permission integration', () => {
     expect(args).toContain('--trust')
   })
 
-  it('switches DSH ACP adapter approval policy based on DSH_PERMISSION_MODE', async () => {
+  it('switches DSH ACP adapter approval policy based on STUDIO_DSH_APPROVAL', async () => {
     const { readFile } = await import('node:fs/promises')
     const raw = await readFile(new URL('./fixtures/dsh/acp-0.2.2-rc.1.txt', import.meta.url), 'utf8')
     const adapted = adaptDshAcpSource(raw, '0.2.2-rc.1')
-    expect(adapted).toContain('process.env.DSH_PERMISSION_MODE === "ask" ? "ask" : "never"')
+    expect(adapted).toContain('process.env.STUDIO_DSH_APPROVAL === "ask" ? "ask" : "never"')
   })
 })
 

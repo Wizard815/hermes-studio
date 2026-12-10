@@ -350,6 +350,8 @@ describe('Studio data directory resolution (Server, CLI, MCP, Docker entrypoint)
         lines.push(`      - ${JSON.stringify(installedBin)}`)
         lines.push(`      - ${JSON.stringify(s.toolset)}`)
         if (s.timeout) lines.push(`    timeout: ${s.timeout}`)
+        // Fork: managed servers register eagerly (lazy: false, studio-autoinject.ts).
+        lines.push('    lazy: false')
         lines.push('    env:')
         lines.push('      ELECTRON_RUN_AS_NODE: "1"')
         lines.push('      HERMES_WEB_UI_URL: "http://127.0.0.1:8648"')

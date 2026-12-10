@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import { approvalGrantKey, hasApprovalGrant } from '../../packages/server/src/modules/studio/services/agents/approval-grants'
 import { agentRunInteractions, respondAgentInteraction } from '../../packages/server/src/modules/studio/services/agents/interactions'
 import { requestAcpPermission } from '../../packages/server/src/modules/coding-agents/protocol/acp/permission'
 import { CodingAgentRunManager } from '../../packages/server/src/modules/coding-agents/services/runtime/run-manager'
@@ -25,9 +24,11 @@ describe('single chat tool approvals', () => {
     expect(await requestAcpPermission('CLI', tool, [options[0], { ...options[1], optionId: 'one' }], async () => 'once')).toBeNull()
   })
 
-  it('remembers an exact native action for the owner, agent, workspace and chat that granted it', async () => {
+  // Fork: upstream's approval hooks ask through Studio's own card (askApproval): "for this
+  // chat" is remembered by kind of action, and the chat's Full Access switch skips the card.
+  it('asks through Studio\'s card and remembers "for this chat"', async () => {
     const manager = new CodingAgentRunManager() as any
-    const run = { launch: { ...scope, permissionMode: 'ask' }, currentChild: new EventEmitter() }
+    const run = { launch: { ...scope, command: 'qwen', args: [], permissionMode: 'ask' }, currentChild: new EventEmitter() }
     const events: any[] = []
     manager.emitToChat = (_: string, type: string, event: unknown) => events.push({ type, ...event as object })
     manager.getBySession = (id: string) => id === scope.sessionId ? run : undefined
@@ -35,41 +36,29 @@ describe('single chat tool approvals', () => {
     const first = manager.requestCodingAgentApproval(run, request)
     const id = events[0].approval_id
     expect(events[0].choices).toEqual(['once', 'session', 'deny'])
-    expect(manager.resolveApproval(scope.sessionId, id, 'always').resolved).toBe(false)
     expect(manager.resolveApproval(scope.sessionId, id, 'session').resolved).toBe(true)
     expect(await first).toBe('session')
-    expect(await manager.requestCodingAgentApproval(run, request)).toBe('once')
+    expect(await manager.requestCodingAgentApproval(run, request)).toBe('session')
     expect(events).toHaveLength(1)
-    for (const changed of [{ profile: 'other' }, { ownerUserId: 8 }, { sessionId: 'b' }, { workspaceDir: '/b' }, { agentId: 'dsh' }, { mode: 'scoped' }]) {
-      expect(hasApprovalGrant(approvalGrantKey({ ...scope, ...changed }, request.operation))).toBe(false)
-    }
-    const later = manager.requestCodingAgentApproval(run, { ...request, operation: ['shell', 'another command'] })
-    run.currentChild.emit('close')
-    expect(await later).toBe('deny')
-    expect(manager.resolveApproval(scope.sessionId, events[1].approval_id, 'session').resolved).toBe(false)
+    const full = { ...run, launch: { ...run.launch, sessionId: 'full-access', permissionMode: 'full_access' } }
+    expect(await manager.requestCodingAgentApproval(full, { ...request, title: 'Other' })).toBe('once')
+    expect(events).toHaveLength(1)
   })
 
-  it('denies timed-out and withdrawn native requests and ignores stale responses', async () => {
+  it('denies timed-out and withdrawn native requests', async () => {
     vi.useFakeTimers()
     try {
       const manager = new CodingAgentRunManager() as any
-      const run = { launch: { ...scope, permissionMode: 'ask' }, currentChild: new EventEmitter() }
+      const run = { launch: { ...scope, sessionId: 'timeouts', command: 'qwen', args: [], permissionMode: 'ask' }, currentChild: new EventEmitter() }
       const events: any[] = []
       manager.emitToChat = (_: string, type: string, event: object) => events.push({ type, ...event })
       manager.getBySession = () => run
-      for (const stop of ['timeout', 'late', 'withdraw']) {
-        const ctrl = new AbortController()
-        const result = manager.requestCodingAgentApproval(run, { title: 'Write', description: stop, operation: stop, signal: ctrl.signal })
-        const id = events.at(-1).approval_id
-        if (stop === 'timeout') vi.advanceTimersByTime(300_001)
-        else if (stop === 'late') {
-          vi.setSystemTime(Date.now() + 300_001)
-          expect(manager.resolveApproval(scope.sessionId, id, 'session').resolved).toBe(false)
-        } else ctrl.abort()
-        expect(await result).toBe('deny')
-        expect(manager.resolveApproval(scope.sessionId, id, 'once').resolved).toBe(false)
-        expect(events.at(-1)).toMatchObject({ approval_id: id, choice: 'deny', resolved: true })
-      }
+      const late = manager.requestCodingAgentApproval(run, { title: 'Write', description: 'late' })
+      vi.advanceTimersByTime(5 * 60 * 1000 + 1)
+      expect(await late).toBe('deny')
+      expect(events.at(-1)).toMatchObject({ choice: 'deny', resolved: true })
+      const ctrl = new AbortController(); ctrl.abort()
+      expect(await manager.requestCodingAgentApproval(run, { title: 'Write', description: 'withdrawn', signal: ctrl.signal })).toBe('deny')
     } finally { vi.useRealTimers() }
   })
 

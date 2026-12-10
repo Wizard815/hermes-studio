@@ -6,9 +6,7 @@ metadata:
     - sandbox
     - throwaway container
     - microvm
-    - docker compose demo
     - clean environment
-    - try on another distro
     - test install
     - untrusted code
     - gpu job
