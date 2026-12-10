@@ -2,7 +2,7 @@ import { BUILTIN_NAVIGATION_IDS, defaultNavigationSettings, validateNavigationSe
 import { getDb } from '../infrastructure/database'
 import { USER_NAVIGATION_TABLE } from '../infrastructure/database/schemas'
 
-const NAVIGATION_SCHEMA_VERSION = 1
+const NAVIGATION_SCHEMA_VERSION = 2
 
 /** Saved ids this version no longer knows are dropped, keeping the rest of the user's order. */
 function knownItems(raw: unknown): unknown {
@@ -25,9 +25,14 @@ export function getUserNavigation(userId: number): NavigationSettings {
   // Early saved lists omitted the built-in plugin center. Repair them once,
   // without resetting other selections or undoing future explicit edits.
   if (row.schema_version < NAVIGATION_SCHEMA_VERSION) {
-    if (!settings.items.includes('studioPlugins')) {
+    if (row.schema_version < 1 && !settings.items.includes('studioPlugins')) {
       const relayIndex = settings.items.indexOf('apiRelay')
       settings.items.splice(relayIndex < 0 ? settings.items.length : relayIndex, 0, 'studioPlugins')
+    }
+    // Version 2 added Boards (docs/chat-board.md): show it once, after Chat.
+    if (row.schema_version < 2 && !settings.items.includes('boards') && settings.items.length < 201) {
+      const chatIndex = settings.items.indexOf('chat')
+      settings.items.splice(chatIndex < 0 ? 0 : chatIndex + 1, 0, 'boards')
     }
     db!.prepare(`UPDATE ${USER_NAVIGATION_TABLE} SET items_json = ?, schema_version = ?, updated_at = ? WHERE user_id = ?`)
       .run(JSON.stringify(settings.items), NAVIGATION_SCHEMA_VERSION, Date.now(), userId)

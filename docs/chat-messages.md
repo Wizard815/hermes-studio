@@ -31,7 +31,7 @@ transcript is shown the same way.
 Use `ask_many` or `send_many` to coordinate several chats, for example every
 chat nested under a planning chat (`under: "this"`). Each one still counts
 against that pair's hourly limit and the 4-message chain limit. For a shared
-plan, keep the work on the [chat board](chat-board.md) and use messages as the
+plan, keep the work on a [board](chat-board.md) and use messages as the
 nudge.
 
 ## Projects

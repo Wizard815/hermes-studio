@@ -1,6 +1,6 @@
 import { request } from '../client'
 
-/** The chat board (docs/chat-board.md): one lane per chat; the person sees and changes all of it. */
+/** Chat boards (docs/chat-board.md): boards you make and put chats on; one lane per chat. */
 export type BoardStage = 'owner' | 'waiting' | 'doing' | 'next' | 'done'
 export interface BoardCard {
   id: string
@@ -13,12 +13,18 @@ export interface BoardCard {
   updated_at: number
   updated_by: 'person' | 'agent'
 }
-export interface BoardLane { chat: string; title: string; cards: BoardCard[] }
-export interface BoardView { board: string; stages: BoardStage[]; lanes: BoardLane[]; cards: number }
+export interface BoardLane { chat: string; title: string; member: boolean; cards: BoardCard[] }
+export interface BoardView { board: { id: string; name: string }; stages: BoardStage[]; lanes: BoardLane[]; cards: number }
+export interface BoardSummary { id: string; name: string; chats: Array<{ id: string; title: string }>; cards: number }
 
-export const fetchChatBoard = (board = 'main') => request<BoardView>(`/api/studio/chat-board?board=${encodeURIComponent(board)}`)
-export const fetchChatBoards = () => request<{ boards: Array<{ name: string; cards: number }> }>('/api/studio/chat-board/boards')
-export const updateBoardCard = (card: string, fields: Partial<Pick<BoardCard, 'stage' | 'title' | 'detail'>>) =>
-  request<{ card: BoardCard }>('/api/studio/chat-board/person/update', { method: 'POST', body: JSON.stringify({ card, ...fields }) })
-export const removeBoardCard = (card: string) =>
-  request<{ removed: string }>('/api/studio/chat-board/person/remove', { method: 'POST', body: JSON.stringify({ card }) })
+const person = <T>(action: string, body: Record<string, unknown>) =>
+  request<T>(`/api/studio/chat-board/person/${action}`, { method: 'POST', body: JSON.stringify(body) })
+
+export const fetchChatBoard = (board: string) => request<BoardView>(`/api/studio/chat-board?board=${encodeURIComponent(board)}`)
+export const fetchChatBoards = () => request<{ boards: BoardSummary[] }>('/api/studio/chat-board/boards')
+export const fetchBoardChats = () => request<{ chats: Array<{ id: string; title: string }> }>('/api/studio/chat-board/chats')
+export const createChatBoard = (name: string, chats: string[]) => person<{ board: BoardSummary }>('create', { name, chats })
+export const editChatBoard = (board: string, fields: { name?: string; chats?: string[] }) => person<{ board: BoardSummary }>('edit', { board, ...fields })
+export const deleteChatBoard = (board: string) => person<{ deleted: string }>('delete', { board })
+export const updateBoardCard = (card: string, fields: Partial<Pick<BoardCard, 'stage' | 'title' | 'detail'>>) => person<{ card: BoardCard }>('update', { card, ...fields })
+export const removeBoardCard = (card: string) => person<{ removed: string }>('remove', { card })

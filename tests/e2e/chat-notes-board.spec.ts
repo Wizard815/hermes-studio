@@ -7,9 +7,10 @@ async function openFixture(page: Page, show: 'notes' | 'board') {
   const requests: Array<{ path: string; body: any }> = []
   const errors: string[] = []
   let notes = [{ label: 'rules', value: 'Short answers.', updated_at: 1, by: 'person' }, { label: 'facts', value: 'Argos on port 8082', updated_at: 2, by: 'agent' }]
+  let boards = [{ id: 'b1', name: 'Games', chats: [{ id: 'life', title: 'Auto-Life' }, { id: 'dnd', title: 'D&D kit' }], cards: 3 }]
   const lanes = [
-    { chat: 'life', title: 'Auto-Life', cards: [{ id: 'c1', stage: 'owner', title: 'Push the two commits to GitHub', detail: '', waiting_on: null, created_at: 1, updated_at: 1, updated_by: 'agent' }] },
-    { chat: 'dnd', title: 'D&D kit', cards: [
+    { chat: 'life', title: 'Auto-Life', member: true, cards: [{ id: 'c1', stage: 'owner', title: 'Push the two commits to GitHub', detail: '', waiting_on: null, created_at: 1, updated_at: 1, updated_by: 'agent' }] },
+    { chat: 'dnd', title: 'D&D kit', member: true, cards: [
       { id: 'c2', stage: 'waiting', title: 'Switch the kit to the new engine', detail: 'All 97 checks pass.', waiting_on: 'life', waiting_on_title: 'Auto-Life', created_at: 2, updated_at: 2, updated_by: 'agent' },
       { id: 'c3', stage: 'done', title: 'Run the kit checks', detail: '', waiting_on: null, created_at: 3, updated_at: 3, updated_by: 'person' },
     ] },
@@ -29,8 +30,19 @@ async function openFixture(page: Page, show: 'notes' | 'board') {
       notes = [...notes.filter(note => note.label !== label), { label, value, updated_at: 3, by: 'person' }]
       return route.fulfill({ json: { notes, limits } })
     }
-    if (url.pathname === '/api/studio/chat-board') return route.fulfill({ json: { board: 'main', stages: ['owner', 'waiting', 'doing', 'next', 'done'], lanes, cards: 3 } })
-    if (url.pathname === '/api/studio/chat-board/boards') return route.fulfill({ json: { boards: [{ name: 'main', cards: 3 }] } })
+    if (url.pathname === '/api/studio/chat-board') {
+      const id = url.searchParams.get('board')
+      return route.fulfill({ json: { board: { id, name: boards.find(b => b.id === id)?.name }, stages: ['owner', 'waiting', 'doing', 'next', 'done'], lanes: id === 'b1' ? lanes : [], cards: id === 'b1' ? 3 : 0 } })
+    }
+    if (url.pathname === '/api/studio/chat-board/boards') return route.fulfill({ json: { boards } })
+    if (url.pathname === '/api/studio/chat-board/chats') return route.fulfill({ json: { chats: [{ id: 'life', title: 'Auto-Life' }, { id: 'dnd', title: 'D&D kit' }, { id: 'japan', title: 'Japan map' }] } })
+    if (url.pathname === '/api/studio/projects') return route.fulfill({ json: { projects: [] } })
+    if (url.pathname === '/api/studio/chat-board/person/create') {
+      const body = request.postDataJSON()
+      const made = { id: 'b2', name: body.name, chats: body.chats.map((id: string) => ({ id, title: id })), cards: 0 }
+      boards = [...boards, made]
+      return route.fulfill({ json: { board: made } })
+    }
     if (url.pathname === '/api/studio/chat-board/person/update') return route.fulfill({ json: { card: {} } })
     return route.fulfill({ json: {} })
   })
@@ -56,16 +68,28 @@ test('chat notes: the box shows the notes, and saving sends only what changed', 
   expect(errors).toEqual([])
 })
 
-test('chat board: columns by stage, filter to one chat, move a card, open a chat', async ({ page }) => {
+test('boards: your boards with their chats, columns by stage, filter to one chat, move a card, open a chat, make a board', async ({ page }) => {
   const { requests, errors } = await openFixture(page, 'board')
-  await expect(page.getByTestId('chat-board-card')).toHaveCount(3)
-  await expect(page.getByTestId('chat-board-column-owner')).toContainText('Push the two commits to GitHub')
-  await expect(page.getByTestId('chat-board-column-waiting')).toContainText('Waiting on Auto-Life')
-  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/chat-board.png` })
-  await page.getByTestId('chat-board-lane').filter({ hasText: 'D&D kit' }).click()
-  await expect(page.getByTestId('chat-board-card')).toHaveCount(2)
-  await page.getByTestId('chat-board-column-waiting').getByRole('button', { name: /Waiting on Auto-Life/ }).click()
-  await expect.poll(() => page.evaluate(() => (window as any).__opened)).toEqual(['life'])
+  await expect(page.getByTestId('board-item')).toHaveCount(1)
+  await expect(page.getByTestId('board-card')).toHaveCount(3)
+  await expect(page.getByTestId('board-column-owner')).toContainText('Push the two commits to GitHub')
+  await expect(page.getByTestId('board-column-waiting')).toContainText('Waiting on Auto-Life')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/boards-page.png` })
+  await page.getByTestId('board-lane').filter({ hasText: 'D&D kit' }).click()
+  await expect(page.getByTestId('board-card')).toHaveCount(2)
+  await page.getByTestId('board-new').click()
+  await page.getByTestId('board-form-name').locator('input').fill('Japan')
+  await page.getByTestId('board-form-chats').click()
+  await page.getByText('Japan map', { exact: true }).click()
+  await page.keyboard.press('Escape')
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/boards-new.png` })
+  await page.getByTestId('board-form-save').click()
+  await expect.poll(() => requests.map(r => r.path)).toContain('/api/studio/chat-board/person/create')
+  expect(requests.find(r => r.path.endsWith('/create'))?.body).toEqual({ name: 'Japan', chats: ['japan'] })
+  await expect(page.getByTestId('board-item')).toHaveCount(2)
+  await expect(page.getByText('No cards yet')).toBeVisible()
+  await page.getByTestId('board-item').first().click()
+  await page.getByTestId('board-column-waiting').getByRole('button', { name: /Waiting on Auto-Life/ }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).__route())).toBe('/hermes/session/life')
   expect(errors).toEqual([])
-  expect(requests).toEqual([])
 })

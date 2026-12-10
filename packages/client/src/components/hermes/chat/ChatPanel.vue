@@ -98,7 +98,6 @@ import RunLimitBanner from "../run-limits/RunLimitBanner.vue";
 import ToolLoadBanner from "../tool-load/ToolLoadBanner.vue";
 import RunLimitsModal from "../run-limits/RunLimitsModal.vue";
 import ChatNotesModal from "./ChatNotesModal.vue";
-import ChatBoardModal from "./ChatBoardModal.vue";
 import PageSidebarNav from "@/components/layout/PageSidebarNav.vue";
 import { getStoredUserId, isStoredSuperAdmin } from "@/api/client";
 import { loadNewChatFormPreferences, saveNewChatFormPreferences } from "@/utils/new-chat-form-preferences";
@@ -252,7 +251,6 @@ function openFromProjects(sessionId: string) {
 }
 // Clean up and nesting (docs/chat-list.md).
 const showCleanup = ref(false);
-const showChatBoard = ref(false);
 const projectSessionIds = computed(() => new Set(projectRoles.value.keys()));
 function forgetCleanedChats(ids: string[]) {
   for (const id of ids) chatStore.forgetSession(id);
@@ -3072,10 +3070,8 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
               :batch-mode="isBatchMode"
               :import-chats="isSuperAdmin && !props.standalone"
               cleanup
-              board
               @filter="handleProfileFilterChange"
               @batch="toggleBatchMode"
-              @board="showChatBoard = true"
               @cleanup="showCleanup = true"
               @import="router.push({ name: 'hermes.chatImport' })"
             />
@@ -3408,7 +3404,6 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
 
     <RunLimitsModal v-model:show="showRunLimits" :session-id="chatStore.activeSessionId" />
     <ChatNotesModal v-model:show="showChatNotes" :session-id="chatStore.activeSessionId" />
-    <ChatBoardModal v-model:show="showChatBoard" @open="handleSessionClick" />
     <NModal v-model:show="showNewChatSettings">
       <div class="new-chat-settings-panel" role="dialog" aria-modal="true" :aria-label="t('chat.newChatSettings')">
         <header class="new-chat-settings-header">

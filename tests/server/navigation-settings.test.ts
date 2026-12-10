@@ -20,21 +20,21 @@ afterEach(() => mocks.db.close())
 it('repairs legacy saved lists with the default plugin center while preserving selection and order', () => {
   const legacy = ['plugin:notes/home', 'chat', 'apiRelay']
   mocks.db.prepare('INSERT INTO user_navigation (user_id, items_json, updated_at) VALUES (?, ?, ?)').run(1, JSON.stringify(legacy), 1)
-  expect(getUserNavigation(1).items).toEqual(['plugin:notes/home', 'chat', 'studioPlugins', 'apiRelay'])
-  expect(getUserNavigation(1).items).toEqual(['plugin:notes/home', 'chat', 'studioPlugins', 'apiRelay'])
+  expect(getUserNavigation(1).items).toEqual(['plugin:notes/home', 'chat', 'boards', 'studioPlugins', 'apiRelay'])
+  expect(getUserNavigation(1).items).toEqual(['plugin:notes/home', 'chat', 'boards', 'studioPlugins', 'apiRelay'])
   const stored = mocks.db.prepare('SELECT schema_version, items_json FROM user_navigation WHERE user_id = 1').get()!
-  expect(stored.schema_version).toBe(1)
-  expect(JSON.parse(stored.items_json as string)).toEqual(['plugin:notes/home', 'chat', 'studioPlugins', 'apiRelay'])
+  expect(stored.schema_version).toBe(2)
+  expect(JSON.parse(stored.items_json as string)).toEqual(['plugin:notes/home', 'chat', 'boards', 'studioPlugins', 'apiRelay'])
   expect(getUserNavigation(2).items).not.toContain('plugin:notes/home')
 })
 
 it('repairs missing legacy defaults once and respects subsequent intentional customizations', () => {
   mocks.db.prepare('INSERT INTO user_navigation (user_id, items_json, updated_at) VALUES (?, ?, ?)').run(1, '[]', 1)
-  expect(getUserNavigation(1).items).toEqual(['studioPlugins'])
+  expect(getUserNavigation(1).items).toEqual(['boards', 'studioPlugins'])
   updateUserNavigation(1, { items: ['chat'] })
   expect(getUserNavigation(1).items).toEqual(['chat'])
   mocks.db.prepare('INSERT INTO user_navigation (user_id, items_json, updated_at) VALUES (?, ?, ?)').run(2, '["studioPlugins","chat"]', 1)
-  expect(getUserNavigation(2).items).toEqual(['studioPlugins', 'chat'])
+  expect(getUserNavigation(2).items).toEqual(['studioPlugins', 'chat', 'boards'])
 })
 
 it('preserves a full legacy selection when adding the missing default entry', () => {
@@ -82,6 +82,14 @@ it('uses the authenticated account and denies unauthenticated or shared-session 
 
 it('keeps a saved list whose entries this version no longer has, without them', () => {
   mocks.db.prepare('INSERT INTO user_navigation (user_id, items_json, schema_version, updated_at) VALUES (?, ?, ?, ?)')
-    .run(1, JSON.stringify(['models', 'herdr', 'chat', 'android', 'chat', 42, 'plugin:notes/home']), 1, 1)
+    .run(1, JSON.stringify(['models', 'herdr', 'chat', 'android', 'chat', 42, 'plugin:notes/home']), 2, 1)
   expect(getUserNavigation(1).items).toEqual(['models', 'chat', 'android', 'plugin:notes/home'])
+})
+
+it('adds Boards after Chat once to a list saved before it existed, and not again if removed', () => {
+  mocks.db.prepare('INSERT INTO user_navigation (user_id, items_json, schema_version, updated_at) VALUES (?, ?, ?, ?)')
+    .run(1, JSON.stringify(['studioPlugins', 'models', 'chat', 'android']), 1, 1)
+  expect(getUserNavigation(1).items).toEqual(['studioPlugins', 'models', 'chat', 'boards', 'android'])
+  updateUserNavigation(1, { items: ['chat'] })
+  expect(getUserNavigation(1).items).toEqual(['chat'])
 })

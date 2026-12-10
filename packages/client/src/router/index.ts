@@ -229,6 +229,12 @@ const router = createRouter({
       meta: { requiresSuperAdmin: true },
     },
     {
+      // Boards you make and put chats on, and each project's board (docs/chat-board.md).
+      path: '/boards',
+      name: 'boards',
+      component: () => import('@/views/hermes/BoardsView.vue'),
+    },
+    {
       // Throwaway app containers and one agent test against them (docs/test-lab.md).
       path: '/test-lab',
       name: 'testLab',

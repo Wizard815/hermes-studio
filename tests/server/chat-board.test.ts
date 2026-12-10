@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { ChatBoard, type BoardCard, type BoardStore } from '../../packages/server/src/modules/studio/services/chat-board/service'
+import { ChatBoard, type Board, type BoardCard, type BoardStore } from '../../packages/server/src/modules/studio/services/chat-board/service'
 
 function setup() {
   const cards = new Map<string, BoardCard>()
+  const boards = new Map<string, Board>()
   const store: BoardStore = {
+    boards: owner => [...boards.values()].filter(board => board.owner === owner),
+    board: id => boards.get(id) ?? null,
+    putBoard: board => { boards.set(board.id, { ...board }) },
+    removeBoard: id => { boards.delete(id); for (const card of [...cards.values()]) if (card.board === id) cards.delete(card.id) },
     cards: (owner, board) => [...cards.values()].filter(card => card.owner === owner && (!board || card.board === board)),
     get: id => cards.get(id) ?? null,
     put: card => { cards.set(card.id, { ...card }) },
@@ -12,49 +17,67 @@ function setup() {
   const chats: Record<string, any> = {
     life: { id: 'life', title: 'Auto-Life', studio_user_id: 'u1' },
     dnd: { id: 'dnd', title: 'D&D kit', studio_user_id: 'u1' },
+    lone: { id: 'lone', title: 'Not on a board', studio_user_id: 'u1' },
     other: { id: 'other', title: 'Not mine', studio_user_id: 'u2' },
   }
   let n = 0
   let clock = 100
-  const board = new ChatBoard({ store, getChat: id => chats[id] ?? null, newId: () => `c${++n}`, now: () => ++clock })
-  return { board, cards }
+  const board = new ChatBoard({ store, getChat: id => chats[id] ?? null, chatsOf: owner => Object.values(chats).filter(chat => chat.studio_user_id === owner), newId: () => `id${++n}`, now: () => ++clock })
+  return { board, cards, boards }
 }
 const me = { id: 'u1', role: 'user' }
 
 describe('chat board', () => {
+  it('TestChatBoard_onlyBoardsThePersonMakesAndChatsTheyPutOnThem', () => {
+    const { board } = setup()
+    expect(() => board.tool('read', { sessionId: 'life' }, me)).toThrow(/on no board/)
+    const games = (board.person('create', { name: 'Games', chats: ['life', 'dnd'] }, me) as any).board
+    expect(games).toMatchObject({ name: 'Games', chats: [{ id: 'life', title: 'Auto-Life' }, { id: 'dnd', title: 'D&D kit' }], cards: 0 })
+    expect(() => board.person('create', { name: 'games' }, me)).toThrow(/already have/)
+    expect(() => board.person('create', { name: 'X', chats: ['other'] }, me)).toThrow(/No chat other of yours/)
+    // A chat not on the board can't use it, even by name.
+    expect(() => board.tool('read', { sessionId: 'lone', board: 'Games' }, me)).toThrow(/not on the board "Games"/)
+    const view = board.tool('read', { sessionId: 'life' }, me) as any
+    expect(view.board.name).toBe('Games')
+    expect(view.lanes.map((lane: any) => lane.title)).toEqual(['Auto-Life', 'D&D kit'])
+    expect((board.person('chats', {}, me) as any).chats.map((chat: any) => chat.id)).toEqual(['life', 'dnd', 'lone'])
+  })
+
   it('TestChatBoard_eachChatWritesItsOwnLaneAndReadsAll', () => {
     const { board } = setup()
+    board.person('create', { name: 'Games', chats: ['life', 'dnd'] }, me)
     board.tool('add', { sessionId: 'life', title: 'Push the two commits', stage: 'Owner decides' }, me)
-    board.tool('add', { sessionId: 'dnd', title: 'Switch the kit to the new engine', stage: 'waiting', waiting_on: 'life' }, me)
+    board.tool('add', { sessionId: 'dnd', title: 'Switch the kit', stage: 'waiting', waiting_on: 'life' }, me)
+    expect(() => board.tool('add', { sessionId: 'dnd', title: 'x', stage: 'waiting', waiting_on: 'lone' }, me)).toThrow(/not on the board/)
     const view = board.tool('read', { sessionId: 'dnd' }, me) as any
-    expect(view.board).toBe('main')
     expect(view.lanes.map((lane: any) => [lane.title, lane.cards.map((card: any) => card.stage)])).toEqual([['Auto-Life', ['owner']], ['D&D kit', ['waiting']]])
     expect(view.lanes[1].cards[0].waiting_on_title).toBe('Auto-Life')
-    // dnd can't move life's card; life can.
-    expect(() => board.tool('update', { sessionId: 'dnd', card: 'c1', stage: 'done' }, me)).toThrow(/lane of “Auto-Life”/)
-    expect(() => board.tool('remove', { sessionId: 'dnd', card: 'c1' }, me)).toThrow(/only that chat/)
-    expect((board.tool('update', { sessionId: 'life', card: 'c1', stage: 'done' }, me) as any).card.stage).toBe('done')
-    // Leaving "waiting" drops who it waited on.
-    expect((board.tool('update', { sessionId: 'dnd', card: 'c2', stage: 'doing' }, me) as any).card.waiting_on).toBeNull()
+    expect(() => board.tool('update', { sessionId: 'dnd', card: 'id2', stage: 'done' }, me)).toThrow(/lane of “Auto-Life”/)
+    expect((board.tool('update', { sessionId: 'life', card: 'id2', stage: 'done' }, me) as any).card.stage).toBe('done')
+    expect((board.tool('update', { sessionId: 'dnd', card: 'id3', stage: 'doing' }, me) as any).card.waiting_on).toBeNull()
   })
 
-  it('TestChatBoard_onlyThePersonsChatsAndBoards', () => {
+  it('TestChatBoard_aChatOnTwoBoardsNamesOne', () => {
     const { board } = setup()
-    expect(() => board.tool('read', { sessionId: 'other' }, me)).toThrow(/not yours/)
-    expect(() => board.tool('add', { sessionId: 'life', title: 'x', stage: 'waiting', waiting_on: 'other' }, me)).toThrow(/No chat other/)
-    expect(() => board.tool('add', { sessionId: 'life', title: 'x', stage: 'later' }, me)).toThrow(/stage must be one of/)
-    board.tool('add', { sessionId: 'life', title: 'Japan map', board: 'games' }, me)
-    expect((board.tool('boards', { sessionId: 'life' }, me) as any).boards).toEqual([{ name: 'main', cards: 0 }, { name: 'games', cards: 1 }])
-    // Someone else's board is empty to them, and they can't touch this one.
-    expect((board.person('read', { board: 'games' }, { id: 'u2' }) as any).cards).toBe(0)
-    expect(() => board.person('update', { card: 'c1', stage: 'done' }, { id: 'u2' })).toThrow(/No card/)
+    board.person('create', { name: 'Games', chats: ['life'] }, me)
+    board.person('create', { name: 'Japan', chats: ['life'] }, me)
+    expect(() => board.tool('add', { sessionId: 'life', title: 'x' }, me)).toThrow(/on 2 boards/)
+    expect((board.tool('add', { sessionId: 'life', title: 'Map', board: 'japan' }, me) as any).card.board).toBe('id2')
+    expect((board.tool('boards', { sessionId: 'life' }, me) as any).boards.map((item: any) => item.name)).toEqual(['Games', 'Japan'])
   })
 
-  it('TestChatBoard_thePersonChangesAnyLane', () => {
-    const { board } = setup()
+  it('TestChatBoard_thePersonEditsBoardsAndAnyCard', () => {
+    const { board, cards } = setup()
+    board.person('create', { name: 'Games', chats: ['life'] }, me)
     board.tool('add', { sessionId: 'life', title: 'Push?', stage: 'owner' }, me)
-    expect((board.person('update', { card: 'c1', stage: 'done' }, me) as any).card).toMatchObject({ stage: 'done', updated_by: 'person' })
-    expect((board.person('add', { lane: 'dnd', title: 'Check 97 tests' }, me) as any).card).toMatchObject({ lane: 'dnd', stage: 'next' })
-    expect(board.person('remove', { card: 'c1' }, me)).toEqual({ removed: 'c1' })
+    expect((board.person('update', { card: 'id2', stage: 'done' }, me) as any).card).toMatchObject({ stage: 'done', updated_by: 'person' })
+    expect(() => board.person('add', { board: 'Games', lane: 'dnd', title: 'x' }, me)).toThrow(/on the board first/)
+    expect((board.person('edit', { board: 'Games', name: 'Games 2', chats: ['life', 'dnd'] }, me) as any).board.chats).toHaveLength(2)
+    expect((board.person('add', { board: 'Games 2', lane: 'dnd', title: 'Check 97 tests' }, me) as any).card).toMatchObject({ lane: 'dnd', stage: 'next' })
+    // Someone else sees none of it.
+    expect((board.person('boards', {}, { id: 'u2' }) as any).boards).toEqual([])
+    expect(() => board.person('update', { card: 'id2', stage: 'next' }, { id: 'u2' })).toThrow(/No card/)
+    board.person('delete', { board: 'Games 2' }, me)
+    expect(cards.size).toBe(0)
   })
 })

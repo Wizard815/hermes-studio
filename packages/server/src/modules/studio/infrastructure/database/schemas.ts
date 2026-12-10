@@ -172,13 +172,26 @@ export const SESSION_UPLOADS_INDEXES = {
 
 export const SESSION_CATEGORIES_TABLE = 'session_categories'
 
-/** The chat board (docs/chat-board.md): one lane per chat, cards only that chat edits. */
+/** Chat boards (docs/chat-board.md): boards the person makes and puts chats on. */
+export const CHAT_BOARDS_TABLE = 'chat_boards'
+export const CHAT_BOARDS_SCHEMA: Record<string, string> = {
+  id: 'TEXT PRIMARY KEY',
+  /** The person who made it; only their chats can be on it. */
+  owner: 'TEXT NOT NULL',
+  name: 'TEXT NOT NULL',
+  /** JSON list of chat ids: each has a lane, only it edits its cards. */
+  members: "TEXT NOT NULL DEFAULT '[]'",
+  created_at: 'INTEGER NOT NULL',
+}
+export const CHAT_BOARDS_INDEXES: Record<string, string> = {
+  idx_chat_boards_owner: 'CREATE INDEX IF NOT EXISTS idx_chat_boards_owner ON chat_boards(owner)',
+}
 export const CHAT_BOARD_CARDS_TABLE = 'chat_board_cards'
 export const CHAT_BOARD_CARDS_SCHEMA: Record<string, string> = {
   id: 'TEXT PRIMARY KEY',
-  /** The person whose chats share the board. */
   owner: 'TEXT NOT NULL',
-  board: "TEXT NOT NULL DEFAULT 'main'",
+  /** The board's id. */
+  board: 'TEXT NOT NULL',
   /** The chat whose lane holds the card. */
   lane: 'TEXT NOT NULL',
   stage: 'TEXT NOT NULL',
@@ -1796,6 +1809,7 @@ export function initAllHermesTables(): void {
     syncTable(SESSION_CATEGORIES_TABLE, SESSION_CATEGORIES_SCHEMA, {
       indexes: SESSION_CATEGORIES_INDEXES,
     })
+    syncTable(CHAT_BOARDS_TABLE, CHAT_BOARDS_SCHEMA, { indexes: CHAT_BOARDS_INDEXES })
     syncTable(CHAT_BOARD_CARDS_TABLE, CHAT_BOARD_CARDS_SCHEMA, { indexes: CHAT_BOARD_CARDS_INDEXES })
     syncTable(TASK_PLANS_TABLE, TASK_PLANS_SCHEMA, {
       indexes: {
