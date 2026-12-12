@@ -11,6 +11,7 @@ coding agents' skill folders, the same way as the UI skills. See
 | repo-pack | Packs a repo into one Markdown file with repomix, then reads it. | Studio; runs [repomix](https://github.com/yamadashy/repomix) 1.19.0 (MIT) with `npx`. |
 | to-markdown | Converts PDF, Office, HTML and other files to Markdown with markitdown. | Studio; runs [markitdown](https://github.com/microsoft/markitdown) 0.1.9 (MIT) with `uvx`. |
 | code-map | Uses tokensave's code graph instead of reading many files. | Studio; uses [tokensave](https://github.com/aovestdipaperino/tokensave) (MIT). |
+| bash-batch | Several shell lookups in one tool call with `scripts/studio-batch`: a labelled section per command, cut long output, catches tool names typed as commands. Studio's prompt points every agent to it (`docs/bash-help.md`). | Studio |
 | sandbox | Says when to try things in a throwaway container (`ekko_studio_use_sandbox`) or on the forge runners. | Studio |
 | immich | Reads the user's own Immich library: search by what's in a photo, who, where and when; today's memories; people; albums. Read only. | Studio |
 | emoji | Answers with one of ten emoji when that says it all (`/emoji`); Studio's composer has the same as a setting. | Studio |

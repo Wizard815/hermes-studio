@@ -28,13 +28,14 @@ and keep this file small enough to fit into every task context.
 - `docs/system-page.md` - System page: btop-style resources, processes, Docker on the Studio host.
 - `docs/projects.md` - Projects in the chat menu: a coordinator chat and threads that run in herdr.
 - `docs/project-commits.md` - board cards list their thread's or PR's commits; hover for a caveman summary from Argos, saved per SHA.
-- `docs/saved-context.md` - saved contexts: `/ctx save|restore|list` and the agents' tool keep a chat's prompt cache by name in Argos.
+- `docs/saved-context.md` - saved contexts: `/ctx save|restore|list` and the agents' tool keep a chat's prompt cache by name in Argos; long chats save when quiet and load back when reopened; `/ctx new`.
 - `docs/chat-notes.md` - chat notes: small labelled notes pinned to one chat's prompt (survive compression); chat menu box and `ekko_studio_use_chat_notes`.
 - `docs/chat-board.md` - Boards: All chats (every chat on no other board) and boards you make and put chats on (one lane per chat, only it edits), project boards, sidebar Boards page, `ekko_studio_use_board`.
 - `docs/agent-limits.md` - run limits: cost, tokens, time and loop detector per run, for every chat type.
 - `docs/watcher.md` - the Watcher: one alert feed and bell for Studio's guards, trust rules, Settings → Watcher and Clean rooms.
 - `docs/approval-alerts.md` - where approvals reach you: Mattermost, the Studio Own Android app (paired phone key, live stream, notifications with Approve / Reject), both or off.
 - `docs/hermes-tool-load.md` - too many tools for a small model: the chat notice, the tool search switch per profile.
+- `docs/bash-help.md` - shell batching help: a prompt block for every harness, the `studio-batch` script, Hermes's terminal line, switch per profile, A/B results.
 - `docs/ui-skills.md` - UI skills (bundled): design skills copied once into Hermes, Ekko and every coding agent; removal, edits, switch.
 - `docs/test-lab.md` - Test Lab: throwaway app containers, one agent test on a pinned, capped model, report and cleanup by label.
 - `docs/chat-import.md` - Import chats: Hermes, Claude Code, Codex, OpenClaw sessions into Studio chats; preview, dedupe, never credentials.

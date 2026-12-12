@@ -3,7 +3,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { NInputNumber, NSwitch, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import { isStoredSuperAdmin } from '@/api/client'
-import { fetchHermesToolSearch, fetchToolLoadSettings, saveHermesToolSearch, saveToolLoadSettings } from '@/api/studio/tool-load'
+import {
+  bashHelpOn, fetchBashHelp, fetchHermesToolSearch, fetchToolLoadSettings, saveBashHelp, saveHermesToolSearch, saveToolLoadSettings,
+  type BashHelpSettings,
+} from '@/api/studio/tool-load'
 import { useProfilesStore } from '@/stores/hermes/profiles'
 import { DEFAULT_TOOL_LOAD_THRESHOLD, TOOL_LOAD_THRESHOLD_LIMITS, type ToolSearchSetting } from '../../../../../shared/tool-load'
 import SettingRow from './SettingRow.vue'
@@ -11,7 +14,8 @@ import SettingRow from './SettingRow.vue'
 /**
  * Settings → Tools: Hermes's tool search for this profile (config.yaml
  * `tools.tool_search.enabled`) and when Studio warns about a chat's tool count
- * (docs/hermes-tool-load.md).
+ * (docs/hermes-tool-load.md), and shell batching help for this profile in every
+ * harness's prompt (docs/bash-help.md).
  */
 const { t } = useI18n()
 const message = useMessage()
@@ -20,6 +24,8 @@ const canEdit = isStoredSuperAdmin()
 const profile = computed(() => profiles.activeProfileName || 'default')
 const toolSearch = ref<ToolSearchSetting>('auto')
 const threshold = ref(DEFAULT_TOOL_LOAD_THRESHOLD)
+const bashHelp = ref<BashHelpSettings | null>(null)
+const bashOn = computed(() => bashHelp.value ? bashHelpOn(bashHelp.value, profile.value) : false)
 const loaded = ref(false)
 const saving = ref(false)
 let timer = 0
@@ -27,9 +33,12 @@ let timer = 0
 async function load() {
   loaded.value = false
   try {
-    const [search, settings] = await Promise.all([fetchHermesToolSearch(profile.value), fetchToolLoadSettings()])
+    const [search, settings, bash] = await Promise.all([
+      fetchHermesToolSearch(profile.value), fetchToolLoadSettings(), fetchBashHelp().catch(() => null),
+    ])
     toolSearch.value = search
     threshold.value = settings.settings.threshold
+    bashHelp.value = bash?.settings || null
     loaded.value = true
   } catch {
     message.error(t('toolLoad.loadFailed'))
@@ -45,6 +54,18 @@ async function setToolSearch(on: boolean) {
   try {
     await saveHermesToolSearch(next, profile.value)
     toolSearch.value = next
+    message.success(t('toolLoad.saved'))
+  } catch (error: any) {
+    message.error(error?.message || t('toolLoad.failed'))
+  } finally {
+    saving.value = false
+  }
+}
+
+async function setBashHelp(on: boolean) {
+  saving.value = true
+  try {
+    bashHelp.value = (await saveBashHelp({ profile: profile.value, enabled: on })).settings
     message.success(t('toolLoad.saved'))
   } catch (error: any) {
     message.error(error?.message || t('toolLoad.failed'))
@@ -83,6 +104,20 @@ function setThreshold(value: number | null) {
           :aria-label="t('toolLoad.searchLabel', { profile })"
           data-testid="tool-search-switch"
           @update:value="setToolSearch"
+        />
+      </div>
+    </SettingRow>
+
+    <SettingRow v-if="bashHelp" :label="t('toolLoad.bashLabel', { profile })" :hint="bashHelp.allowed ? t('toolLoad.bashHint') : t('toolLoad.bashBlocked')">
+      <div class="tool-search-control">
+        <span class="tool-search-state">{{ bashOn ? t('toolLoad.stateOn') : t('toolLoad.stateOff') }}</span>
+        <NSwitch
+          :value="bashOn"
+          :disabled="!loaded || saving || !canEdit || !bashHelp.allowed"
+          :loading="saving"
+          :aria-label="t('toolLoad.bashLabel', { profile })"
+          data-testid="bash-help-switch"
+          @update:value="setBashHelp"
         />
       </div>
     </SettingRow>

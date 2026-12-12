@@ -13,12 +13,14 @@
 | 入口 | 必须回传/执行 |
 | --- | --- |
 | `apply(ctx)` | void，或清理函数，或二者的 Promise；注册需要的能力即可，无需返回 ctx。 |
+| `mountPage(root, ctx)` | 同步返回 void 或清理函数。通过真实 DOM 自定义展示，快照回调返回 void。 |
 | `mount(root, ctx)` | 渲染 root，返回 void/disposer/Promise；不返回 HTML 字符串作为协议结果。 |
 | RPC handler | 返回符合本插件 output 契约的 JSON 值；失败抛 Error，前端 Promise reject。不能返回 undefined。 |
 | 工具 execute | `{ ok: boolean, content: string, data?: Json, error?: string }`；失败返回 ok=false 与可读错误。 |
 | 聊天命令 execute | JSON 或 void；输入是原始参数字符串。 |
 | 自动化动作 execute | JSON，结构应在插件契约中声明，供工作流消费。 |
 | hooks handler | `{ value?: Json, deny?: string }`；value 替换内容，deny 拒绝；不用修改时返回空对象。 |
+| compression handler | 返回非空摘要正文，token 数须在 `summaryBudget` 内。返回 `null` 交由内置摘要器处理。Studio 校验后自行组装上下文及写入快照。 |
 | HTTP onRequest | 原地修改 request 后返回 void 继续；返回 `{status,headers,body}` 直接响应并停止后续请求回调和路由。 |
 | HTTP onResponse | 在发送响应前原地修改 response，返回 void/Promise<void>；不返回替代对象。网关 SSE 的 body 为 Readable，可接 Transform；此回调不是流传输结束通知。 |
 | 业务观察 handler | void/Promise<void>；事件不能通过返回值修改原业务。 |
@@ -53,10 +55,15 @@ return { ok: false, content: '无法保存', error: '目标记录不存在' }
 | management.upgrade | `{ installedVersion, message? }`；输入含 version/expectedVersion，插件自行处理引擎恢复。 |
 | management.remove | `Promise<void>`；只移除受管引擎，成功后 getStatus 必须返回 installed:false，保留源码、配置、凭证及会话数据。 |
 | management.supportsAutoUpdate | `boolean` 或 `Promise<boolean>`；当前安装是否支持无人值守更新，缺省 false，外部托管或需要交互时返回 false。 |
+| management.getAccount | `{ signedIn, label?, plan?, expired?, canLogin?, loginMode?, terminalCommand?, terminalHint?, source?, checkedAt? }`；可选，禁止返回原始 token 或密钥。`loginMode:'terminal'` 可直接复用 Studio 内嵌终端抽屉。 |
+| management.getQuota | `{ windows, balanceText?, plan?, asOf?, checkedAt?, error? }`；可选，入参含 `refresh: boolean`。`windows` 项为 `{ id, label, usedPercent (0–100), resetsAt?, displayText? }`。 可选 dashboardUrl 打开供应商用量页；terminalCommand 和 terminalHint 供超级管理员在内嵌终端主动查看原生用量。 |
+| management.login | `{ start(ctx), poll(sessionId, ctx), submitInput?(sessionId, value, ctx), cancel?(sessionId, ctx) }`；可选，`start/poll/submitInput` 返回 `AgentLoginSession`（`{ id, mode, state, url?, code?, pasteCallback?, instructions?, user?, plan?, error? }`），`url` 必须为 HTTP(S)。 |
 | modes.global.listModels | `{ status, source, scope, models, message? }`；状态和模型字段见 sdk/src/agents.ts。 |
 | runtime.createSession | `{ run, dispose, checkpoint? }`；声明 resume=true 时必须实现 checkpoint。 |
 | checkpoint | `{ schemaVersion: 正整数, data: Json }`，变更格式需要兼容或迁移说明。 |
 | session.dispose | void/Promise<void>，释放引擎进程、监听、连接和缓存句柄。 |
+
+外部安装的引擎可声明 `management.installGuideUrl`。CLI 缺失时，返回 `installed: false` 和 `source: 'not-installed'`，卡片即可直接打开安装指引。返回列表或点击卡片上的「刷新」会重新检测。旧宿主忽略此可选字段。
 
 ## Agent 运行的事件与最终结果
 

@@ -378,6 +378,7 @@ export class LocalAppRelayServer {
       role: 'app',
       machineId,
       hostConnected: true,
+      chatResumeOnOpen: true,
       capabilities: ['http.request', 'http.download.chunked', 'socket.chat-run', 'socket.group-chat', 'socket.workflow', 'socket.plugins', 'app.entitlement', 'p2p.direct.v1'],
     })
     if (socket.data.localUserToken) this.scheduleTokenExpiry(socket)
@@ -446,10 +447,12 @@ export class LocalAppRelayServer {
     if (!path) return httpError(request.id, 'path_not_allowed', 'Relay request path is not allowed', 403)
 
     const appLoginRequest = method === 'POST' && path === '/api/auth/app-login'
-    const loginRequest = method === 'POST' && (path === '/api/auth/login' || appLoginRequest)
+    const appRefreshRequest = method === 'POST' && path === '/api/auth/app-token/refresh'
+    const loginRequest = method === 'POST' && (path === '/api/auth/login' || appLoginRequest || appRefreshRequest)
     const entitlement = socket.data.appEntitlement as AppEntitlementClaims | null | undefined
-    if (appLoginRequest && entitlement) {
+    if ((appLoginRequest || appRefreshRequest) && entitlement) {
       const loginDeviceCode = relayRequestIdentifier(request.body, 'device_code', 'deviceCode')
+        || normalizeIdentifier(socket.data.appDeviceCode)
       if (!loginDeviceCode || loginDeviceCode !== entitlement.deviceCode) {
         return httpError(request.id, 'app_entitlement_device_mismatch', 'The App device does not match its cloud entitlement', 403)
       }
@@ -458,15 +461,29 @@ export class LocalAppRelayServer {
         return httpError(request.id, 'app_entitlement_account_mismatch', 'The App account does not match its cloud entitlement', 403)
       }
     }
-    const authenticated = Boolean(socket.data.localUserToken) && await this.authorized(socket)
+    if (appRefreshRequest) {
+      if (this.entitlementRequired && !entitlement) {
+        this.revokeEntitlement(socket, 'entitlement_required')
+        return httpError(request.id, 'app_entitlement_required', 'App entitlement is required', 403)
+      }
+      if (entitlement && entitlement.expiresAt <= Math.floor(Date.now() / 1000)) {
+        this.revokeEntitlement(socket, 'entitlement_expired')
+        return httpError(request.id, 'app_entitlement_expired', 'App entitlement has expired', 403)
+      }
+    }
+    const authenticated = appRefreshRequest
+      ? false
+      : Boolean(socket.data.localUserToken) && await this.authorized(socket)
     if (!authenticated && !loginRequest) {
       return httpError(request.id, 'app_relay_unauthorized', 'Log in to Ekko Studio before using the App relay', 401)
     }
 
     const headers = normalizeHeaders(request.headers)
     headers.delete('authorization')
-    if (appLoginRequest) headers.set('x-hermes-app-connection', 'lan')
-    if (authenticated) headers.set('authorization', `Bearer ${socket.data.localUserToken}`)
+    if (appLoginRequest || appRefreshRequest) headers.set('x-hermes-app-connection', 'lan')
+    if (authenticated || (appRefreshRequest && socket.data.localUserToken)) {
+      headers.set('authorization', `Bearer ${socket.data.localUserToken}`)
+    }
     const normalizedBody = normalizeRequestBody(request, method, headers)
     if (isHttpErrorResponse(normalizedBody)) return normalizedBody
     if (normalizedBody.contentType) headers.set('content-type', normalizedBody.contentType)
@@ -588,6 +605,13 @@ export class LocalAppRelayServer {
     localSocket.onAny((event: string, ...args: unknown[]) => {
       this.handleLocalSocketEvent(socket, bridge, event, args.length <= 1 ? args[0] : args)
     })
+    const resume = request.chatResume
+    if (namespace === '/chat-run' && String(request.query?.session_state) !== '1'
+      && resume && typeof resume.session_id === 'string' && resume.session_id.length > 0 && resume.session_id.length <= 256
+      && typeof resume.id === 'string' && resume.id.length <= 128) {
+      localSocket.emit('app.resume', { session_id: resume.session_id, id: resume.id, timeline: resume.timeline === true })
+      return { id, ok: true, namespace, stream: bridge.stream, chatResumeAccepted: true }
+    }
     return { id, ok: true, namespace: bridge.namespace, stream: bridge.stream }
   }
 

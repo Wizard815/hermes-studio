@@ -70,6 +70,9 @@ RUN npm run verify:sharp-runtime
 FROM runtime
 WORKDIR /app
 COPY --from=build /app /app
+# studio-batch on PATH: several shell lookups in one tool call, for every agent (docs/bash-help.md).
+RUN chmod 755 /app/dist/homelab-skills/bash-batch/scripts/studio-batch \
+    && ln -sf /app/dist/homelab-skills/bash-batch/scripts/studio-batch /usr/local/bin/studio-batch
 ENV NODE_OPTIONS=--max-old-space-size=4096
 
 ENV NODE_ENV=production
@@ -77,9 +80,9 @@ ENV HOME=/home/agent
 ENV HERMES_HOME=/home/agent/.hermes
 ENV HERMES_WEB_UI_MANAGED_GATEWAY=1
 ENV STUDIO_P2P_UDP_PORT_RANGE=50000-50127
-# Keep runtime-installed coding agent CLIs in the existing Studio data volume.
-ENV NPM_CONFIG_PREFIX=/home/agent/.hermes-web-ui/coding-agent/npm
-ENV PATH=/home/agent/.hermes-web-ui/coding-agent/npm/bin:/opt/hermes/.venv/bin:$PATH
+# Runtime-installed coding agent CLIs inherit NPM_CONFIG_PREFIX and PATH from
+# /app/bin/start-studio-all.sh based on the resolved Studio home directory.
+ENV PATH=/opt/hermes/.venv/bin:$PATH
 
 EXPOSE 6060
 # Hermes Gadget WebSocket (ws://<host>:8765/gadget); publish it on the LAN only.

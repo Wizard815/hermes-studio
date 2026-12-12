@@ -487,7 +487,7 @@ async function buildAvailableForProfile(
     const availableModels = [...new Set(models)]
     const apiMode = providerApiMode(provider, extra?.api_mode)
     const displayLabel = providerDisplayLabel(appConfig, profile, provider, label)
-    const editor = providerEditorCapabilities(provider)
+    const editor = providerEditorCapabilities(provider, config)
     const refresh = providerModelRefreshCapabilities(apiMode)
     const catalogEntry = resolveProviderCatalogEntry(modelCatalogCache, provider, base_url, {
       freeOnly: provider === 'openrouter',
@@ -527,6 +527,7 @@ async function buildAvailableForProfile(
   }
 
   for (const [providerKey, envMapping] of Object.entries(PROVIDER_ENV_MAP)) {
+    if (config.studio_provider_pool === 2 && Object.values(config.providers || {}).some((entry: any) => entry.runtime_provider === providerKey)) continue
     if (Object.values(config.providers || {}).some((entry: any) => entry.catalog_provider === providerKey)) continue
     const oauthAuthorized = providerSupportsStoredOAuth(providerKey) ? isOAuthAuthorized(providerKey) : false
     if (providerKey === 'copilot') {
@@ -585,7 +586,11 @@ async function buildAvailableForProfile(
         [...builtinCatalogModels],
         { hasStaticManifest, profile, freeOnly: providerKey === 'openrouter' },
       )
-      const models = [...new Set([cp.model, ...configuredModels, ...resolvedCatalogModels].filter(Boolean) as string[])]
+      const liveCatalog = config.studio_provider_pool === 2 && resolveProviderCatalogEntry(modelCatalogCache, providerKey, baseUrl, { profile, freeOnly: providerKey === 'openrouter' })?.source === 'live'
+      const models = includeConfiguredDefaultModel(providerKey,
+        [...new Set((liveCatalog ? resolvedCatalogModels : [cp.model, ...configuredModels, ...resolvedCatalogModels]).filter(Boolean) as string[])],
+        currentDefault, currentDefaultProvider)
+      if (cp.auth_provider === 'copilot' && !copilotEnabled) return null
       return { providerKey, label: cp.name, base_url: baseUrl, models, api_key: cp.api_key || '', credential_configured: !!resolveCustomProviderApiKey(cp, envContent) || await accountProviderAuthorized(cp, profile), api_mode: cp.api_mode, builtin: hasStaticManifest, provider_source: cp.source, provider_key: cp.provider_key }
     }),
   )
@@ -1126,15 +1131,16 @@ export async function fetchProviderModelList(ctx: any) {
       return
     }
 
-    const data = await res.json() as { data?: Array<{ id?: unknown }> }
-    if (!Array.isArray(data.data)) {
+    const data = await res.json() as { data?: Array<{ id?: unknown; slug?: unknown }>; models?: Array<{ id?: unknown; slug?: unknown }> }
+    const rawModels = Array.isArray(data?.data) ? data.data : data?.models
+    if (!Array.isArray(rawModels)) {
       ctx.status = 502
       ctx.body = { error: 'Provider returned unexpected format' }
       return
     }
 
-    let models = data.data
-      .map(m => String(m?.id || '').trim())
+    let models = rawModels
+      .map(m => String(m?.id || m?.slug || '').trim())
       .filter(Boolean)
     if (freeOnly) models = models.filter(m => m.endsWith(':free'))
     const uniqueModels = Array.from(new Set(models)).sort()

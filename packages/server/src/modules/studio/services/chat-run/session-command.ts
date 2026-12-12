@@ -1205,6 +1205,11 @@ function persistCommandMessage(sessionId: string, state: SessionState, content: 
   updateSessionStats(sessionId)
 }
 
+/** A new chat with this chat's messages (`/branch`); also `/ctx new` (docs/saved-context.md). */
+export function branchChat(parentSessionId: string, title: string, fallback: { profile: string; model?: string; provider?: string }): BranchSessionSummary | null {
+  return createBranchSession(parentSessionId, title, fallback as unknown as SessionCommandContext)
+}
+
 function createBranchSession(parentSessionId: string, requestedTitle: string, ctx: SessionCommandContext): BranchSessionSummary | null {
   const parent = getSession(parentSessionId)
   if (!parent || isCodingAgentBranchSource(parent)) return null

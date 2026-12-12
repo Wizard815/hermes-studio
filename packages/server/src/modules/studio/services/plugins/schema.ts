@@ -1,5 +1,5 @@
 import type { Json, PluginManifest, Schema } from '../../contracts/plugins'
-import { PLUGIN_ICON_PATHS, PLUGIN_PERMISSIONS, assertJson } from '../../../../../../plugin-sdk/src'
+import { PLUGIN_ICON_PATHS, PLUGIN_PERMISSIONS, assertJson, validatePluginI18n } from '../../../../../../plugin-sdk/src'
 import { PluginError } from './errors'
 import { validateDetails, validateIcon } from './manifest-details'
 
@@ -92,6 +92,18 @@ export function manifest(value: unknown): PluginManifest {
     if (typeof entry !== 'string' || !/^[\w./-]+\.(?:mjs|js)$/.test(entry) || entry.startsWith('/') || entry.split('/').some(part => part === '..')) throw new PluginError('Plugin entries must be relative, compiled JavaScript files')
   }
   if (!Array.isArray(m.permissions) || m.permissions.some(item => !(PLUGIN_PERMISSIONS as readonly string[]).includes(item))) throw new PluginError('Invalid plugin permissions')
+  if (m.pageScript !== undefined || m.permissions.includes('page.script')) {
+    const p = m.pageScript
+    if (p && typeof p === 'object' && 'mode' in p)
+      throw new PluginError('Remove pageScript.mode and export mountPage from the client module')
+    if (!p || p.protocol !== 1
+      || Object.keys(p).some(key => !['protocol', 'pages', 'targets'].includes(key))
+      || !m.client || !m.permissions.includes('page.script')) throw new PluginError('Invalid page script declaration')
+    for (const [list, allowed] of [[p.pages, ['chat', 'history']], [p.targets, ['activity', 'reasoning', 'tool']]] as const) {
+      if (!Array.isArray(list) || !list.length || new Set(list).size !== list.length
+        || !list.every(value => (allowed as readonly string[]).includes(value))) throw new PluginError('Invalid page script scope')
+    }
+  }
   if (m.mcp !== undefined) {
     if (!m.mcp || typeof m.mcp !== 'object' || Array.isArray(m.mcp) || Object.keys(m.mcp).some(key => key !== 'name')
       || typeof m.mcp.name !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(m.mcp.name)
@@ -127,7 +139,6 @@ export function manifest(value: unknown): PluginManifest {
         if (entry.order !== undefined && (!Number.isSafeInteger(entry.order) || Math.abs(entry.order) > 10000)) throw new PluginError('Invalid plugin navigation order')
         if (typeof entry.icon !== 'string' || !entry.icon) throw new PluginError('Plugin navigation requires an explicit icon')
         if (!Object.hasOwn(PLUGIN_ICON_PATHS, entry.icon)) {
-          if (slot === 'settings') throw new PluginError('Settings navigation requires a named icon; images are not supported')
           validateIcon(entry.icon)
         }
         targets.add(entry.viewId)
@@ -143,6 +154,7 @@ export function manifest(value: unknown): PluginManifest {
     identifier(name)
     if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version)) throw new PluginError('Plugin dependencies require exact versions')
   }
+  try { validatePluginI18n(m) } catch (error) { throw new PluginError(error instanceof Error ? error.message : String(error)) }
   return m
 }
 export function configuration(schema: Schema | undefined, input: Record<string, Json>, complete = true): Record<string, Json> {

@@ -327,6 +327,16 @@ function addEndpoint(paths, method, path, controllerMethod, tagInfo, content, ma
   }
 
   const parameters = generateParameters(openapiPath, controllerSource)
+  if (['/api/coding-agents/telemetry', '/api/studio/agents/{id}/telemetry'].includes(openapiPath)) {
+    operation.description = 'Read the last account and quota snapshot. Repeated requests within five minutes share the result, including ordinary refresh requests. The next request after expiry checks again.'
+    const query = []
+    if (openapiPath === '/api/coding-agents/telemetry') query.push({ name: 'agent', in: 'query', schema: { type: 'string' }, description: 'Optional runtime ID. Omit to read all supported runtimes.' })
+    query.push(
+      { name: 'refresh', in: 'query', schema: { type: 'boolean' }, description: 'Request fresh provider data when collecting a new snapshot.' },
+      { name: 'afterLogin', in: 'query', schema: { type: 'boolean' }, description: 'Recheck a single agent after closing its local login terminal.' },
+    )
+    parameters.splice(0, parameters.length, ...parameters.filter(p => p.in === 'path'), ...query)
+  }
   if (openapiPath === '/api/studio/agents/{id}/remove' && method === 'post') {
     operation.summary = 'Remove an Agent engine'
     operation.description = 'Interactive super administrator only. Remove the managed Agent engine, retaining the plugin, configuration and conversation data. Active runs, concurrent maintenance and stale versions are rejected.'
@@ -1358,10 +1368,10 @@ const pluginError = description => ({ description, content: { 'application/json'
 } } } })
 const pluginAuth = { security: [{ BearerAuth: [] }], tags: ['Coding Agents'] }
 const codingAgentInstall = openapi.paths['/api/coding-agents/{id}/install'].post
-codingAgentInstall.description = 'Install or update a coding agent. DSH candidates use isolated prefixes and must pass ACP compatibility/startup checks before activation. Empty options honor the current pin. Version/rollback options are DSH-only.'
+codingAgentInstall.description = 'Install or update a coding agent. npm-managed agents accept an exact target version or latest. DSH candidates use isolated prefixes and must pass ACP compatibility/startup checks before activation; empty DSH options honor the current pin. Rollback is DSH-only.'
 codingAgentInstall.requestBody = { required: false, content: { 'application/json': { schema: {
   type: 'object', properties: {
-    version: { type: 'string', description: 'DSH exact npm version, or latest to explicitly remove a pin after successful activation.' },
+    version: { type: 'string', description: 'Exact npm version or latest for npm-managed agents. For DSH, latest explicitly removes a pin after successful activation.' },
     rollback: { type: 'boolean', description: 'DSH only: revalidate and restore the previous working graph, then pin it. Mutually exclusive with version.' },
   },
 } } } }
@@ -1699,6 +1709,15 @@ const nativeModelSchema = {
     inputModalities: { type: 'array', items: { type: 'string' } },
   },
 }
+const permissionOperation = openapi.paths['/api/studio/sessions/{id}/permission-mode'].post
+permissionOperation.summary = 'Change the permission mode for future turns in a direct chat'
+permissionOperation.description = 'An interactive Studio user may change the mode on a direct chat in their Profile. A running turn keeps the permission mode it started with.'
+permissionOperation.requestBody = shareBody({ type: 'object', required: ['permission_mode'], properties: {
+  permission_mode: { type: 'string', enum: ['full_access', 'ask'] },
+} })
+permissionOperation.responses['400'] = { description: 'Unsupported mode or session type' }
+permissionOperation.responses['403'] = { description: 'Interactive login and access to the Profile are required' }
+permissionOperation.responses['404'] = { description: 'Session not found' }
 const reasoningOperation = openapi.paths['/api/studio/sessions/{id}/reasoning-effort']?.post
 if (reasoningOperation) {
   reasoningOperation.requestBody = { required: true, content: { 'application/json': { schema: {
@@ -2187,7 +2206,10 @@ for (const [method, path, tag, operationId, summary, properties, required] of co
     ...(properties ? { requestBody: { required: required.length > 0, content: { 'application/json': { schema: { type: 'object', properties, required } } } } } : {}) }
 }
 openapi.paths['/api/studio/chat-run/runs'].post.responses['202'] = { description: 'Run accepted or queued; JSON includes status, session_id and available run_id/queue_id' }
+const pluginPage = { type: 'string', enum: ['chat', 'history'] }
 const pluginOperations = [
+  ['get', '/page-scripts', 'listPluginPageScripts', 'List enabled installed scripts for the current chat or history detail', null],
+  ['post', '/{id}/page-bundle', 'readPluginPageBundle', 'Read the installed page module for the current package instance', { instance: { type: 'string' }, page: pluginPage }],
   ['get', '/development', 'listStudioDevelopmentPlugins', 'List locally registered development projects and build status; super administrator login required', null],
   ['post', '/{id}/development', 'startStudioPluginDevelopment', 'Trust, build, enable and watch a registered project; existing configuration and data are preserved', { revision: { type: 'integer' }, trusted: { type: 'boolean', enum: [true] } }],
   ['get', '', 'listStudioPlugins', 'List globally installed plugins and registered tools, commands and actions for every account; no Profile selection required', null],
@@ -2206,12 +2228,13 @@ for (const [method, suffix, operationId, summary, properties] of pluginOperation
   const globalOperation = ['', '/install', '/{id}', '/{id}/logs', '/development', '/{id}/development'].includes(suffix)
   const parameters = globalOperation ? [] : [{ name: 'profile', in: 'query', schema: { type: 'string' }, description: 'Execution context only; installations and enablement are global. Managed run credentials remain bound to their run Profile.' }]
   if (suffix.includes('{id}')) parameters.push({ name: 'id', in: 'path', required: true, schema: { type: 'string' } })
+  if (suffix === '/page-scripts') parameters.push({ name: 'page', in: 'query', required: true, schema: pluginPage })
   if (suffix === '/events') parameters.push(...['cursor', 'pluginId', 'sessionId'].map(name => ({ name, in: 'query', schema: { type: name === 'cursor' ? 'integer' : 'string' } })))
   openapi.paths[path] ||= {}
   openapi.paths[path][method] = { tags: ['Studio Plugins'], operationId, summary, parameters, security: [{ BearerAuth: [] }],
     responses: { 200: { description: 'JSON result' }, 403: { description: 'User, Profile or capability denied' }, 409: { description: 'Plugin unavailable, dependency failure or stale revision' } },
     ...(properties ? { requestBody: { required: true, content: { 'application/json': { schema: { type: 'object', properties,
-      required: suffix === '/{id}/development' ? ['revision', 'trusted'] : suffix === '/install' ? ['source', 'revision', 'trusted'] : method === 'patch' ? ['revision'] : suffix.endsWith('/invoke') ? ['kind', 'name'] : suffix.endsWith('/api') ? ['path'] : ['action'],
+      required: suffix === '/{id}/page-bundle' ? ['instance', 'page'] : suffix === '/{id}/development' ? ['revision', 'trusted'] : suffix === '/install' ? ['source', 'revision', 'trusted'] : method === 'patch' ? ['revision'] : suffix.endsWith('/invoke') ? ['kind', 'name'] : suffix.endsWith('/api') ? ['path'] : ['action'],
     } } } } } : {}),
   }
 }
@@ -2226,6 +2249,20 @@ for (const operation of Object.values(openapi.paths['/api/navigation'])) {
   operation.responses['401'] = { description: 'Studio login required; shared sessions cannot change navigation' }
 }
 openapi.paths['/api/navigation'].put.responses['400'] = { description: 'Invalid, duplicate or unregistered navigation entry' }
+for (const base of [
+  '/api/studio/files',
+  '/api/studio/sessions/{id}/workspace-file',
+  '/api/studio/group-chat/rooms/{roomId}/workspace-file',
+]) {
+  const write = openapi.paths[base + '/write'].put
+  const schema = write.requestBody.content['application/json'].schema
+  schema.required = ['path', 'content']
+  schema.properties.path = { type: 'string' }
+  schema.properties.content = { type: 'string' }
+  schema.properties.createOnly = { type: 'boolean', default: false, description: 'Reject an existing destination instead of editing it.' }
+  write.responses['409'] = { description: 'A file or directory already exists at this path.' }
+  openapi.paths[base + '/rename'].post.responses['409'] = { description: 'The destination already exists.' }
+}
 writeFileSync(outputPath, JSON.stringify(openapi, null, 2))
 
 console.log(`✓ Generated OpenAPI spec: ${outputPath}`)

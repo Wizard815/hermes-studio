@@ -29,6 +29,7 @@ import {
 } from '../../public/chat-agent-runtime'
 import { logger } from '../../public/logging'
 import { logicalModelSelection } from '../../public/model-routing'
+import { projectReplayToolCalls } from '../chat-run/tool-call-history'
 import { truncateToolResultForContext } from '../chat-run/tool-result-context'
 import { estimateUsageTokensFromMessages } from '../chat-run/usage'
 import {
@@ -37,6 +38,7 @@ import {
   deleteCompressionSnapshot,
 } from '../../repositories/compression-snapshot'
 import type { ChatContentBlock, ChatMessage } from '../../contracts/runs/messages'
+import type { CompressionSummaryInput } from '../../contracts/plugins'
 
 export type { ChatMessage } from '../../contracts/runs/messages'
 
@@ -70,7 +72,7 @@ export interface CompressedResult {
   meta: {
     totalMessages: number
     compressed: boolean
-    /** true = actually called LLM to summarize; false = assembled from existing snapshot or returned as-is */
+    /** true = generated a new summary; false = assembled from existing snapshot or returned as-is */
     llmCompressed: boolean
     summaryTokenEstimate: number
     verbatimCount: number
@@ -727,13 +729,44 @@ async function callHermesSummarizer(
 
 // ─── Main Compressor ────────────────────────────────────
 
+type Summarize = (
+  input: Omit<CompressionSummaryInput, 'history'>,
+  messages: readonly ChatMessage[],
+) => Promise<string | null>
+
 export class ChatContextCompressor {
   private config: CompressionConfig
+  private readonly summarize?: Summarize
 
   constructor(opts?: {
     config?: Partial<CompressionConfig>
+    summarize?: Summarize
   }) {
     this.config = { ...DEFAULT_COMPRESSION_CONFIG, ...opts?.config }
+    this.summarize = opts?.summarize
+  }
+
+  private async generateSummary(
+    upstream: string,
+    apiKey: string | undefined,
+    messages: ChatMessage[],
+    previousSummary: string | undefined,
+    options?: string | SummarizerOptions,
+  ): Promise<string> {
+    const replay = projectReplayToolCalls(messages)
+    const transcript = serializeForSummary(replay)
+    if (this.summarize) {
+      const summary = await this.summarize({
+        transcript,
+        ...(previousSummary === undefined ? {} : { previousSummary }),
+        summaryBudget: this.config.summaryBudget,
+      }, replay)
+      if (summary !== null) return summary
+    }
+    const prompt = previousSummary === undefined
+      ? buildFullPrompt(transcript, this.config.summaryBudget)
+      : buildIncrementalPrompt(previousSummary, transcript, this.config.summaryBudget)
+    return callSummarizer(upstream, apiKey, prompt, [], this.config.summarizationTimeoutMs, previousSummary, options)
   }
 
   /**
@@ -904,11 +937,8 @@ export class ChatContextCompressor {
 
     let summary: string | null = null
     try {
-      const contentToSummarize = serializeForSummary(toCompress)
-      const prompt = buildIncrementalPrompt(previousSummary, contentToSummarize, this.config.summaryBudget)
-
       const t0 = Date.now()
-      summary = await callSummarizer(upstream, apiKey, prompt, [], this.config.summarizationTimeoutMs, previousSummary, summarizer)
+      summary = await this.generateSummary(upstream, apiKey, toCompress, previousSummary, summarizer)
       logger.info('[context-compressor] incremental-llm done in %dms, %d chars', Date.now() - t0, summary.length)
     } catch (err: any) {
       if (force || resummarize) throw err
@@ -1019,13 +1049,10 @@ export class ChatContextCompressor {
       headCount, tailStart - 1, head.length, tail.length,
     )
 
-    const contentToSummarize = serializeForSummary(toCompress)
-    const prompt = buildFullPrompt(contentToSummarize, this.config.summaryBudget)
-
     let summary: string | null = null
     try {
       const t0 = Date.now()
-      summary = await callSummarizer(upstream, apiKey, prompt, [], this.config.summarizationTimeoutMs, undefined, summarizer)
+      summary = await this.generateSummary(upstream, apiKey, toCompress, undefined, summarizer)
       logger.info('[context-compressor] full-llm done in %dms, %d chars', Date.now() - t0, summary.length)
     } catch (err: any) {
       if (typeof summarizer === 'object' && summarizer.force) throw err
