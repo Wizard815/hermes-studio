@@ -1,9 +1,15 @@
 # Boards
 
 Kanban boards for chats that work on related things (several games on one
-engine, say). You make a board and put chats on it; nothing is automatic. A
-chat on no board has no board. Each project also has its own board (its Board
-tab), and the Boards page shows those too.
+engine, say). You make a board and put chats on it. Each project also has its
+own board (its Board tab), and the Boards page shows those too.
+
+One board is there from the start: **All chats**. Every chat that is on none
+of your boards is on it. Put a chat on one of your boards and it leaves All
+chats; take it off that board and it comes back. You can take chats off All
+chats (Edit board, untick them); a chat you took off and put on no other board
+has no board. All chats can't be renamed or deleted. Its lanes show only chats
+that have cards, so a long chat list doesn't fill it with empty lanes.
 
 The board is the written record of who is doing what; messages between chats
 ([chat-messages.md](chat-messages.md)) are the nudge.
@@ -53,7 +59,8 @@ move it in the sidebar settings like any other.
 
 ## What goes wrong
 
-- "This chat is on no board": put it on one on the Boards page.
+- "This chat is on no board": you took it off All chats and it is on no
+  other board. Put it back, or on a board, on the Boards page.
 - "This chat is on 2 boards": the agent has to name one.
 - "That card is in the lane of ...": a chat tried to change another chat's
   card. It should message that chat instead.
@@ -64,4 +71,4 @@ API: `GET /api/studio/chat-board/boards`, `GET /api/studio/chat-board?board=`,
 `GET /api/studio/chat-board/chats`, `POST /api/studio/chat-board/person/:action`
 (`create`, `edit`, `delete`, `add`, `update`, `remove`),
 `POST /api/studio/chat-board/tool/:action` (the agents' tool, with `sessionId`).
-Kept in the `chat_boards` and `chat_board_cards` tables.
+Kept in the `chat_boards` (All chats is the row with kind `all`; its `members` are the chats taken off) and `chat_board_cards` tables.

@@ -7,7 +7,7 @@ async function openFixture(page: Page, show: 'notes' | 'board') {
   const requests: Array<{ path: string; body: any }> = []
   const errors: string[] = []
   let notes = [{ label: 'rules', value: 'Short answers.', updated_at: 1, by: 'person' }, { label: 'facts', value: 'Argos on port 8082', updated_at: 2, by: 'agent' }]
-  let boards = [{ id: 'b1', name: 'Games', chats: [{ id: 'life', title: 'Auto-Life' }, { id: 'dnd', title: 'D&D kit' }], cards: 3 }]
+  let boards: any[] = [{ id: 'all-1', name: 'All chats', kind: 'all', chats: [{ id: 'japan', title: 'Japan map' }], off: [], cards: 0 }, { id: 'b1', name: 'Games', kind: 'board', chats: [{ id: 'life', title: 'Auto-Life' }, { id: 'dnd', title: 'D&D kit' }], cards: 3 }]
   const lanes = [
     { chat: 'life', title: 'Auto-Life', member: true, cards: [{ id: 'c1', stage: 'owner', title: 'Push the two commits to GitHub', detail: '', waiting_on: null, created_at: 1, updated_at: 1, updated_by: 'agent' }] },
     { chat: 'dnd', title: 'D&D kit', member: true, cards: [
@@ -44,6 +44,7 @@ async function openFixture(page: Page, show: 'notes' | 'board') {
       return route.fulfill({ json: { board: made } })
     }
     if (url.pathname === '/api/studio/chat-board/person/update') return route.fulfill({ json: { card: {} } })
+    if (url.pathname === '/api/studio/chat-board/person/edit') return route.fulfill({ json: { board: boards[0] } })
     return route.fulfill({ json: {} })
   })
   const entry = '/@fs/' + resolve('tests/e2e/fixtures/chat-notes-board.ts').replaceAll('\\', '/').replace(/^\//, '')
@@ -70,7 +71,15 @@ test('chat notes: the box shows the notes, and saving sends only what changed', 
 
 test('boards: your boards with their chats, columns by stage, filter to one chat, move a card, open a chat, make a board', async ({ page }) => {
   const { requests, errors } = await openFixture(page, 'board')
-  await expect(page.getByTestId('board-item')).toHaveCount(1)
+  await expect(page.getByTestId('board-item')).toHaveCount(2)
+  // All chats comes first: it can't be deleted or renamed, only its chats change.
+  await expect(page.getByTestId('boards-view')).toContainText('Every chat that is on none of your boards')
+  await expect(page.getByRole('button', { name: 'Delete board' })).toHaveCount(0)
+  await page.getByTestId('board-edit').click()
+  await expect(page.getByTestId('board-form-name').locator('input')).toBeDisabled()
+  await page.getByTestId('board-form-save').click()
+  await expect.poll(() => requests.find(r => r.path.endsWith('/edit'))?.body).toEqual({ board: 'all-1', chats: ['japan'] })
+  await page.getByTestId('board-item').filter({ hasText: 'Games' }).click()
   await expect(page.getByTestId('board-card')).toHaveCount(3)
   await expect(page.getByTestId('board-column-owner')).toContainText('Push the two commits to GitHub')
   await expect(page.getByTestId('board-column-waiting')).toContainText('Waiting on Auto-Life')
@@ -86,9 +95,9 @@ test('boards: your boards with their chats, columns by stage, filter to one chat
   await page.getByTestId('board-form-save').click()
   await expect.poll(() => requests.map(r => r.path)).toContain('/api/studio/chat-board/person/create')
   expect(requests.find(r => r.path.endsWith('/create'))?.body).toEqual({ name: 'Japan', chats: ['japan'] })
-  await expect(page.getByTestId('board-item')).toHaveCount(2)
+  await expect(page.getByTestId('board-item')).toHaveCount(3)
   await expect(page.getByText('No cards yet')).toBeVisible()
-  await page.getByTestId('board-item').first().click()
+  await page.getByTestId('board-item').filter({ hasText: 'Games' }).click()
   await page.getByTestId('board-column-waiting').getByRole('button', { name: /Waiting on Auto-Life/ }).click()
   await expect.poll(() => page.evaluate(() => (window as any).__route())).toBe('/hermes/session/life')
   expect(errors).toEqual([])

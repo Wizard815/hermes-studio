@@ -14,8 +14,8 @@ export interface BoardCard {
   updated_by: 'person' | 'agent'
 }
 export interface BoardLane { chat: string; title: string; member: boolean; cards: BoardCard[] }
-export interface BoardView { board: { id: string; name: string }; stages: BoardStage[]; lanes: BoardLane[]; cards: number }
-export interface BoardSummary { id: string; name: string; chats: Array<{ id: string; title: string }>; cards: number }
+export interface BoardView { board: { id: string; name: string; kind?: 'board' | 'all'; chats?: number }; stages: BoardStage[]; lanes: BoardLane[]; cards: number }
+export interface BoardSummary { id: string; name: string; kind?: 'board' | 'all'; chats: Array<{ id: string; title: string }>; off?: Array<{ id: string; title: string }>; cards: number }
 
 const person = <T>(action: string, body: Record<string, unknown>) =>
   request<T>(`/api/studio/chat-board/person/${action}`, { method: 'POST', body: JSON.stringify(body) })

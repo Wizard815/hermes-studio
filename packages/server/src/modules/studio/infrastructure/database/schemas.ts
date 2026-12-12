@@ -179,7 +179,9 @@ export const CHAT_BOARDS_SCHEMA: Record<string, string> = {
   /** The person who made it; only their chats can be on it. */
   owner: 'TEXT NOT NULL',
   name: 'TEXT NOT NULL',
-  /** JSON list of chat ids: each has a lane, only it edits its cards. */
+  /** 'board': one the person made; 'all': the All chats board (every chat on no other board). */
+  kind: "TEXT NOT NULL DEFAULT 'board'",
+  /** JSON list of chat ids: each has a lane, only it edits its cards. For 'all': the chats taken off it. */
   members: "TEXT NOT NULL DEFAULT '[]'",
   created_at: 'INTEGER NOT NULL',
 }

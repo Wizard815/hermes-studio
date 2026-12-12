@@ -2,6 +2,8 @@
 export const chatBoardMessages = {
   en: {
     chatBoard: {
+      allHint: "Every chat that is on none of your boards is on this one. Take chats off it under Edit board; a chat you put on another board leaves it.",
+      offCount: "{n} taken off",
       nav: "Boards",
       title: "Boards",
       hint: "Make a board, put chats on it, and each chat keeps its own lane: it changes only its own cards and reads everyone else's. Questions for you land in Owner decides.",
@@ -34,6 +36,8 @@ export const chatBoardMessages = {
   },
   de: {
     chatBoard: {
+      allHint: "Jeder Chat, der auf keinem deiner Boards ist, ist auf diesem. Unter „Board bearbeiten“ nimmst du Chats herunter; ein Chat auf einem anderen Board verlässt es.",
+      offCount: "{n} heruntergenommen",
       nav: "Boards",
       title: "Boards",
       hint: "Lege ein Board an, setze Chats darauf, und jeder Chat führt seine eigene Spur: Er ändert nur seine Karten und liest die der anderen. Fragen an dich landen in „Du entscheidest“.",
@@ -66,6 +70,8 @@ export const chatBoardMessages = {
   },
   es: {
     chatBoard: {
+      allHint: "Todo chat que no está en ninguno de tus tableros está en este. Quita chats en Editar tablero; un chat que pongas en otro tablero sale de este.",
+      offCount: "{n} quitados",
       nav: "Tableros",
       title: "Tableros",
       hint: "Crea un tablero, pon chats en él y cada chat lleva su propio carril: cambia solo sus tarjetas y lee las de los demás. Tus preguntas llegan a Decides tú.",
@@ -98,6 +104,8 @@ export const chatBoardMessages = {
   },
   fr: {
     chatBoard: {
+      allHint: "Tout chat qui n’est sur aucun de tes tableaux est sur celui-ci. Retire des chats via Modifier le tableau ; un chat mis sur un autre tableau le quitte.",
+      offCount: "{n} retirés",
       nav: "Tableaux",
       title: "Tableaux",
       hint: "Crée un tableau, mets-y des chats, et chaque chat tient sa propre colonne : il ne modifie que ses cartes et lit celles des autres. Les questions pour toi arrivent dans « Tu décides ».",
@@ -130,6 +138,8 @@ export const chatBoardMessages = {
   },
   pt: {
     chatBoard: {
+      allHint: "Todo chat que não está em nenhum dos seus quadros está neste. Tire chats em Editar quadro; um chat que você puser em outro quadro sai deste.",
+      offCount: "{n} retirados",
       nav: "Quadros",
       title: "Quadros",
       hint: "Crie um quadro, coloque chats nele e cada chat mantém sua própria raia: muda só os próprios cartões e lê os dos outros. Perguntas para você vão para Você decide.",
@@ -162,6 +172,8 @@ export const chatBoardMessages = {
   },
   ru: {
     chatBoard: {
+      allHint: "Все чаты, которых нет ни на одной вашей доске, находятся здесь. Убрать чаты можно в «Изменить доску»; чат, добавленный на другую доску, уходит отсюда.",
+      offCount: "убрано: {n}",
       nav: "Доски",
       title: "Доски",
       hint: "Создайте доску, добавьте на неё чаты, и каждый чат ведёт свою дорожку: меняет только свои карточки и читает чужие. Вопросы к вам попадают в «Решаете вы».",
@@ -194,6 +206,8 @@ export const chatBoardMessages = {
   },
   tr: {
     chatBoard: {
+      allHint: "Panolarından hiçbirinde olmayan her sohbet bu panodadır. Panoyu düzenle ile sohbet çıkar; başka bir panoya koyduğun sohbet buradan çıkar.",
+      offCount: "{n} çıkarıldı",
       nav: "Panolar",
       title: "Panolar",
       hint: "Bir pano oluştur, sohbetleri ekle; her sohbet kendi şeridini tutar: yalnızca kendi kartlarını değiştirir, diğerlerininkini okur. Sana sorular Sen karar ver sütununa düşer.",
@@ -226,6 +240,8 @@ export const chatBoardMessages = {
   },
   ar: {
     chatBoard: {
+      allHint: "كل محادثة ليست على أي من لوحاتك موجودة هنا. أزل المحادثات من «تعديل اللوحة»؛ والمحادثة التي تضعها على لوحة أخرى تغادر هذه.",
+      offCount: "أُزيلت {n}",
       nav: "اللوحات",
       title: "اللوحات",
       hint: "أنشئ لوحة وضع عليها محادثات، وكل محادثة لها مسارها: تغيّر بطاقاتها فقط وتقرأ بطاقات الآخرين. تصل أسئلتك إلى «أنت تقرر».",
@@ -258,6 +274,8 @@ export const chatBoardMessages = {
   },
   ja: {
     chatBoard: {
+      allHint: "どのボードにも載っていないチャットはすべてここに載ります。「ボードを編集」で外せます。他のボードに載せたチャットはここから外れます。",
+      offCount: "{n} 件を外しました",
       nav: "ボード",
       title: "ボード",
       hint: "ボードを作ってチャットを載せると、各チャットは自分のレーンを持ちます：自分のカードだけを変更し、他のレーンは読めます。あなたへの質問は「あなたが決める」に入ります。",
@@ -290,6 +308,8 @@ export const chatBoardMessages = {
   },
   ko: {
     chatBoard: {
+      allHint: "어느 보드에도 없는 채팅은 모두 여기에 있습니다. 보드 편집에서 뺄 수 있고, 다른 보드에 올린 채팅은 여기서 빠집니다.",
+      offCount: "{n}개 뺌",
       nav: "보드",
       title: "보드",
       hint: "보드를 만들고 채팅을 올리면 각 채팅은 자기 레인을 가집니다: 자기 카드만 바꾸고 다른 레인은 읽습니다. 당신에게 묻는 질문은 \"당신이 결정\"에 들어갑니다.",
@@ -322,6 +342,8 @@ export const chatBoardMessages = {
   },
   zh: {
     chatBoard: {
+      allHint: "不在你任何看板上的聊天都在这里。在“编辑看板”中移除聊天；放到其他看板的聊天会离开这里。",
+      offCount: "已移除 {n} 个",
       nav: "看板",
       title: "看板",
       hint: "创建看板并把聊天放上去，每个聊天有自己的泳道：只改自己的卡片，可以读别人的。给你的问题会出现在“由你决定”。",
@@ -354,6 +376,8 @@ export const chatBoardMessages = {
   },
   "zh-TW": {
     chatBoard: {
+      allHint: "不在你任何看板上的聊天都在這裡。在「編輯看板」中移除聊天；放到其他看板的聊天會離開這裡。",
+      offCount: "已移除 {n} 個",
       nav: "看板",
       title: "看板",
       hint: "建立看板並把聊天放上去，每個聊天有自己的泳道：只改自己的卡片，可以讀別人的。給你的問題會出現在「由你決定」。",

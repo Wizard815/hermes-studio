@@ -6,7 +6,8 @@ import { getSession, listSessions } from '../../public/sessions'
 /**
  * Chat boards (docs/chat-board.md): kanban boards the person makes and puts
  * chats on, so chats working on related things can see each other's state.
- * There are no automatic boards: a chat that is on no board has none.
+ * One more board is there for everyone: All chats, which every chat that is
+ * on none of the person's boards is on, unless the person took it off.
  *
  * - Each chat on a board has a lane there, and only that chat edits the cards
  *   in it (the person can edit any card on the Boards page).
@@ -34,9 +35,14 @@ export interface Board {
   id: string
   owner: string
   name: string
+  /** 'all': the All chats board; its `members` are the chats taken off it. */
+  kind?: 'board' | 'all'
   members: string[]
   created_at: number
 }
+
+export const ALL_CHATS = 'All chats'
+export const allBoardId = (owner: string) => `all-${owner}`
 
 export interface BoardCard {
   id: string
@@ -86,7 +92,7 @@ const title = (row: BoardChat | null, id: string) => text(row?.title, 80) || id.
 function rowToBoard(row: Record<string, unknown>): Board {
   let members: string[] = []
   try { members = JSON.parse(String(row.members || '[]')).filter((id: unknown) => typeof id === 'string') } catch { /* none */ }
-  return { id: String(row.id), owner: String(row.owner), name: String(row.name), members, created_at: Number(row.created_at) || 0 }
+  return { id: String(row.id), owner: String(row.owner), name: String(row.name), kind: row.kind === 'all' ? 'all' : 'board', members, created_at: Number(row.created_at) || 0 }
 }
 
 export const dbBoardStore: BoardStore = {
@@ -101,8 +107,8 @@ export const dbBoardStore: BoardStore = {
   },
   putBoard(board) {
     if (!isSqliteAvailable()) fail('Studio\'s database is not ready', 503)
-    getDb()!.prepare(`INSERT OR REPLACE INTO ${CHAT_BOARDS_TABLE} (id, owner, name, members, created_at) VALUES (?, ?, ?, ?, ?)`)
-      .run(board.id, board.owner, board.name, JSON.stringify(board.members), board.created_at)
+    getDb()!.prepare(`INSERT OR REPLACE INTO ${CHAT_BOARDS_TABLE} (id, owner, name, kind, members, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+      .run(board.id, board.owner, board.name, board.kind ?? 'board', JSON.stringify(board.members), board.created_at)
   },
   removeBoard(id) {
     if (!isSqliteAvailable()) return
@@ -137,6 +143,36 @@ export class ChatBoard {
   private newId(): string { return (this.deps.newId ?? (() => randomBytes(4).toString('hex')))() }
   private getChat(id: string): BoardChat | null { return (this.deps.getChat ?? (value => getSession(value) as BoardChat | null))(id) }
 
+  /** The person's chats that are not archived, newest first. */
+  private chatsOf(owner: string): BoardChat[] {
+    const rows = this.deps.chatsOf?.(owner)
+      ?? (listSessions(undefined, undefined, 2000, { lite: true }) as unknown as BoardChat[]).filter(row => ownerOf(row) === owner)
+    return rows.filter(row => !row.is_archived)
+  }
+
+  /** The person's All chats board, made the first time it is needed. */
+  private allBoard(owner: string): Board {
+    const found = this.store.board(allBoardId(owner))
+    if (found) return found
+    const board: Board = { id: allBoardId(owner), owner, name: ALL_CHATS, kind: 'all', members: [], created_at: this.now() }
+    this.store.putBoard(board)
+    return board
+  }
+
+  /** Every board of the person: All chats first, then the ones they made. */
+  private allBoards(owner: string): Board[] {
+    const made = this.store.boards(owner).filter(board => board.kind !== 'all')
+    return [this.allBoard(owner), ...made]
+  }
+
+  /** The chats a board holds. All chats: every chat on none of the person's boards, minus those taken off. */
+  private membersOf(board: Board): string[] {
+    if (board.kind !== 'all') return board.members
+    const onBoards = new Set(this.store.boards(board.owner).filter(item => item.kind !== 'all').flatMap(item => item.members))
+    const off = new Set(board.members)
+    return this.chatsOf(board.owner).map(row => row.id).filter(id => !onBoards.has(id) && !off.has(id))
+  }
+
   /** A chat the caller may use: theirs (any for a super admin). */
   chat(id: unknown, caller: BoardCaller | null | undefined): BoardChat {
     const sid = text(id, 200)
@@ -161,7 +197,7 @@ export class ChatBoard {
   private findBoard(owner: string, value: unknown): Board {
     const key = text(value, 80)
     if (!key) fail('Name the board', 400)
-    const boards = this.store.boards(owner)
+    const boards = this.allBoards(owner)
     const board = boards.find(item => item.id === key) ?? boards.find(item => item.name.toLowerCase() === key.toLowerCase())
     if (!board) fail(`No board "${key}". Your boards: ${boards.map(item => item.name).join(', ') || 'none yet'}`, 404)
     return board
@@ -169,19 +205,19 @@ export class ChatBoard {
 
   /** The board a chat works on: the one named (it must be on it), or its only board. */
   private boardOfChat(owner: string, chat: BoardChat, value: unknown): Board {
-    const mine = this.store.boards(owner).filter(board => board.members.includes(chat.id))
+    const mine = this.allBoards(owner).filter(board => this.membersOf(board).includes(chat.id))
     if (text(value, 80)) {
       const board = this.findBoard(owner, value)
-      if (!board.members.includes(chat.id)) fail(`This chat is not on the board "${board.name}". Its boards: ${mine.map(item => item.name).join(', ') || 'none'}`, 403)
+      if (!this.membersOf(board).includes(chat.id)) fail(`This chat is not on the board "${board.name}". Its boards: ${mine.map(item => item.name).join(', ') || 'none'}`, 403)
       return board
     }
-    if (!mine.length) fail('This chat is on no board. Your person makes boards and puts chats on them on the Boards page.', 409)
+    if (!mine.length) fail('This chat is on no board: your person took it off All chats and put it on no other. They manage boards on the Boards page.', 409)
     if (mine.length > 1) fail(`This chat is on ${mine.length} boards (${mine.map(item => item.name).join(', ')}): name one with board.`, 400)
     return mine[0]
   }
 
   /** The board as lanes: one per chat on it (in the order they were added), then any old lanes with cards left. */
-  read(board: Board, input: { lane?: unknown; stage?: unknown }) {
+  read(board: Board, input: { lane?: unknown; stage?: unknown; self?: string }) {
     const lane = text(input.lane, 200)
     const stage = input.stage ? this.stage(input.stage) : null
     const all = this.store.cards(board.owner, board.id)
@@ -191,21 +227,25 @@ export class ChatBoard {
       return titles.get(id)!
     }
     const lanes = new Map<string, { chat: string; title: string; member: boolean; cards: Array<Omit<BoardCard, 'owner' | 'board' | 'lane'> & { waiting_on_title?: string }> }>()
-    for (const id of board.members) lanes.set(id, { chat: id, title: nameOf(id), member: true, cards: [] })
+    const members = this.membersOf(board)
+    const memberSet = new Set(members)
+    // All chats can hold every chat: only lanes with cards show (and the reader's own).
+    const withCards = new Set(all.map(card => card.lane))
+    for (const id of members) if (board.kind !== 'all' || withCards.has(id) || id === input.self) lanes.set(id, { chat: id, title: nameOf(id), member: true, cards: [] })
     for (const card of all) {
-      if (!lanes.has(card.lane)) lanes.set(card.lane, { chat: card.lane, title: nameOf(card.lane), member: false, cards: [] })
+      if (!lanes.has(card.lane)) lanes.set(card.lane, { chat: card.lane, title: nameOf(card.lane), member: memberSet.has(card.lane), cards: [] })
       if ((lane && card.lane !== lane) || (stage && card.stage !== stage)) continue
       const { owner: _owner, board: _board, lane: _lane, ...rest } = card
       lanes.get(card.lane)!.cards.push({ ...rest, ...(card.waiting_on ? { waiting_on_title: nameOf(card.waiting_on) } : {}) })
     }
     const shown = [...lanes.values()].filter(item => !lane || item.chat === lane)
-    return { board: { id: board.id, name: board.name }, stages: STAGES, lanes: shown, cards: all.length }
+    return { board: { id: board.id, name: board.name, kind: board.kind ?? 'board', chats: members.length }, stages: STAGES, lanes: shown, cards: all.length }
   }
 
   private waitingOn(value: unknown, board: Board, lane: string): string | null {
     const id = text(value, 200)
     if (!id) return null
-    if (!board.members.includes(id)) fail(`Chat ${id} is not on the board "${board.name}"; a card can wait only on a chat on the same board`, 404)
+    if (!this.membersOf(board).includes(id)) fail(`Chat ${id} is not on the board "${board.name}"; a card can wait only on a chat on the same board`, 404)
     if (id === lane) fail('A card can\'t wait on its own chat', 400)
     return id
   }
@@ -258,10 +298,14 @@ export class ChatBoard {
   }
 
   private summary(board: Board) {
+    const titles = new Map(board.kind === 'all' ? this.chatsOf(board.owner).map(row => [row.id, title(row, row.id)] as const) : [])
+    const nameOf = (id: string) => titles.get(id) ?? title(this.getChat(id), id)
     return {
       id: board.id,
       name: board.name,
-      chats: board.members.map(id => ({ id, title: title(this.getChat(id), id) })),
+      kind: board.kind ?? 'board',
+      chats: this.membersOf(board).map(id => ({ id, title: nameOf(id) })),
+      ...(board.kind === 'all' ? { off: board.members.map(id => ({ id, title: nameOf(id) })) } : {}),
       cards: this.store.cards(board.owner, board.id).length,
     }
   }
@@ -281,6 +325,7 @@ export class ChatBoard {
   private name(owner: string, value: unknown, except?: string): string {
     const name = text(value, 60).replace(/\s+/g, ' ')
     if (!NAME.test(name)) fail('A board name is 1-60 characters on one line', 400)
+    if (name.toLowerCase() === ALL_CHATS.toLowerCase()) fail(`"${ALL_CHATS}" is the board every chat on no other board is on; pick another name`, 409)
     if (this.store.boards(owner).some(board => board.id !== except && board.name.toLowerCase() === name.toLowerCase())) fail(`You already have a board called "${name}"`, 409)
     return name
   }
@@ -292,13 +337,13 @@ export class ChatBoard {
     const owner = ownerOf(chat)
     if (!owner) fail('This chat has no person, so it has no board', 409)
     if (action === 'boards') {
-      return { boards: this.store.boards(owner).filter(board => board.members.includes(chat.id)).map(board => this.summary(board)) }
+      return { boards: this.allBoards(owner).filter(board => this.membersOf(board).includes(chat.id)).map(board => ({ ...this.summary(board), off: undefined })) }
     }
     if (action === 'update') return { card: this.updateCard(owner, chat.id, input, 'agent') }
     if (action === 'remove') return this.removeCard(owner, chat.id, input)
     const board = this.boardOfChat(owner, chat, input.board)
     if (action === 'add') return { card: this.addCard(board, chat.id, input, 'agent') }
-    return { ...this.read(board, { ...input, lane: input.lane === 'this' ? chat.id : input.lane }), you: { chat: chat.id, title: title(chat, chat.id) } }
+    return { ...this.read(board, { ...input, lane: input.lane === 'this' ? chat.id : input.lane, self: chat.id }), you: { chat: chat.id, title: title(chat, chat.id) } }
   }
 
   /** The Boards page: the person makes boards, puts their chats on them, and changes any card. */
@@ -306,21 +351,33 @@ export class ChatBoard {
     const owner = String(caller?.id ?? '')
     if (!owner) fail('Studio login required', 401)
     switch (action) {
-      case 'boards': return { boards: this.store.boards(owner).map(board => this.summary(board)) }
-      case 'chats': {
-        const rows = this.deps.chatsOf?.(owner)
-          ?? (listSessions(undefined, undefined, 500, { lite: true }) as unknown as BoardChat[]).filter(row => ownerOf(row) === owner)
-        return { chats: rows.filter(row => !row.is_archived).map(row => ({ id: row.id, title: title(row, row.id) })) }
-      }
+      case 'boards': return { boards: this.allBoards(owner).map(board => this.summary(board)) }
+      case 'chats': return { chats: this.chatsOf(owner).map(row => ({ id: row.id, title: title(row, row.id) })) }
       case 'read': return this.read(this.findBoard(owner, input.board), input)
       case 'create': {
-        if (this.store.boards(owner).length >= BOARDS_MAX) fail(`You have ${BOARDS_MAX} boards; delete one first`, 409)
+        if (this.store.boards(owner).filter(item => item.kind !== 'all').length >= BOARDS_MAX) fail(`You have ${BOARDS_MAX} boards; delete one first`, 409)
         const board: Board = { id: this.newId(), owner, name: this.name(owner, input.name), members: this.members(owner, input.chats), created_at: this.now() }
         this.store.putBoard(board)
         return { board: this.summary(board) }
       }
       case 'edit': {
         const board = this.findBoard(owner, input.board)
+        if (board.kind === 'all') {
+          // All chats: `chats` is who should be on it; the rest of its chats are taken off. `off`/`on` change one at a time.
+          if (input.name !== undefined && text(input.name, 60) !== ALL_CHATS) fail(`${ALL_CHATS} can't be renamed`, 400)
+          const onBoards = new Set(this.store.boards(owner).filter(item => item.kind !== 'all').flatMap(item => item.members))
+          const eligible = this.chatsOf(owner).map(row => row.id).filter(id => !onBoards.has(id))
+          let off = new Set(board.members.filter(id => eligible.includes(id)))
+          if (input.chats !== undefined) {
+            const keep = new Set(this.members(owner, input.chats))
+            off = new Set(eligible.filter(id => !keep.has(id)))
+          }
+          for (const id of Array.isArray(input.off) ? input.off : []) off.add(this.chat(id, caller).id)
+          for (const id of Array.isArray(input.on) ? input.on : []) off.delete(text(id, 200))
+          const next: Board = { ...board, members: [...off] }
+          this.store.putBoard(next)
+          return { board: this.summary(next) }
+        }
         const next: Board = {
           ...board,
           ...(input.name !== undefined ? { name: this.name(owner, input.name, board.id) } : {}),
@@ -331,13 +388,14 @@ export class ChatBoard {
       }
       case 'delete': {
         const board = this.findBoard(owner, input.board)
+        if (board.kind === 'all') fail(`${ALL_CHATS} can't be deleted; take chats off it instead`, 400)
         this.store.removeBoard(board.id)
         return { deleted: board.id }
       }
       case 'add': {
         const board = this.findBoard(owner, input.board)
         const lane = text(input.lane, 200)
-        if (!board.members.includes(lane)) fail('Put the chat on the board first', 400)
+        if (!this.membersOf(board).includes(lane)) fail('Put the chat on the board first', 400)
         return { card: this.addCard(board, lane, input, 'person') }
       }
       case 'update': return { card: this.updateCard(owner, null, input, 'person') }

@@ -31,6 +31,8 @@ const loading = ref(false)
 
 const project = computed(() => selected.value.startsWith('project:') ? projects.value.find(item => item.id === selected.value.slice(8)) ?? null : null)
 const board = computed(() => selected.value.startsWith('board:') ? boards.value.find(item => item.id === selected.value.slice(6)) ?? null : null)
+/** All chats: every chat on none of the person's boards, minus the ones taken off. */
+const isAll = computed(() => board.value?.kind === 'all')
 
 async function loadLists() {
   try {
@@ -94,7 +96,9 @@ async function openForm(kind: 'new' | 'edit') {
   formChats.value = kind === 'edit' ? board.value?.chats.map(chat => chat.id) ?? [] : []
   try {
     const { chats } = await fetchBoardChats()
-    const known = new Map(chats.map(chat => [chat.id, chat.title]))
+    // All chats can hold only chats that are on none of the other boards.
+    const onBoards = new Set(boards.value.filter(item => item.kind !== 'all').flatMap(item => item.chats.map(chat => chat.id)))
+    const known = new Map(chats.filter(chat => !(kind === 'edit' && isAll.value && onBoards.has(chat.id))).map(chat => [chat.id, chat.title]))
     for (const chat of board.value?.chats ?? []) if (!known.has(chat.id)) known.set(chat.id, chat.title)
     chatOptions.value = [...known.entries()].map(([value, label]) => ({ value, label }))
   } catch (error: any) {
@@ -111,7 +115,7 @@ async function saveForm() {
       await loadLists()
       selected.value = `board:${made.id}`
     } else if (board.value) {
-      await editChatBoard(board.value.id, { name: formName.value.trim(), chats: formChats.value })
+      await editChatBoard(board.value.id, isAll.value ? { chats: formChats.value } : { name: formName.value.trim(), chats: formChats.value })
       await loadLists()
       await loadBoard()
     }
@@ -178,13 +182,13 @@ async function removeBoard() {
           <div class="boards-main__actions">
             <NButton size="small" quaternary :loading="loading" @click="loadBoard">{{ t('chatBoard.refresh') }}</NButton>
             <NButton size="small" data-testid="board-edit" @click="openForm('edit')">{{ t('chatBoard.editBoard') }}</NButton>
-            <NPopconfirm @positive-click="removeBoard">
+            <NPopconfirm v-if="!isAll" @positive-click="removeBoard">
               <template #trigger><NButton size="small" quaternary>{{ t('chatBoard.deleteBoard') }}</NButton></template>
               {{ t('chatBoard.deleteConfirm') }}
             </NPopconfirm>
           </div>
         </header>
-        <p class="boards-muted">{{ t('chatBoard.hint') }}</p>
+        <p class="boards-muted">{{ isAll ? t('chatBoard.allHint') : t('chatBoard.hint') }}<template v-if="isAll && board.off?.length"> · {{ t('chatBoard.offCount', { n: board.off.length }) }}</template></p>
         <div class="boards-lanes" role="group" :aria-label="t('chatBoard.allChats')">
           <button type="button" class="boards-chip" :aria-pressed="lane === null" @click="lane = null">{{ t('chatBoard.allChats') }}</button>
           <button
@@ -238,7 +242,7 @@ async function removeBoard() {
     >
       <label class="boards-field">
         <span>{{ t('chatBoard.name') }}</span>
-        <NInput v-model:value="formName" :maxlength="60" :placeholder="t('chatBoard.namePlaceholder')" data-testid="board-form-name" />
+        <NInput v-model:value="formName" :maxlength="60" :disabled="editing === 'edit' && isAll" :placeholder="t('chatBoard.namePlaceholder')" data-testid="board-form-name" />
       </label>
       <label class="boards-field">
         <span>{{ t('chatBoard.chats') }}</span>

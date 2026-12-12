@@ -30,7 +30,6 @@ const me = { id: 'u1', role: 'user' }
 describe('chat board', () => {
   it('TestChatBoard_onlyBoardsThePersonMakesAndChatsTheyPutOnThem', () => {
     const { board } = setup()
-    expect(() => board.tool('read', { sessionId: 'life' }, me)).toThrow(/on no board/)
     const games = (board.person('create', { name: 'Games', chats: ['life', 'dnd'] }, me) as any).board
     expect(games).toMatchObject({ name: 'Games', chats: [{ id: 'life', title: 'Auto-Life' }, { id: 'dnd', title: 'D&D kit' }], cards: 0 })
     expect(() => board.person('create', { name: 'games' }, me)).toThrow(/already have/)
@@ -41,6 +40,32 @@ describe('chat board', () => {
     expect(view.board.name).toBe('Games')
     expect(view.lanes.map((lane: any) => lane.title)).toEqual(['Auto-Life', 'D&D kit'])
     expect((board.person('chats', {}, me) as any).chats.map((chat: any) => chat.id)).toEqual(['life', 'dnd', 'lone'])
+    expect(() => board.person('create', { name: 'all chats' }, me)).toThrow(/pick another name/)
+  })
+
+  it('TestChatBoard_allChatsHoldsEveryChatOnNoOtherBoard', () => {
+    const { board } = setup()
+    // Before any board, every chat is on All chats.
+    expect((board.person('boards', {}, me) as any).boards).toEqual([
+      { id: 'all-u1', name: 'All chats', kind: 'all', chats: [{ id: 'life', title: 'Auto-Life' }, { id: 'dnd', title: 'D&D kit' }, { id: 'lone', title: 'Not on a board' }], off: [], cards: 0 },
+    ])
+    board.tool('add', { sessionId: 'lone', title: 'Tidy notes' }, me)
+    // A chat put on a board leaves All chats; its lane there shows only its cards.
+    board.person('create', { name: 'Games', chats: ['life'] }, me)
+    const all = (board.person('boards', {}, me) as any).boards[0]
+    expect(all.chats.map((chat: any) => chat.id)).toEqual(['dnd', 'lone'])
+    expect((board.tool('boards', { sessionId: 'life' }, me) as any).boards.map((item: any) => item.name)).toEqual(['Games'])
+    const view = board.tool('read', { sessionId: 'dnd' }, me) as any
+    expect(view.board).toMatchObject({ name: 'All chats', kind: 'all', chats: 2 })
+    expect(view.lanes.map((lane: any) => lane.title)).toEqual(['D&D kit', 'Not on a board'])
+    // Taken off: it has no board until put back.
+    board.person('edit', { board: 'all-u1', off: ['dnd'] }, me)
+    expect(() => board.tool('read', { sessionId: 'dnd' }, me)).toThrow(/on no board/)
+    expect((board.person('boards', {}, me) as any).boards[0].off).toEqual([{ id: 'dnd', title: 'D&D kit' }])
+    board.person('edit', { board: 'All chats', chats: ['dnd', 'lone'] }, me)
+    expect((board.tool('read', { sessionId: 'dnd' }, me) as any).board.name).toBe('All chats')
+    expect(() => board.person('delete', { board: 'all-u1' }, me)).toThrow(/can't be deleted/)
+    expect(() => board.person('edit', { board: 'all-u1', name: 'Mine' }, me)).toThrow(/can't be renamed/)
   })
 
   it('TestChatBoard_eachChatWritesItsOwnLaneAndReadsAll', () => {
@@ -75,7 +100,7 @@ describe('chat board', () => {
     expect((board.person('edit', { board: 'Games', name: 'Games 2', chats: ['life', 'dnd'] }, me) as any).board.chats).toHaveLength(2)
     expect((board.person('add', { board: 'Games 2', lane: 'dnd', title: 'Check 97 tests' }, me) as any).card).toMatchObject({ lane: 'dnd', stage: 'next' })
     // Someone else sees none of it.
-    expect((board.person('boards', {}, { id: 'u2' }) as any).boards).toEqual([])
+    expect((board.person('boards', {}, { id: 'u2' }) as any).boards.map((item: any) => [item.name, item.chats.length])).toEqual([['All chats', 1]])
     expect(() => board.person('update', { card: 'id2', stage: 'next' }, { id: 'u2' })).toThrow(/No card/)
     board.person('delete', { board: 'Games 2' }, me)
     expect(cards.size).toBe(0)
