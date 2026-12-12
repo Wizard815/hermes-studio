@@ -146,7 +146,16 @@ export function withApprovalsEnv(agentId: string, env: Record<string, string>): 
  * Whether this run's agent asks before acting. A clean room never asks: the
  * agent has full permission inside its container (the container is the limit).
  */
-export function launchAsks(launch: { agentId: string; command: string; approvalRequired?: boolean; sessionId?: string }): boolean {
+export function launchAsks(launch: { agentId: string; command: string; approvalRequired?: boolean; sessionId?: string; permissionMode?: string }): boolean {
   if (parseCleanRoomCommand(launch.command)) return false
-  return launch.approvalRequired === true || chatApprovalMode(launch.agentId, launch.sessionId) !== 'auto'
+  return launch.approvalRequired === true || launchApprovalMode(launch) !== 'auto'
+}
+
+/**
+ * The mode a run's agent works in: the chat's Full Access switch (upstream's
+ * permission mode) is "auto"; otherwise the chat's own mode (`/yolo`) or the agent's.
+ */
+export function launchApprovalMode(launch: { agentId: string; sessionId?: string; permissionMode?: string }): AgentApprovalMode {
+  if (launch.permissionMode === 'full_access') return 'auto'
+  return chatApprovalMode(launch.agentId, launch.sessionId)
 }

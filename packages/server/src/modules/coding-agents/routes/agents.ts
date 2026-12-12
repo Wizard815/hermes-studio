@@ -1,6 +1,7 @@
-import { requireAdmin, requireSuperAdmin } from '../../studio/public/auth'
+import { requireAdmin, requireAgentAccountLogin, requireSuperAdmin } from '../../studio/public/auth'
 import Router from '@koa/router'
 import * as ctrl from '../controllers/agents'
+import * as telemetry from '../controllers/account-telemetry'
 import { models } from '../controllers/models'
 import * as presets from '../controllers/dsh-agent-presets'
 import * as plugins from '../controllers/dsh-plugins'
@@ -32,6 +33,12 @@ codingAgentRoutes.post('/api/coding-agents/cleanroom/sessions/:sessionId/check',
 codingAgentRoutes.get('/api/coding-agents/cleanroom/sessions/:sessionId/egress', requireAdmin, ctrl.cleanRoomEgress)
 codingAgentRoutes.get('/api/coding-agents/approvals', requireAdmin, ctrl.approvals)
 codingAgentRoutes.put('/api/coding-agents/approvals', requireSuperAdmin, ctrl.setApprovals)
+codingAgentRoutes.get('/api/coding-agents/telemetry', requireAdmin, telemetry.telemetry)
+codingAgentRoutes.get('/api/coding-agents/login/:sessionId', requireAgentAccountLogin, telemetry.pollLogin)
+codingAgentRoutes.post('/api/coding-agents/login/:sessionId/input', requireAgentAccountLogin, telemetry.submitLoginInput)
+codingAgentRoutes.delete('/api/coding-agents/login/:sessionId', requireAgentAccountLogin, telemetry.cancelLogin)
+codingAgentRoutes.post('/api/coding-agents/:id/login', requireAgentAccountLogin, telemetry.startLogin)
+
 codingAgentRoutes.get('/api/coding-agents/update-policies', requireAdmin, ctrl.updatePolicies)
 codingAgentRoutes.put('/api/coding-agents/:id/update-policy', requireAdmin, ctrl.setUpdatePolicy)
 codingAgentRoutes.get('/api/coding-agents', ctrl.status)

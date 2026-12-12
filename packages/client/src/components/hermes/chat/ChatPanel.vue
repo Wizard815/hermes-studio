@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { getCleanRoomStatus } from '@/api/coding-agents'
-import { agentSupportsSurface } from "@/utils/agent-catalog"
+import { agentSupportsSurface, agentSupportsAskPermission, agentSupportsSessionModelSwitching } from "@/utils/agent-catalog"
 import { agentMetadata, isNativeCodingAgent, isGlobalOnlyCodingAgent, isPluginAgentId } from '@/utils/agent-catalog'
 import { herdrCanOpenChat } from '@/mission/useFolders'
 import { openChatInHerdr, returnChatToStudio } from '@/utils/mission-url'
@@ -91,6 +91,8 @@ import ChatToolsPanel from "./ChatToolsPanel.vue";
 import SubagentStreamPanel from "./SubagentStreamPanel.vue";
 import { chatSessionAgentAvatar } from "@/utils/chat-agent-avatar";
 import { isHermesSession } from "@/utils/hermes/session-agent";
+import { isDirectChatPermissionSurface } from '../../../../../shared/agent-permission';
+import type { AgentPermissionMode } from '@/api/studio/agents';
 import { buildVisibleSessionCategoryGroups, categoryPathLabel, categorySubtreeIds, partitionRecentSessions } from "./session-category-groups";
 import { buildSessionCategoryMenuChildren, resolveRecentSessionCategoryLabel } from "./session-category-menu";
 import { buildActiveSessionMenuOptions, buildSessionContextMenuOptions, renderSessionMenuIcon, withHerdrMenuGroup } from "./session-menu-options";
@@ -1192,6 +1194,14 @@ const activeSessionUsesGlobalCodingAgentConfig = computed(() => {
   const session = chatStore.activeSession;
   return session?.codingAgentMode === "global" && Boolean(session.codingAgentId || session.source === "coding_agent");
 });
+const activeSessionCodingAgentId = computed<CodingAgentId>(() => {
+  const id = chatStore.activeSession?.codingAgentId || chatStore.activeSession?.agent || "codex";
+  return (agentMetadata(id)?.id || id) as CodingAgentId;
+});
+const activeSessionCanSwitchModel = computed(() =>
+  !activeSessionUsesGlobalCodingAgentConfig.value ||
+  agentSupportsSessionModelSwitching(activeSessionCodingAgentId.value),
+);
 
 const activeSessionModelLabel = computed(() => {
   const session = chatStore.activeSession;
@@ -1296,17 +1306,19 @@ function handleNewChatEscape(event: KeyboardEvent) {
 
 watch(() => router.currentRoute.value.fullPath, () => closeNewChatPage());
 const NEW_CHAT_AGENT_STORAGE_KEY = "hermes_new_chat_agent_v1";
+const DEFAULT_NEW_CHAT_AGENT = "ekko-agent";
 function loadNewChatAgent(): "hermes" | ChatCodingAgentId {
   try {
     const saved = localStorage.getItem(NEW_CHAT_AGENT_STORAGE_KEY);
-    return isPluginAgentId(saved) ? saved : AGENT_OPTIONS.find(option => option.value === saved)?.value || AGENT_OPTIONS[0].value;
+    return isPluginAgentId(saved) ? saved : AGENT_OPTIONS.find(option => option.value === saved)?.value || DEFAULT_NEW_CHAT_AGENT;
   } catch {
-    return AGENT_OPTIONS[0].value;
+    return DEFAULT_NEW_CHAT_AGENT;
   }
 }
 let preferredNewChatAgent = loadNewChatAgent();
 const newChatAgent = ref<"hermes" | ChatCodingAgentId>(preferredNewChatAgent);
 const newChatAgentMode = ref<"global" | "scoped">("scoped");
+const newChatPermissionMode = ref<"full_access" | "ask">("ask");
 const newChatProfile = ref<string>("default");
 const newChatProvider = ref<string>("");
 const newChatModel = ref<string>("");
@@ -1455,8 +1467,13 @@ const mostRecentDefaultWorkspace = computed(() => {
 
 const newChatAgentAvailability = ref<AgentAvailabilitySnapshot | null>(null);
 const newChatAgentOptions = computed(() => AGENT_OPTIONS.filter(option =>
-  agentInstallationState(newChatAgentAvailability.value, option.value) === "installed" && agentSupportsSurface(option.value, 'chat'),
+  option.value === DEFAULT_NEW_CHAT_AGENT
+    || (agentInstallationState(newChatAgentAvailability.value, option.value) === "installed" && agentSupportsSurface(option.value, 'chat')),
 ));
+
+function selectPreferredNewChatAgent() {
+  newChatAgent.value = newChatAgentOptions.value.find(option => option.value === preferredNewChatAgent)?.value || DEFAULT_NEW_CHAT_AGENT;
+}
 
 const newChatApiModeOptions = computed(() => [
   { label: t("codingAgents.protocolOpenAiChat"), value: "chat_completions" },
@@ -1474,6 +1491,48 @@ function handleNewChatLaunchModeKeydown(event: KeyboardEvent) {
   handleNewChatLaunchModeChange(event.key === "End" || (event.key !== "Home" && newChatAgentMode.value !== "global"));
   const group = event.currentTarget as HTMLElement;
   nextTick(() => group.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus());
+}
+
+const newChatSupportsAskPermission = computed(() => agentSupportsAskPermission(newChatAgent.value));
+const effectiveNewChatPermissionMode = computed<"full_access" | "ask">(() =>
+  chatStore.runtimeMode === "global_agent"
+    ? "full_access"
+    : newChatPermissionMode.value === "ask" && newChatSupportsAskPermission.value
+      ? "ask"
+      : "full_access",
+);
+
+function handleNewChatPermissionModeChange(mode: "full_access" | "ask") {
+  if (newChatLoading.value) return;
+  if (mode === "ask" && !newChatSupportsAskPermission.value) return;
+  newChatPermissionMode.value = mode;
+}
+
+const permissionSaves = ref(new Set<string>());
+const activePermissionSession = computed(() => {
+  const session = chatStore.activeSession;
+  if (chatStore.runtimeMode !== "default" || !session || session.botType || /^person-(main|task)-/.test(session.id)) return null;
+  return isDirectChatPermissionSurface(session.source) ? session : null;
+});
+const activeSupportsAskPermission = computed(() => {
+  const session = activePermissionSession.value;
+  return !!session && agentSupportsAskPermission(session.codingAgentId || session.agent || (session.source === "builtin_agent" ? "ekko-agent" : "hermes"));
+});
+const savingActivePermission = computed(() => !!activePermissionSession.value && permissionSaves.value.has(activePermissionSession.value.id));
+
+async function changeActivePermissionMode(mode: AgentPermissionMode) {
+  const session = activePermissionSession.value;
+  if (!session || savingActivePermission.value || (session.permissionMode || "ask") === mode) return;
+  permissionSaves.value.add(session.id);
+  try {
+    await chatStore.setSessionPermissionMode(session, mode);
+  } catch (error) {
+    if ((error as { status?: number }).status !== 403) {
+      message.error(t("common.saveFailed"));
+    }
+  } finally {
+    permissionSaves.value.delete(session.id);
+  }
 }
 
 function effectiveNewChatMode(
@@ -1568,10 +1627,7 @@ const selectedNewChatNativeModel = computed(() => nativeCatalogModel(newChatNati
 const newChatNativeReasoningEfforts = computed(() => selectedNewChatNativeModel.value?.reasoningEfforts || []);
 const newChatNativeEffortChoices = computed(() => nativeModelEffortChoices(newChatNativeCatalog.value?.models, newChatNativeSelection.value.model));
 const { catalog: activeSessionNativeCatalog } = useCodingAgentModels(
-  () => {
-    const id = chatStore.activeSession?.codingAgentId || chatStore.activeSession?.agent || "codex";
-    return (agentMetadata(id)?.id || id) as CodingAgentId;
-  },
+  () => activeSessionCodingAgentId.value,
   () => !showNewChatPage.value && activeSessionUsesGlobalCodingAgentConfig.value,
   () => chatStore.activeSession?.profile,
 );
@@ -1589,10 +1645,6 @@ const newChatComposerReasoningEffort = computed({
 function nativeModelDisplayName(model: string) {
   return nativeModelLabel(newChatNativeCatalog.value?.models, model, t("codingAgents.nativeModelDefault"));
 }
-const newChatNativeModelGroups = computed<AvailableModelGroup[]>(() => [{
-  provider: `native:${newChatAgent.value}`, label: newChatNativeCatalog.value?.name || newChatAgent.value,
-  base_url: "", api_key: "", models: ["", ...new Set(nativeModelFamilies(newChatNativeCatalog.value?.models).map(model => model.id))],
-}]);
 watch(newChatNativeCatalog, catalog => {
   if (!catalog || !["ready", "empty"].includes(catalog.status)) return;
   const selection = newChatNativeSelection.value;
@@ -1728,8 +1780,7 @@ async function refreshNewChatAgentAvailability(sequence: number) {
     const availability = await fetchAgentAvailabilitySnapshot();
     if (!isCurrentNewChatOptionsLoad(sequence)) return;
     newChatAgentAvailability.value = availability;
-    newChatAgent.value = newChatAgentOptions.value.find(option => option.value === preferredNewChatAgent)?.value
-      || newChatAgentOptions.value[0]?.value || AGENT_OPTIONS[0].value;
+    selectPreferredNewChatAgent();
   } catch {
     if (isCurrentNewChatOptionsLoad(sequence) && !newChatAgentAvailability.value) {
       message.error(t("codingAgents.loadFailed"));
@@ -1780,8 +1831,9 @@ async function openNewChatPage(options: { preserveSidebar?: boolean } = {}) {
   restoringNewChatForm = true;
   newChatApiModeManual.value = saved?.apiModeManual ?? !!saved?.apiMode;
   preferredNewChatAgent = saved?.agent || loadNewChatAgent();
-  newChatAgent.value = preferredNewChatAgent;
+  selectPreferredNewChatAgent();
   newChatAgentMode.value = saved?.mode || "scoped";
+  newChatPermissionMode.value = "ask";
   newChatAgentPreset.value = saved?.agentPreset;
   newChatReasoningEffort.value = saved?.reasoningEffort || "";
   newChatNativeSelections.value = saved?.nativeModels || {};
@@ -1876,6 +1928,7 @@ async function submitNewChat(text: string, attachments?: Attachment[]): Promise<
       agent,
       codingAgentId: newChatAgent.value === "hermes" ? undefined : newChatAgent.value,
       codingAgentMode: source === "coding_agent" || source === "builtin_agent" ? codingAgentMode : undefined,
+      permissionMode: effectiveNewChatPermissionMode.value,
       agentPreset: newChatAgent.value === "dsh" ? newChatAgentPreset.value : undefined,
       workspace: newChatWorkspace.value || null,
       categoryId: newChatCategoryId.value,
@@ -2424,7 +2477,10 @@ async function handleDeleteCategoryConfirm() {
 const canSetContextSessionModel = computed(() =>
   contextSession.value?.source === "cli" ||
   contextSession.value?.source === "builtin_agent" ||
-  (contextSession.value?.source === "coding_agent" && contextSession.value?.codingAgentMode !== "global"),
+  (contextSession.value?.source === "coding_agent" && (
+    contextSession.value?.codingAgentMode !== "global" ||
+    agentSupportsSessionModelSwitching(contextSession.value?.codingAgentId || contextSession.value?.agent || "")
+  )),
 );
 
 const contextMenuOptions = computed(() => buildSessionContextMenuOptions({
@@ -2772,11 +2828,12 @@ const sessionModelProfile = computed<string | null>(() => {
   return session?.profile || null;
 });
 
-const sessionModelSession = computed<Pick<Session, 'profile' | 'provider' | 'model' | 'source' | 'codingAgentId' | 'codingAgentMode' | 'apiMode' | 'agent'> | undefined>(() => {
+const sessionModelSession = computed<Pick<Session, 'profile' | 'provider' | 'model' | 'reasoningEffort' | 'source' | 'codingAgentId' | 'codingAgentMode' | 'apiMode' | 'agent'> | undefined>(() => {
   if (sessionModelIsDraft.value) return {
     profile: newChatProfile.value,
     provider: newChatProvider.value,
     model: newChatModel.value,
+    reasoningEffort: newChatComposerReasoningEffort.value || undefined,
     agent: newChatAgent.value === 'claude-code' ? 'claude' : newChatAgent.value,
     source: isNewChatCodingAgent.value ? 'coding_agent' : 'cli',
     codingAgentId: isNewChatCodingAgent.value ? newChatAgent.value as ChatCodingAgentId : undefined,
@@ -2791,9 +2848,19 @@ const isSessionModelScopedCodingAgent = computed(() =>
   (sessionModelSession.value?.source === "coding_agent" || sessionModelSession.value?.source === "builtin_agent") &&
   sessionModelSession.value?.codingAgentMode !== "global",
 );
+const isSessionModelGlobalCodingAgent = computed(() =>
+  sessionModelIsDraft.value
+    ? isNewChatGlobalCodingAgent.value
+    : Boolean(
+        sessionModelSession.value?.codingAgentMode === "global" &&
+        (sessionModelSession.value.codingAgentId || sessionModelSession.value.source === "coding_agent"),
+      ),
+);
 const sessionModelCodingAgentId = computed<ChatCodingAgentId | undefined>(() =>
   sessionModelSession.value?.codingAgentId ||
-  (sessionModelSession.value?.agent === "claude"
+  (isPluginAgentId(sessionModelSession.value?.agent)
+    ? sessionModelSession.value?.agent
+    : sessionModelSession.value?.agent === "claude"
     ? "claude-code"
       : sessionModelSession.value?.agent === "codex"
         ? "codex"
@@ -2810,6 +2877,46 @@ const sessionModelCodingAgentId = computed<ChatCodingAgentId | undefined>(() =>
         ? "ekko-agent"
         : undefined),
 );
+const {
+  catalog: pickerSessionNativeCatalog,
+  loading: pickerSessionNativeModelsLoading,
+  refreshFailed: pickerSessionNativeModelsRefreshFailed,
+  reload: reloadPickerSessionNativeModels,
+} = useCodingAgentModels(
+  () => (sessionModelCodingAgentId.value || "codex") as CodingAgentId,
+  () => showSessionModelPicker.value && !sessionModelIsDraft.value && isSessionModelGlobalCodingAgent.value,
+  () => sessionModelSession.value?.profile,
+);
+const sessionModelNativeAgent = computed(() =>
+  sessionModelIsDraft.value ? newChatAgent.value : (sessionModelCodingAgentId.value || "codex"),
+);
+const sessionModelNativeCatalog = computed(() =>
+  sessionModelIsDraft.value ? newChatNativeCatalog.value : pickerSessionNativeCatalog.value,
+);
+const sessionModelNativeModelsLoading = computed(() =>
+  sessionModelIsDraft.value ? newChatNativeModelsLoading.value : pickerSessionNativeModelsLoading.value,
+);
+const sessionModelNativeModelsRefreshFailed = computed(() =>
+  sessionModelIsDraft.value ? newChatNativeModelsRefreshFailed.value : pickerSessionNativeModelsRefreshFailed.value,
+);
+function reloadSessionModelNativeModels(refresh = false) {
+  return sessionModelIsDraft.value ? reloadNewChatNativeModels(refresh) : reloadPickerSessionNativeModels(refresh);
+}
+const sessionModelNativeGroups = computed<AvailableModelGroup[]>(() => [{
+  provider: `native:${sessionModelNativeAgent.value}`,
+  label: sessionModelNativeCatalog.value?.name || sessionModelNativeAgent.value,
+  base_url: "",
+  api_key: "",
+  models: ["", ...new Set(nativeModelFamilies(sessionModelNativeCatalog.value?.models).map(model => model.id))],
+}]);
+function sessionModelNativeDisplayName(model: string) {
+  return nativeModelLabel(sessionModelNativeCatalog.value?.models, model, t("codingAgents.nativeModelDefault"));
+}
+watch(pickerSessionNativeCatalog, catalog => {
+  if (!showSessionModelPicker.value || sessionModelIsDraft.value || !isSessionModelGlobalCodingAgent.value) return;
+  if (!catalog || !["ready", "empty"].includes(catalog.status)) return;
+  sessionModelValue.value = nativeModelPickerId(catalog.models, sessionModelSession.value?.model || "");
+});
 const isSessionModelHermes = computed(() =>
   isHermesSession(sessionModelSession.value),
 );
@@ -2857,7 +2964,22 @@ async function openSessionModelPicker(sessionId: string | null, event?: MouseEve
   if (
     requestedSession?.codingAgentMode === "global" &&
     Boolean(requestedSession.codingAgentId || requestedSession.source === "coding_agent")
-  ) return;
+  ) {
+    const rawAgent = requestedSession.codingAgentId || requestedSession.agent || "";
+    const agentId = (agentMetadata(rawAgent)?.id || rawAgent) as CodingAgentId;
+    if (!agentSupportsSessionModelSwitching(agentId)) return;
+    sessionModelSessionId.value = sessionId;
+    sessionModelIsDraft.value = false;
+    const catalogModels = sessionId === chatStore.activeSession?.id
+      ? activeSessionNativeCatalog.value?.models
+      : pickerSessionNativeCatalog.value?.models;
+    sessionModelValue.value = nativeModelPickerId(catalogModels, requestedSession.model || "");
+    sessionModelProvider.value = `native:${agentId}`;
+    pendingSessionModelSwitch.value = null;
+    showSessionModelModeModal.value = false;
+    showSessionModelPicker.value = true;
+    return;
+  }
   if (appStore.modelGroups.length === 0 && appStore.profileModelGroups.length === 0) {
     await appStore.loadModels();
   }
@@ -2889,7 +3011,7 @@ async function openSessionModelPicker(sessionId: string | null, event?: MouseEve
 }
 
 function handleHeaderModelClick(event: MouseEvent) {
-  if (activeSessionUsesGlobalCodingAgentConfig.value) return;
+  if (!activeSessionCanSwitchModel.value) return;
   const sessionId = chatStore.activeSession?.id;
   if (!sessionId) {
     openNewChatPage();
@@ -2937,6 +3059,32 @@ async function applySessionModelSwitch(model: string, provider: string, apiMode?
     return;
   }
   if (!sessionModelSessionId.value) return;
+  if (isSessionModelGlobalCodingAgent.value) {
+    const catalog = sessionModelNativeCatalog.value;
+    if (model && !catalog?.models.some(entry => entry.id === model && !entry.hidden)) return;
+    const currentModel = sessionModelSession.value?.model || "";
+    const currentEffort = sessionModelSession.value?.reasoningEffort || "";
+    const sameFamily = model === nativeModelPickerId(catalog?.models, currentModel);
+    const nextSelection = model && sameFamily
+      ? selectNativeModelEffort(catalog?.models, model, currentEffort)
+      : { model, reasoningEffort: model ? nativeCatalogModel(catalog?.models, model)?.reasoningEffort || "" : "" };
+    sessionModelSwitching.value = true;
+    try {
+      const ok = await chatStore.switchSessionModel(nextSelection.model, "", sessionModelSessionId.value, undefined, nextSelection.reasoningEffort);
+      if (ok) {
+        sessionModelValue.value = nativeModelPickerId(catalog?.models, nextSelection.model);
+        pendingSessionModelSwitch.value = null;
+        showSessionModelModeModal.value = false;
+        showSessionModelPicker.value = false;
+        message.success(t("chat.modelSet"));
+      } else {
+        message.error(t("chat.modelSetFailed"));
+      }
+    } finally {
+      sessionModelSwitching.value = false;
+    }
+    return;
+  }
   sessionModelSwitching.value = true;
   try {
     const ok = await chatStore.switchSessionModel(model, provider, sessionModelSessionId.value, apiMode);
@@ -3599,9 +3747,9 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
 
     <ModelCascader
       v-model:show="showSessionModelPicker"
-      :groups="sessionModelIsDraft && isNewChatGlobalCodingAgent ? newChatNativeModelGroups : sessionModelAllGroups"
-      :custom-models="sessionModelIsDraft && isNewChatGlobalCodingAgent ? {} : undefined"
-      :display-name="sessionModelIsDraft && isNewChatGlobalCodingAgent ? nativeModelDisplayName : undefined"
+      :groups="isSessionModelGlobalCodingAgent ? sessionModelNativeGroups : sessionModelAllGroups"
+      :custom-models="isSessionModelGlobalCodingAgent ? {} : undefined"
+      :display-name="isSessionModelGlobalCodingAgent ? sessionModelNativeDisplayName : undefined"
       :allow-moa="isSessionModelHermes"
       :provider="sessionModelProvider"
       :model="sessionModelValue"
@@ -3614,13 +3762,13 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
       <template #empty>
         <NButton v-if="sessionModelIsDraft" size="small" quaternary @click="openNewChatModelSettings">{{ t('models.noProviderPromptAction') }}</NButton>
       </template>
-      <template v-if="sessionModelIsDraft && isNewChatGlobalCodingAgent" #footer>
-        <div class="native-model-catalog-status" :aria-busy="newChatNativeModelsLoading">
-          <span v-if="newChatNativeModelsLoading && !newChatNativeCatalog">{{ t('common.loading') }}</span>
-          <span v-else-if="newChatNativeModelsRefreshFailed && newChatNativeCatalog && ['ready', 'empty'].includes(newChatNativeCatalog.status)">{{ t('codingAgents.nativeModelsRefreshFailed') }}</span>
-          <span v-else-if="!newChatNativeModelsLoading && (!newChatNativeCatalog || !['ready', 'empty'].includes(newChatNativeCatalog.status))">{{ t('codingAgents.nativeModelsFailed') }}</span>
-          <span v-else-if="newChatNativeCatalog?.status === 'empty'">{{ t('models.noModels') }}</span>
-          <NButton size="small" quaternary :aria-label="t('codingAgents.refresh')" :loading="newChatNativeModelsLoading" :disabled="newChatNativeModelsLoading" @click="reloadNewChatNativeModels(true)">{{ t('codingAgents.refresh') }}</NButton>
+      <template v-if="isSessionModelGlobalCodingAgent" #footer>
+        <div class="native-model-catalog-status" :aria-busy="sessionModelNativeModelsLoading">
+          <span v-if="sessionModelNativeModelsLoading && !sessionModelNativeCatalog">{{ t('common.loading') }}</span>
+          <span v-else-if="sessionModelNativeModelsRefreshFailed && sessionModelNativeCatalog && ['ready', 'empty'].includes(sessionModelNativeCatalog.status)">{{ t('codingAgents.nativeModelsRefreshFailed') }}</span>
+          <span v-else-if="!sessionModelNativeModelsLoading && (!sessionModelNativeCatalog || !['ready', 'empty'].includes(sessionModelNativeCatalog.status))">{{ t('codingAgents.nativeModelsFailed') }}</span>
+          <span v-else-if="sessionModelNativeCatalog?.status === 'empty'">{{ t('models.noModels') }}</span>
+          <NButton size="small" quaternary :aria-label="t('codingAgents.refresh')" :loading="sessionModelNativeModelsLoading" :disabled="sessionModelNativeModelsLoading" @click="reloadSessionModelNativeModels(true)">{{ t('codingAgents.refresh') }}</NButton>
         </div>
       </template>
     </ModelCascader>
@@ -3785,7 +3933,7 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
             <NewChatPage v-if="showNewChatPage" :title="t('chat.newChatCardTitle')" :subtitle="t('chat.newChatCardSubtitle')">
               <template #cards>
                 <NewChatAgentCards :value="newChatAgent" :options="newChatAgentOptions"
-                  :loading="newChatAgentLoading" :disabled="newChatLoading || newChatAgentLoading"
+                  :loading="newChatAgentLoading" :disabled="newChatLoading"
                   @update:value="handleNewChatAgentChange" />
               </template>
                 <div class="new-chat-config-bar">
@@ -3849,11 +3997,17 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
                 </div>
                 <ChatInput :key="newChatComposerRevision" ref="chatInputRef" draft :send-disabled="!canConfirmNewChat"
                   :draft-config="newChatDraftConfig" v-model:reasoning-effort="newChatComposerReasoningEffort"
+                  :show-permission-action="chatStore.runtimeMode !== 'global_agent'"
+                  :permission-mode="effectiveNewChatPermissionMode"
+                  :permission-disabled="newChatLoading"
+                  :ask-permission-disabled="!newChatSupportsAskPermission"
                   :native-reasoning-efforts="isNewChatGlobalCodingAgent ? newChatNativeReasoningEfforts : undefined"
                   :native-effort-choices="isNewChatGlobalCodingAgent ? newChatNativeEffortChoices : undefined"
                   :submit="submitNewChat" :model-label="newChatModelLabel" :model-disabled="newChatLoading || (!isNewChatGlobalCodingAgent && newChatModelsLoading)"
                   :model-expanded="showSessionModelPicker && sessionModelIsDraft"
-                  :persist-draft="false" :initial-text="composeSeed || initialComposerText" @model-click="openSessionModelPicker(null, $event)" />
+                  :persist-draft="false" :initial-text="composeSeed || initialComposerText"
+                  @update:permission-mode="handleNewChatPermissionModeChange"
+                  @model-click="openSessionModelPicker(null, $event)" />
                 <button v-if="newChatHasNoModels" type="button" class="new-chat-config-hint" @click="openNewChatModelSettings">
                   {{ t('models.noModels') }} · {{ t('models.noProviderPromptAction') }}
                 </button>
@@ -3918,8 +4072,14 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
             <ChatInput
               v-show="!showHerdrCenter"
               ref="chatInputRef"
+              :show-permission-action="!!activePermissionSession"
+              :permission-mode="activePermissionSession?.permissionMode"
+              :ask-permission-disabled="!activeSupportsAskPermission"
+              :permission-disabled="savingActivePermission"
+              :send-disabled="savingActivePermission"
+              @update:permission-mode="changeActivePermissionMode"
               :model-label="activeSessionModelLabel"
-              :model-disabled="activeSessionUsesGlobalCodingAgentConfig"
+              :model-disabled="!activeSessionCanSwitchModel"
               :native-reasoning-efforts="activeSessionUsesGlobalCodingAgentConfig ? activeSessionNativeReasoningEfforts : undefined"
               :native-effort-choices="activeSessionUsesGlobalCodingAgentConfig ? activeSessionNativeEffortChoices : undefined"
               :model-expanded="showSessionModelPicker && !sessionModelIsDraft && sessionModelSessionId === chatStore.activeSessionId"

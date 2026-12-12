@@ -9,7 +9,7 @@
 一个插件是独立的 npm/文件目录包，根目录的 `plugin.json` 是唯一插件清单，
 `package.json` 负责包版本、依赖及构建命令。两者版本必须一致，当前 `apiVersion` 为 1。
 至少声明 `server` 或 `client`。入口必须是编译后的 JavaScript；推荐 `.mjs`。
-后端导出 `apply(ctx)`，前端导出 `mount(element, ctx)`，均可返回清理函数。
+后端导出 `apply(ctx)`，普通视图导出 `mount(element, ctx)`，原聊天的页面脚本导出 `mountPage(root, ctx)`。这些入口均可返回清理函数。
 宿主不会提供任意服务端内部模块作为依赖。
 
 ```text
@@ -37,7 +37,7 @@ Desktop 仅允许当前 Studio 主文档持有浏览器连接能力，插件不�
 用户从头像菜单打开「导航栏设置」后，手动添加已启用插件的已注册入口；仅有 `views`、工具、Agent 设置页或 `workspace.sidebar` 不会进入候选列表。
 选择和顺序按 Studio 登录账号保存，独立于 Profile。插件停用、失败或移除注册后入口暂时隐藏，原选择保留；恢复可用后按用户原有顺序显示。`navigation.settings` 保持原有设置侧栏行为。
 两类入口可独立指向同一已声明页面；省略某个列表或设置为空数组，表示该侧栏不展示入口，页面和 Agent 设置按钮仍可用。
-设置侧栏只接受宿主命名线条 icon；主侧栏还可使用包内 PNG/JPEG/WebP/GIF 或 base64 图片，均不得省略 icon 或依赖插件头像回退。
+主侧栏与设置侧栏都接受宿主命名线条 icon、包内 PNG/JPEG/WebP/GIF 或 base64 图片，均不得省略 icon 或依赖插件头像回退。
 命名 icon 清单见 SDK 的 `PLUGIN_ICON_PATHS`。`workspace` 和 `agent-settings` 页面的专属配置侧栏也必须提供命名 `views[].icon`。
 `agent-settings` 使用 `/studio/plugin-agent-settings/:pluginId/:viewId`，同类页面自动组成 Agent 设置导航，返回 Agent 管理；不会自动注册主侧栏或设置侧栏入口。
 `workspace.sidebar` 是可选动态侧栏视图，仅用于 workspace。
@@ -101,6 +101,47 @@ Studio 插件页面可在普通 HTTP 下加载：宿主通道标识使用加密�
 `ctx.ui.selectWorkspace({ current })` 同样通过桥接打开宿主目录选择器，复用目录树、手动路径、账号收藏和最近记录。
 确认只返回 `{ profile, workspace }`，取消返回 null；不自动绑定会话或修改插件配置。收藏是用户显式操作，
 最近记录只在确认后更新。Profile/路由变化或页面销毁会关闭选择器，旧页面不能将结果交给新页面。
+
+## 原聊天中的页面脚本（协议 1）
+
+管理员通过现有插件流程安装并启用声明了页面脚本的插件后，已登录用户打开清单声明的页面时，Studio 自动加载该包的同源 ES 模块。普通聊天和独立聊天窗口使用 `chat`，选中会话的历史详情使用 `history`。加载需要消息根和对应会话、Profile 就绪。脚本资源接口只提供全局安装包的描述和源码，消息继续使用当前账号在会话接口获得的数据。插件详情、历史索引、Person、群聊、全局 Agent、工作流和分享页均不启动页面脚本。
+
+```json
+{
+  "apiVersion": 1, "id": "reasoning-preview", "name": "Reasoning Preview", "version": "1.0.0",
+  "client": "page.js", "permissions": ["page.script"],
+  "pageScript": { "protocol": 1, "pages": ["chat", "history"], "targets": ["reasoning", "activity", "tool"] }
+}
+```
+
+`client` 指向单个已编译的包内 ES 模块，最大 256 KiB。页面脚本可以单独打包，已有插件也可以在同一个 `client` 模块导出 `mountPage` 和普通视图的 `mount`。宿主按所在页面调用对应函数，服务端入口照常加载。模块顶层应只定义共享逻辑，在各自的挂载函数中注册交互。迁移预发布原型时，请移除清单的 `pageScript.mode`。已有 `mountPage` 入口可复用，旧 worker 的消息处理函数需改写为下列入口。
+
+```js
+export function mountPage(root, ctx) {
+  const doc = root.ownerDocument
+  const details = ctx.own(doc.createElement('details'))
+  const summary = doc.createElement('summary')
+  const body = doc.createElement('p')
+  summary.textContent = '查看推理'
+  details.append(summary, body)
+
+  return ctx.subscribe(({ items }) => {
+    const reasoning = items.findLast(item => item.kind === 'reasoning')
+    if (!reasoning) {
+      details.remove()
+      return
+    }
+    body.textContent = reasoning.text
+    reasoning.element.after(details)
+  })
+}
+```
+
+宿主把真实消息根传给 `mountPage(root, ctx)`，上下文提供 `page`、`sessionId` 和实例级 `signal`。订阅首次收到快照，随后在动画帧内合并变化。每个快照最多列出最近登记的 128 个匹配节点，每段 `text` 提供最多末尾 4096 个 UTF-16 代码单元。节点含 `handle`、`kind` 与真实 `element`。插件可直接在原生思考状态、可见推理详情和工具行上绑定交互、改变展示。虚拟行重用时元素可能相同而句柄已变，插件应根据最新快照清理旧控件。历史详情提供已保存并渲染的内容，推理数据取决于会话实际提供的可见片段。
+
+切换会话、Profile、页面，隐藏标签页或身份失效时，宿主中止实例信号、运行同步返回的清理函数，并移除 `ctx.own(node)` 登记的节点及执行 iframe。插件自建监听可传入 `{ signal: ctx.signal }`，自定义全局样式或原生元素时需在清理函数中还原。宿主通过插件变更通知发现启停，活动实例另每 8 秒核对包版本实例。无匹配包时，页面初始发现结束后没有页面脚本轮询、DOM 观察器或更新帧。
+
+所有页面脚本与 Studio 同源，可访问页面、浏览器存储及当前账号可调用的同源接口。`pages` 控制启动位置，`targets` 筛选快照。执行 iframe 用于管理模块生命周期。插件间的 DOM 冲突、未登记的全局改动、已经发送的数据和阻塞主线程的代码超出宿主清理能力。
 
 ## 权限与数据
 
@@ -182,3 +223,109 @@ BOT 业务与 `host.agents` 的执行引擎目录分别归属；创建 BOT 仍�
 
 无效已安装清单保持失败状态，可从插件中心更新或卸载；缺失权限元数据不会使整个页面崩溃。
 宿主不把旧字段转换为新契约，启用前必须通过当前清单校验。
+
+## 插件名称、描述与入口国际化
+
+保留 `name`、`description`、`views[].title` 和可选导航 `title` 的字符串作为旧宿主与旧插件兼容值。
+新版 SDK 项目必须覆盖 `PLUGIN_LOCALES` 中 Studio 支持的全部语言，逐种提供 `name`、`description`，并用 `views: {viewId: title}` 翻译每个页面。
+独立声明了导航 title 时，还须提供 `navigation: {main?: {viewId: title}, settings?: {viewId: title}}`；省略导航 title 时沿用本语言的页面标题。
+其他语言可按 BCP 47 代码增加，显示按完整语言代码、基础语言、英文、原字符串依次回退。安装目录、插件 ID、视图 ID、数据与权限不随语言变化。
+Studio 的插件中心、详情、页面标题与两类侧栏统一使用这些翻译；插件内容仍须根据 `ctx.locale` 自行国际化，切换语言会重新挂载。
+没有 i18n 或只覆盖旧语言集的已发布插件仍可安装、启用和更新，原名称、描述、图标与入口保持可用。升级 SDK 时一起补齐翻译；新版项目的 harness:check/prepack 检查为必需项。
+
+```json
+{
+  "name": "Version Preview",
+  "description": "Preview Studio versions with isolated source, data and services.",
+  "i18n": {
+    "en": {
+      "name": "Version Preview",
+      "description": "Preview Studio versions with isolated source, data and services.",
+      "views": {
+        "preview": "Version Preview"
+      }
+    },
+    "zh": {
+      "name": "版本预览",
+      "description": "独立预览 Studio 版本，自动管理源码、数据目录与运行服务。",
+      "views": {
+        "preview": "版本预览"
+      }
+    },
+    "zh-TW": {
+      "name": "版本預覽",
+      "description": "獨立預覽 Studio 版本，自動管理原始碼、資料目錄與執行服務。",
+      "views": {
+        "preview": "版本預覽"
+      }
+    },
+    "ja": {
+      "name": "バージョンプレビュー",
+      "description": "ソースコード、データ、サービスを分離して Studio の各バージョンをプレビューします。",
+      "views": {
+        "preview": "バージョンプレビュー"
+      }
+    },
+    "ko": {
+      "name": "버전 미리보기",
+      "description": "소스 코드, 데이터 및 서비스를 격리해 Studio 버전을 미리 봅니다.",
+      "views": {
+        "preview": "버전 미리보기"
+      }
+    },
+    "fr": {
+      "name": "Aperçu de version",
+      "description": "Prévisualisez les versions de Studio avec du code source, des données et des services isolés.",
+      "views": {
+        "preview": "Aperçu de version"
+      }
+    },
+    "es": {
+      "name": "Vista previa de versión",
+      "description": "Previsualiza versiones de Studio con código, datos y servicios aislados.",
+      "views": {
+        "preview": "Vista previa de versión"
+      }
+    },
+    "de": {
+      "name": "Versionsvorschau",
+      "description": "Studio-Versionen mit getrenntem Quellcode, eigenen Daten und Diensten in der Vorschau ausführen.",
+      "views": {
+        "preview": "Versionsvorschau"
+      }
+    },
+    "pt": {
+      "name": "Prévia de versão",
+      "description": "Visualize versões do Studio com código-fonte, dados e serviços isolados.",
+      "views": {
+        "preview": "Prévia de versão"
+      }
+    },
+    "ru": {
+      "name": "Предпросмотр версий",
+      "description": "Предварительный просмотр версий Studio с изолированными исходным кодом, данными и службами.",
+      "views": {
+        "preview": "Предпросмотр версий"
+      }
+    },
+    "ar": {
+      "name": "معاينة الإصدار",
+      "description": "عاين إصدارات Studio باستخدام شيفرة مصدرية وبيانات وخدمات معزولة.",
+      "views": {
+        "preview": "معاينة الإصدار"
+      }
+    },
+    "tr": {
+      "name": "Sürüm önizlemesi",
+      "description": "Studio sürümlerini yalıtılmış kaynak kodu, veri ve hizmetlerle önizleyin.",
+      "views": {
+        "preview": "Sürüm önizlemesi"
+      }
+    }
+  }
+}
+```
+
+插件市场列表支持可选的 i18n 名称/描述元数据，旧目录与旧条目仍显示原字段。修改名称、描述或翻译时也应增加插件版本，使目录同步能够识别新清单。
+
+Studio 与 SDK 共用 `PLUGIN_LOCALES` 语言清单，当前包含 en、zh、zh-TW、ja、ko、fr、es、de、pt、ru、ar、tr 共 12 种。新项目的名称、描述、全部页面和显式导航标题必须逐种提供；缺少任一项即检查失败，不能以英文回退代替翻译。回退仅用于旧插件、旧语言集或未知语言的运行兼容。创建模板同时提供全部语言的描述、设置标题与保存文案。插件文档自动使用 ctx.locale 设置 lang/dir，阿拉伯语为 RTL。
