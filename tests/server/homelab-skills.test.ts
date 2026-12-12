@@ -21,7 +21,7 @@ import { validateSkillContent } from '../../packages/ekko-agent/src/tools/skills
 const BUNDLE = resolve(__dirname, '../../packages/homelab-skills')
 const SCRIPT = join(BUNDLE, 'look-before-build/scripts/awesome_search.py')
 const FIXTURE = resolve(__dirname, '../fixtures/awesome-sample.md')
-const EXPECTED = ['caveman', 'caveman-commit', 'caveman-review', 'code-map', 'emoji', 'immich', 'look-before-build', 'megacave', 'repo-pack', 'sandbox', 'to-markdown', 'ultracave']
+const EXPECTED = ['bash-batch', 'caveman', 'caveman-commit', 'caveman-review', 'code-map', 'emoji', 'immich', 'look-before-build', 'megacave', 'repo-pack', 'sandbox', 'to-markdown', 'ultracave']
 
 let dir = ''
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'homelab-skills-')) })

@@ -17,7 +17,7 @@ import {
 
 export const HOMELAB_SKILLS_ENV = 'STUDIO_HOMELAB_SKILLS'
 export const HOMELAB_SKILLS_CATEGORY = 'homelab-skills'
-const CATEGORY_DESCRIPTION = 'Homelab skills (bundled): look before you build, repo packing, file to Markdown, code map, sandboxes and the caveman voice. Installed once by Studio.\n'
+const CATEGORY_DESCRIPTION = 'Homelab skills (bundled): look before you build, repo packing, file to Markdown, code map, shell batching, sandboxes and the caveman voice. Installed once by Studio.\n'
 
 export function resolveHomelabSkillsSourceDir(env: NodeJS.ProcessEnv = process.env, baseDir = __dirname): string {
   const override = env.STUDIO_HOMELAB_SKILLS_DIR?.trim()
