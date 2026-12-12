@@ -18,6 +18,8 @@ import { chatListMessages } from '../chat-list-messages'
 import { herdrAppMessages } from '../herdr-app-messages'
 import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
+import { chatNotesMessages } from '../chat-notes-messages'
+import { chatBoardMessages } from '../chat-board-messages'
 import { watcherMessages } from '../watcher-messages'
 import { androidMessages } from '../android-messages'
 import { orbMessages } from '../orb-messages'
@@ -66,6 +68,8 @@ export default {
   ...herdrAppMessages['ko'],
   ...commandCenterMessages['ko'],
   ...runLimitsMessages['ko'],
+  ...chatNotesMessages['ko'],
+  ...chatBoardMessages['ko'],
   ...watcherMessages['ko'],
   ...vscodeMessages['ko'],
   ...screenMessages['ko'],
@@ -1647,7 +1651,7 @@ export default {
     copyBubble: '메시지 복사',
     copiedBubble: '복사됨',
     copyFailed: '복사 실패',
-    referenceMessage: '메시지 인용',
+    referenceMessage: '답장',
     cancelReference: '인용 취소',
     playSpeech: '음성 재생',
     pauseSpeech: '일시정지',

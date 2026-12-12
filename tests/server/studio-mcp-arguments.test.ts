@@ -116,8 +116,11 @@ describe('Studio MCP: arguments are checked before Studio is called', () => {
     const out = await mcp.call('ekko_studio_use_chats', { action: 'ask', arguments: { chat: 's2', text: 'Which port?' } })
     expect(out.error).toBe('')
     expect(out.hits).toEqual(['POST /api/studio/chats/messages/ask {"chat":"s2","text":"Which port?","sessionId":""}'])
+    const read = await mcp.call('ekko_studio_use_chats', { action: 'read', arguments: { under: 'this', last: 6 } })
+    expect(read.error).toBe('')
+    expect(read.hits).toEqual(['POST /api/studio/chats/messages/read {"under":"this","last":6,"sessionId":""}'])
     const bad = await mcp.call('ekko_studio_use_chats', { action: 'broadcast' })
-    expect(bad.error).toMatch(/action must be one of: list, ask, send/)
+    expect(bad.error).toMatch(/action must be one of: list, read, ask, send/)
     expect(bad.hits).toEqual([])
   })
 
@@ -127,6 +130,24 @@ describe('Studio MCP: arguments are checked before Studio is called', () => {
     expect(out.hits).toEqual(['POST /api/studio/context/save {"name":"projectX","sessionId":""}'])
     const bad = await mcp.call('ekko_studio_use_context', { action: 'wipe' })
     expect(bad.error).toMatch(/action must be one of: save, restore, list, delete/)
+    expect(bad.hits).toEqual([])
+  })
+
+  it('chat notes actions go to Studio\'s chat notes route with the calling chat, and nothing else', async () => {
+    const out = await mcp.call('ekko_studio_use_chat_notes', { action: 'append', arguments: { label: 'rules', text: 'Short answers.' } })
+    expect(out.error).toBe('')
+    expect(out.hits).toEqual(['POST /api/studio/chat-notes/append {"label":"rules","text":"Short answers.","sessionId":""}'])
+    const bad = await mcp.call('ekko_studio_use_chat_notes', { action: 'wipe' })
+    expect(bad.error).toMatch(/action must be one of: list, set, append, replace, delete/)
+    expect(bad.hits).toEqual([])
+  })
+
+  it('board actions go to Studio\'s chat board route with the calling chat, and nothing else', async () => {
+    const out = await mcp.call('ekko_studio_use_board', { action: 'add', arguments: { title: 'Push commits', stage: 'owner' } })
+    expect(out.error).toBe('')
+    expect(out.hits).toEqual(['POST /api/studio/chat-board/tool/add {"title":"Push commits","stage":"owner","sessionId":""}'])
+    const bad = await mcp.call('ekko_studio_use_board', { action: 'wipe' })
+    expect(bad.error).toMatch(/action must be one of: read, add, update, remove, boards/)
     expect(bad.hits).toEqual([])
   })
 

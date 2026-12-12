@@ -1414,7 +1414,8 @@ function openAttachmentPreview(attachment: Attachment) {
         </div>
       </div>
 
-      <div v-if="activeMessageReference" class="message-reference-preview">
+      <div v-if="activeMessageReference" class="message-reference-preview" data-testid="message-reference-preview">
+        <span class="message-reference-label">{{ t('chatNotes.replyingTo') }}</span>
         <svg class="message-reference-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="9 14 4 9 9 4" />
           <path d="M20 20v-7a4 4 0 0 0-4-4H4" />
@@ -2659,6 +2660,11 @@ function openAttachmentPreview(attachment: Attachment) {
   border-radius: $radius-md;
   background: rgba(var(--accent-primary-rgb), 0.06);
   cursor: default;
+}
+
+.message-reference-label {
+  flex-shrink: 0;
+  font-weight: 600;
 }
 
 .message-reference-icon {

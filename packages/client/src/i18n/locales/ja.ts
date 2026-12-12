@@ -18,6 +18,8 @@ import { chatListMessages } from '../chat-list-messages'
 import { herdrAppMessages } from '../herdr-app-messages'
 import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
+import { chatNotesMessages } from '../chat-notes-messages'
+import { chatBoardMessages } from '../chat-board-messages'
 import { watcherMessages } from '../watcher-messages'
 import { androidMessages } from '../android-messages'
 import { orbMessages } from '../orb-messages'
@@ -66,6 +68,8 @@ export default {
   ...herdrAppMessages['ja'],
   ...commandCenterMessages['ja'],
   ...runLimitsMessages['ja'],
+  ...chatNotesMessages['ja'],
+  ...chatBoardMessages['ja'],
   ...watcherMessages['ja'],
   ...vscodeMessages['ja'],
   ...screenMessages['ja'],
@@ -1647,7 +1651,7 @@ export default {
     copyBubble: 'メッセージをコピー',
     copiedBubble: 'コピーしました',
     copyFailed: 'コピーに失敗しました',
-    referenceMessage: 'メッセージを引用',
+    referenceMessage: '返信',
     cancelReference: '引用を解除',
     playSpeech: '音声を読み上げ',
     pauseSpeech: '一時停止',

@@ -172,6 +172,43 @@ export const SESSION_UPLOADS_INDEXES = {
 
 export const SESSION_CATEGORIES_TABLE = 'session_categories'
 
+/** Chat boards (docs/chat-board.md): boards the person makes and puts chats on. */
+export const CHAT_BOARDS_TABLE = 'chat_boards'
+export const CHAT_BOARDS_SCHEMA: Record<string, string> = {
+  id: 'TEXT PRIMARY KEY',
+  /** The person who made it; only their chats can be on it. */
+  owner: 'TEXT NOT NULL',
+  name: 'TEXT NOT NULL',
+  /** 'board': one the person made; 'all': the All chats board (every chat on no other board). */
+  kind: "TEXT NOT NULL DEFAULT 'board'",
+  /** JSON list of chat ids: each has a lane, only it edits its cards. For 'all': the chats taken off it. */
+  members: "TEXT NOT NULL DEFAULT '[]'",
+  created_at: 'INTEGER NOT NULL',
+}
+export const CHAT_BOARDS_INDEXES: Record<string, string> = {
+  idx_chat_boards_owner: 'CREATE INDEX IF NOT EXISTS idx_chat_boards_owner ON chat_boards(owner)',
+}
+export const CHAT_BOARD_CARDS_TABLE = 'chat_board_cards'
+export const CHAT_BOARD_CARDS_SCHEMA: Record<string, string> = {
+  id: 'TEXT PRIMARY KEY',
+  owner: 'TEXT NOT NULL',
+  /** The board's id. */
+  board: 'TEXT NOT NULL',
+  /** The chat whose lane holds the card. */
+  lane: 'TEXT NOT NULL',
+  stage: 'TEXT NOT NULL',
+  title: 'TEXT NOT NULL',
+  detail: "TEXT NOT NULL DEFAULT ''",
+  /** For "waiting": the chat it waits on. */
+  waiting_on: 'TEXT',
+  created_at: 'INTEGER NOT NULL',
+  updated_at: 'INTEGER NOT NULL',
+  updated_by: "TEXT NOT NULL DEFAULT 'agent'",
+}
+export const CHAT_BOARD_CARDS_INDEXES: Record<string, string> = {
+  idx_chat_board_cards_board: 'CREATE INDEX IF NOT EXISTS idx_chat_board_cards_board ON chat_board_cards(owner, board, lane)',
+}
+
 export const WORKSPACE_DIRECTORIES_TABLE = 'workspace_directories'
 export const WORKSPACE_DIRECTORIES_SCHEMA: Record<string, string> = {
   id: 'INTEGER PRIMARY KEY AUTOINCREMENT',
@@ -246,6 +283,8 @@ export const SESSIONS_SCHEMA: Record<string, string> = {
   category_id: 'INTEGER',
   /** Shown under this chat in the chat list (one level; docs/chat-list.md). Not a branch: parent_session_id is. */
   nested_under: 'TEXT',
+  /** Chat notes (docs/chat-notes.md): JSON list of {label, value, updated_at, by}, pinned in the chat's prompt. */
+  chat_notes: 'TEXT',
   history_revision: 'INTEGER NOT NULL DEFAULT 0',
   task_summary_revision: 'INTEGER NOT NULL DEFAULT 0',
   task_summary_updated_at: 'INTEGER NOT NULL DEFAULT 0',
@@ -1776,6 +1815,8 @@ export function initAllHermesTables(): void {
     syncTable(SESSION_CATEGORIES_TABLE, SESSION_CATEGORIES_SCHEMA, {
       indexes: SESSION_CATEGORIES_INDEXES,
     })
+    syncTable(CHAT_BOARDS_TABLE, CHAT_BOARDS_SCHEMA, { indexes: CHAT_BOARDS_INDEXES })
+    syncTable(CHAT_BOARD_CARDS_TABLE, CHAT_BOARD_CARDS_SCHEMA, { indexes: CHAT_BOARD_CARDS_INDEXES })
     syncTable(TASK_PLANS_TABLE, TASK_PLANS_SCHEMA, {
       indexes: {
         idx_task_plans_identity: 'CREATE UNIQUE INDEX IF NOT EXISTS idx_task_plans_identity ON task_plans(session_id, plan_id)',

@@ -18,6 +18,8 @@ import { chatListMessages } from '../chat-list-messages'
 import { herdrAppMessages } from '../herdr-app-messages'
 import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
+import { chatNotesMessages } from '../chat-notes-messages'
+import { chatBoardMessages } from '../chat-board-messages'
 import { watcherMessages } from '../watcher-messages'
 import { androidMessages } from '../android-messages'
 import { orbMessages } from '../orb-messages'
@@ -66,6 +68,8 @@ export default {
   ...herdrAppMessages['ru'],
   ...commandCenterMessages['ru'],
   ...runLimitsMessages['ru'],
+  ...chatNotesMessages['ru'],
+  ...chatBoardMessages['ru'],
   ...watcherMessages['ru'],
   ...vscodeMessages['ru'],
   ...screenMessages['ru'],
@@ -1624,7 +1628,7 @@ export default {
     copyBubble: 'Копировать сообщение',
     copiedBubble: 'Скопировано',
     copyFailed: 'Ошибка копирования',
-    referenceMessage: 'Цитировать сообщение',
+    referenceMessage: 'Ответить',
     cancelReference: 'Отменить цитирование',
     playSpeech: 'Воспроизвести речь',
     pauseSpeech: 'Пауза',

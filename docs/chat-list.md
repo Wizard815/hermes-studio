@@ -19,6 +19,12 @@ indented under that chat, and moves to that chat's folder (category).
 
 Folders still work as before, so you can use folders, nesting, or both.
 
+Agents see the nesting too: `ekko_studio_use_chats` `list` shows each chat's
+folder, the chat it sits under and how many chats sit under it, and
+`list` with `under: "this"` lists the chats nested under the calling chat
+([chat-messages.md](chat-messages.md)). So a planning chat with chats under it
+can find them and message them all with `ask_many` or `send_many`.
+
 API: `POST /api/studio/sessions/:id/nest` with `{ "parentId": "<id>" }`, or
 `{ "parentId": null }` to take it out. Stored in the `nested_under` column.
 

@@ -81,6 +81,7 @@ import ThreadPane from "./ThreadPane.vue";
 import ProjectAttentionBadges from "./ProjectAttentionBadges.vue";
 import ProjectIcon from "./ProjectIcon.vue";
 import { addChatToProject, listProjects, type Project, type ProjectThread } from "@/api/studio/projects";
+import { editChatBoard } from "@/api/studio/chat-board";
 import HerdrCenter from "@/components/coding-agents/herdr/HerdrCenter.vue";
 import VsCodeCenter from "./VsCodeCenter.vue";
 import ScreenCenter from "./ScreenCenter.vue";
@@ -99,6 +100,7 @@ import { buildActiveSessionMenuOptions, buildSessionContextMenuOptions, renderSe
 import RunLimitBanner from "../run-limits/RunLimitBanner.vue";
 import ToolLoadBanner from "../tool-load/ToolLoadBanner.vue";
 import RunLimitsModal from "../run-limits/RunLimitsModal.vue";
+import ChatNotesModal from "./ChatNotesModal.vue";
 import PageSidebarNav from "@/components/layout/PageSidebarNav.vue";
 import { getStoredUserId, isStoredSuperAdmin } from "@/api/client";
 import { loadNewChatFormPreferences, saveNewChatFormPreferences } from "@/utils/new-chat-form-preferences";
@@ -1227,6 +1229,9 @@ const isEmptySingleChat = computed(() =>
   && !chatStore.activeSessionId && chatStore.sessions.length === 0,
 );
 const showNewChatSettings = ref(false);
+/** New chat page switch: put the new chat on the All chats board (docs/chat-board.md). Remembered on this device. */
+const newChatOnAllBoard = ref((() => { try { return localStorage.getItem("studio_new_chat_all_board") !== "off" } catch { return true } })());
+watch(newChatOnAllBoard, value => { try { localStorage.setItem("studio_new_chat_all_board", value ? "on" : "off") } catch { /* private mode */ } });
 const showNewChatCategory = ref(false);
 const newChatCategoryTriggerRef = ref<InstanceType<typeof NButton> | null>(null);
 const newChatCategoryAnchor = ref({ x: 0, y: 0 });
@@ -1940,6 +1945,9 @@ async function submitNewChat(text: string, attachments?: Attachment[]): Promise<
     });
     // Send the first message before changing the route so it belongs to this session.
     void chatStore.sendMessage(text, attachments);
+    if (!newChatOnAllBoard.value) {
+      void editChatBoard("All chats", { off: [session.id] }).catch(() => message.error(t("chatBoard.saveFailed")));
+    }
     deployment?.start(session.id);
     closeNewChatPage();
     if (newChatWorkspace.value) {
@@ -2004,6 +2012,7 @@ const activeSessionMenuOptions = computed<DropdownOption[]>(() => withHerdrMenuG
     ? "chat.openSessionInNewWindow"
     : "chat.openSessionInNewTab"),
   copyId: t("chat.copySessionId"),
+  chatNotes: t("chatNotes.menu"),
   runLimits: t("runLimits.menu"),
 }, {
   canRename: activeSessionSupportsPersistence.value,
@@ -2148,6 +2157,7 @@ function openRenameSession(sessionId: string) {
 
 /** Chat menu → Run limits (docs/agent-limits.md). */
 const showRunLimits = ref(false);
+const showChatNotes = ref(false);
 
 function handleActiveSessionMenuSelect(key: string) {
   if (key.startsWith("herdr:")) {
@@ -2168,6 +2178,9 @@ function handleActiveSessionMenuSelect(key: string) {
     openSessionInNewTab(sessionId, chatStore.activeSession?.profile || null);
   } else if (key === "copy-id") {
     void copySessionId(sessionId);
+  } else if (key === "chat-notes") {
+    if (!activeSessionSupportsPersistence.value) return;
+    showChatNotes.value = true;
   } else if (key === "run-limits") {
     if (!activeSessionSupportsPersistence.value) return;
     showRunLimits.value = true;
@@ -3545,6 +3558,7 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
     />
 
     <RunLimitsModal v-model:show="showRunLimits" :session-id="chatStore.activeSessionId" />
+    <ChatNotesModal v-model:show="showChatNotes" :session-id="chatStore.activeSessionId" />
     <NModal v-model:show="showNewChatSettings">
       <div class="new-chat-settings-panel" role="dialog" aria-modal="true" :aria-label="t('chat.newChatSettings')">
         <header class="new-chat-settings-header">
@@ -3948,6 +3962,12 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
                       :aria-label="t('chat.newChatSettings')" :aria-expanded="showNewChatSettings" @click="showNewChatSettings = true">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--bg-card)"/><circle cx="15" cy="17" r="2" fill="var(--bg-card)"/></svg>
                     </NButton>
+                    <NButton quaternary circle size="small" class="new-chat-config-icon" :class="{ 'is-off': !newChatOnAllBoard }" :disabled="newChatLoading"
+                      :title="newChatOnAllBoard ? t('chatBoard.newChatOn') : t('chatBoard.newChatOff')" :aria-label="t('chatBoard.newChatOn')"
+                      :aria-pressed="newChatOnAllBoard" data-testid="new-chat-all-board" @click="newChatOnAllBoard = !newChatOnAllBoard">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z"/><path v-if="!newChatOnAllBoard" d="M3 21 21 3"/></svg>
+                    </NButton>
+                    <span v-if="!newChatOnAllBoard" class="new-chat-off-board" role="status">{{ t('chatBoard.newChatOffShort') }}</span>
                     <NButton ref="newChatCategoryTriggerRef" quaternary circle size="small" class="new-chat-config-icon" :disabled="newChatLoading"
                       :title="`${t('chat.category')}: ${newChatCategoryOptions.find(option => option.value === (newChatCategoryId ?? 0))?.label || t('chat.uncategorized')}`"
                       :aria-label="t('chat.category')" :aria-expanded="showNewChatCategory" aria-haspopup="dialog"
@@ -4356,6 +4376,8 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
 .new-chat-config-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: calc(6px * var(--spacing-scale, 1)) calc(12px * var(--spacing-scale, 1)); margin-bottom: 8px; }
 .new-chat-config-actions { display: flex; justify-content: flex-start; align-items: center; gap: calc(8px * var(--spacing-scale, 1)); max-width: 100%; }
 .new-chat-config-icon { width: 28px; height: 28px; padding: 0; }
+.new-chat-config-icon.is-off { color: $text-muted; opacity: .7; }
+.new-chat-off-board { margin-left: -4px; font-size: 12px; color: $text-muted; white-space: nowrap; }
 .new-chat-launch-toggle {
   display: inline-flex; flex: none; gap: calc(2px * var(--spacing-scale, 1)); margin: 0 2px; padding: calc(2px * var(--spacing-scale, 1));
   border-radius: var(--radius-component, 8px); background: rgba(var(--text-primary-rgb), .045);
