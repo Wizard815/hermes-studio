@@ -2,7 +2,7 @@ import type { Context } from 'koa'
 import { chatMessenger } from '../services/chat-messages/service'
 
 /** Chats messaging each other (docs/chat-messages.md). */
-export const CHAT_MESSAGE_ACTIONS = ['list', 'ask', 'send', 'ask_many', 'send_many']
+export const CHAT_MESSAGE_ACTIONS = ['list', 'ask', 'send', 'ask_many', 'send_many', 'read']
 
 function fail(ctx: Context, error: unknown) {
   const status = Number((error as { status?: number })?.status)
@@ -33,6 +33,9 @@ export async function tool(ctx: Context) {
         return
       case 'send_many':
         ctx.body = await messenger.sendMany({ from, to: input.chats, under: input.under, folder: input.folder, text: input.text }, caller)
+        return
+      case 'read':
+        ctx.body = messenger.read({ from, to: typeof input.chat === 'string' && input.chat ? input.chat : input.chats, under: input.under, folder: input.folder, last: input.last }, caller)
         return
       default:
         throw Object.assign(new Error(`Unknown action ${action}: use ${CHAT_MESSAGE_ACTIONS.join(', ')}`), { status: 400 })

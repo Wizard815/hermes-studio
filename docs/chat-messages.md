@@ -10,6 +10,7 @@ The agent uses the `ekko_studio_use_chats` tool:
 | Action | Arguments | What happens |
 | --- | --- | --- |
 | `list` | `limit`, `under`, `folder` | Your other chats, newest first, with id, title, whether each is busy, and where it sits in the chat list: `folder` ("Games / Japan"), `under` (the chat it is nested under) and `nested` (how many chats sit under it). `under: "this"` (or a chat id) lists only the chats nested under that chat; `folder` only the chats in that folder. |
+| `read` | `chat`, or `chats` or `under` or `folder` (at most 20), `last` (default 10, at most 40) | See what other chats are doing without messaging them: each chat's latest messages (each cut at 2,000 characters), its [chat notes](chat-notes.md), folder, parent and whether it is busy. Nothing runs in those chats, so it costs them nothing and doesn't count as a message or a hop. |
 | `ask` | `chat`, `text`, `timeout_s` (default 600, at most 1800) | The other chat runs one turn on the message. Its answer is the tool's result, so the asking turn waits for it. |
 | `ask_many` | `text`, and `chats` (ids) or `under` or `folder`, `timeout_s` | The same message to up to 20 chats at once. They run in parallel; the tool returns all answers together. A chat that can't be asked comes back with its error; the rest still run. |
 | `send_many` | `text`, and `chats` or `under` or `folder` | The same, but the asking chat goes on at once and each answer arrives later as its own turn. |
@@ -28,8 +29,18 @@ In the chat page these messages show the other chat's name ("From the chat
 text, not the instructions around it. A project thread's mirrored terminal
 transcript is shown the same way.
 
-Use `ask_many` or `send_many` to coordinate several chats, for example every
-chat nested under a planning chat (`under: "this"`). Each one still counts
+## Coordinating chats
+
+Ask any chat something like "look at the chats under Game Monitor and the ALife
+mod chat, and be the coordinator between them". No project is needed. The agent:
+
+1. finds them with `list` (`under` a chat or `folder`),
+2. reads where each one is with `read` (no turns run there),
+3. spots overlaps and conflicts, and tells you,
+4. messages only the chats that need it, with `ask_many`, `send_many`, `ask` or `send`.
+
+`ask_many` and `send_many` reach every chat nested under a planning chat
+(`under: "this"`) or in a folder. Each one still counts
 against that pair's hourly limit and the 4-message chain limit. For a shared
 plan, keep the work on a [board](chat-board.md) and use messages as the
 nudge.

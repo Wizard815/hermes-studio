@@ -110,6 +110,35 @@ describe('chat messages', () => {
     expect(() => messenger.list({ from: 'a', under: 'x' }, me)).toThrow(/No chat x/)
   })
 
+  it('TestChats_readShowsOtherChatsWithoutRunningThem', () => {
+    const { messenger, rows, runs, busy } = setup()
+    const deps = (messenger as any).deps as ChatMessengerDeps
+    const long = 'y'.repeat(2500)
+    deps.recent = (id, limit) => [
+      { role: 'user', content: `question in ${id}`, timestamp: 1_700_000_000 },
+      { role: 'assistant', content: id === 'b' ? long : `answer in ${id}`, display_content: null, timestamp: 1_700_000_100 },
+    ].slice(-limit)
+    deps.notes = id => id === 'b' ? [{ label: 'rules', value: 'British English' }] : []
+    rows.b.nested_under = 'a'
+    rows.c.nested_under = 'a'
+    rows.x.nested_under = 'a'
+    busy.add('c')
+    const out = messenger.read({ from: 'a', under: 'this', last: 5 }, me)
+    expect(runs).toHaveLength(0)
+    expect(out.chats.map(chat => chat.chat)).toEqual(['b', 'c'])
+    const b = out.chats[0] as any
+    expect(b).toMatchObject({ title: 'Docs', busy: false, under: { id: 'a' }, notes: [{ label: 'rules', value: 'British English' }] })
+    expect(b.messages[0]).toEqual({ role: 'user', text: 'question in b', at: '2023-11-14T22:13:20.000Z' })
+    expect(b.messages[1].text.length).toBeLessThan(2100)
+    expect(b.messages[1].text).toMatch(/…\(cut\)$/)
+    expect((out.chats[1] as any).busy).toBe(true)
+    // One chat by id; someone else's chat and this chat are never read.
+    expect(messenger.read({ from: 'a', to: 'd', last: 1 }, me).chats[0]).toMatchObject({ chat: 'd', messages: [{ text: 'answer in d' }] })
+    expect(messenger.read({ from: 'a', to: 'x' }, me).chats[0]).toEqual({ chat: 'x', error: 'No chat x' })
+    expect(messenger.read({ from: 'a', to: ['a', 'b'] }, me).chats.map(chat => chat.chat)).toEqual(['b'])
+    expect(() => messenger.read({ from: 'a' }, me)).toThrow(/Name the chats/)
+  })
+
   it('TestChats_askManyAsksEveryChatUnderThisOneAtOnce', async () => {
     const { messenger, rows, runs } = setup()
     rows.b.nested_under = 'a'
