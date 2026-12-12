@@ -23,7 +23,7 @@ function setup() {
   let n = 0
   let clock = 100
   const board = new ChatBoard({ store, getChat: id => chats[id] ?? null, chatsOf: owner => Object.values(chats).filter(chat => chat.studio_user_id === owner), newId: () => `id${++n}`, now: () => ++clock })
-  return { board, cards, boards }
+  return { board, cards, boards, chats }
 }
 const me = { id: 'u1', role: 'user' }
 
@@ -66,6 +66,19 @@ describe('chat board', () => {
     expect((board.tool('read', { sessionId: 'dnd' }, me) as any).board.name).toBe('All chats')
     expect(() => board.person('delete', { board: 'all-u1' }, me)).toThrow(/can't be deleted/)
     expect(() => board.person('edit', { board: 'all-u1', name: 'Mine' }, me)).toThrow(/can't be renamed/)
+  })
+
+  it('TestChatBoard_aNewChatCanStartOffAllChats', () => {
+    const { board, chats } = setup()
+    // The new chat page sends the id right after the chat is made; it may not be saved yet.
+    board.person('edit', { board: 'All chats', off: ['fresh'] }, me)
+    chats.fresh = { id: 'fresh', title: 'Fresh', studio_user_id: 'u1' }
+    const all = (board.person('boards', {}, me) as any).boards[0]
+    expect(all.chats.map((chat: any) => chat.id)).toEqual(['life', 'dnd', 'lone'])
+    expect(all.off).toEqual([{ id: 'fresh', title: 'Fresh' }])
+    expect(() => board.tool('read', { sessionId: 'fresh' }, me)).toThrow(/on no board/)
+    // Someone else's saved chat still can't be named.
+    expect(() => board.person('edit', { board: 'All chats', off: ['other'] }, me)).toThrow(/not yours/)
   })
 
   it('TestChatBoard_eachChatWritesItsOwnLaneAndReadsAll', () => {

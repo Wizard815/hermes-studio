@@ -11,6 +11,11 @@ chats (Edit board, untick them); a chat you took off and put on no other board
 has no board. All chats can't be renamed or deleted. Its lanes show only chats
 that have cards, so a long chat list doesn't fill it with empty lanes.
 
+On the new chat page, the board button next to the folder button keeps the
+new chat off All chats (crossed out = off). It is on by default and this
+device remembers your choice. If taking it off fails, the chat still starts
+and an error says so; take it off later with Edit board.
+
 The board is the written record of who is doing what; messages between chats
 ([chat-messages.md](chat-messages.md)) are the nudge.
 

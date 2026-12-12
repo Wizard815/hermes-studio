@@ -24,7 +24,7 @@ export const fetchChatBoard = (board: string) => request<BoardView>(`/api/studio
 export const fetchChatBoards = () => request<{ boards: BoardSummary[] }>('/api/studio/chat-board/boards')
 export const fetchBoardChats = () => request<{ chats: Array<{ id: string; title: string }> }>('/api/studio/chat-board/chats')
 export const createChatBoard = (name: string, chats: string[]) => person<{ board: BoardSummary }>('create', { name, chats })
-export const editChatBoard = (board: string, fields: { name?: string; chats?: string[] }) => person<{ board: BoardSummary }>('edit', { board, ...fields })
+export const editChatBoard = (board: string, fields: { name?: string; chats?: string[]; off?: string[]; on?: string[] }) => person<{ board: BoardSummary }>('edit', { board, ...fields })
 export const deleteChatBoard = (board: string) => person<{ deleted: string }>('delete', { board })
 export const updateBoardCard = (card: string, fields: Partial<Pick<BoardCard, 'stage' | 'title' | 'detail'>>) => person<{ card: BoardCard }>('update', { card, ...fields })
 export const removeBoardCard = (card: string) => person<{ removed: string }>('remove', { card })

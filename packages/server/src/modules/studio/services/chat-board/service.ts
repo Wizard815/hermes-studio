@@ -367,14 +367,21 @@ export class ChatBoard {
           if (input.name !== undefined && text(input.name, 60) !== ALL_CHATS) fail(`${ALL_CHATS} can't be renamed`, 400)
           const onBoards = new Set(this.store.boards(owner).filter(item => item.kind !== 'all').flatMap(item => item.members))
           const eligible = this.chatsOf(owner).map(row => row.id).filter(id => !onBoards.has(id))
-          let off = new Set(board.members.filter(id => eligible.includes(id)))
+          let off = new Set(board.members.filter(id => eligible.includes(id) || !this.getChat(id)))
           if (input.chats !== undefined) {
             const keep = new Set(this.members(owner, input.chats))
             off = new Set(eligible.filter(id => !keep.has(id)))
           }
-          for (const id of Array.isArray(input.off) ? input.off : []) off.add(this.chat(id, caller).id)
+          // A new chat may not be saved yet when it is taken off (the new chat page's switch): its id is enough.
+          for (const id of Array.isArray(input.off) ? input.off : []) {
+            const sid = text(id, 200)
+            if (!sid) continue
+            if (this.getChat(sid)) this.chat(sid, caller)
+            off.add(sid)
+          }
           for (const id of Array.isArray(input.on) ? input.on : []) off.delete(text(id, 200))
-          const next: Board = { ...board, members: [...off] }
+          // Ids of chats that are gone (deleted) drop out; unsaved new ones stay.
+          const next: Board = { ...board, members: [...off].slice(-2000) }
           this.store.putBoard(next)
           return { board: this.summary(next) }
         }
