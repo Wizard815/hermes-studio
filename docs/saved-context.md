@@ -14,7 +14,7 @@ In any chat:
 ```text
 /ctx save projectX     save this chat's context as projectX
 /ctx restore projectX  load it back; the next message carries on from it
-/ctx list              what is saved (model, tokens, size, when)
+/ctx list              what is saved: NAME [chat it came from], model, tokens, size, when
 /ctx delete projectX   forget the name
 /ctx new projectX      a new chat with the messages projectX was saved from, its context loaded
 /ctx new               the same for this chat (like /branch, with the context loaded)

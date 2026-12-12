@@ -17,7 +17,7 @@ export const CONTEXT_ACTIONS = ['list', 'save', 'restore', 'delete'] as const
 export type ContextAction = typeof CONTEXT_ACTIONS[number]
 
 export interface ContextCaller { id?: string | number | null; role?: string | null }
-export interface ContextChat { id: string; user_id?: string | number | null; studio_user_id?: string | number | null; model?: string | null; source?: string | null; agent?: string | null; parent_session_id?: string | null }
+export interface ContextChat { id: string; user_id?: string | number | null; studio_user_id?: string | number | null; model?: string | null; source?: string | null; agent?: string | null; parent_session_id?: string | null; title?: string | null }
 
 export interface SavedContextDeps {
   env?: NodeJS.ProcessEnv
@@ -266,7 +266,11 @@ export class SavedContexts {
       if (action === 'list') {
         const { contexts, kept } = await this.list()
         if (!contexts.length) return { ok: true, message: 'No saved contexts. /ctx save NAME saves this chat\'s.' }
-        const lines = contexts.map(row => `- ${row.name}${row.name.startsWith('auto-') ? ' (saved by itself)' : ''}: ${row.model}, ${thousands(row.tokens)} tokens${row.bytes ? `, ${megabytes(row.bytes)}` : ''}, ${String(row.saved_at).slice(0, 16).replace('T', ' ')}${row.fits === false ? ` (won't load: ${row.reason})` : row.reason ? ` (${row.reason})` : ''}`)
+        const from = (row: SavedContextRow) => {
+          const chat = row.chat ? this.row(row.chat) : null
+          return chat ? ` [${String(chat.title || '').trim() || chat.id}]` : ''
+        }
+        const lines = contexts.map(row => `- ${row.name}${row.name.startsWith('auto-') ? ' (saved by itself)' : ''}${from(row)}: ${row.model}, ${thousands(row.tokens)} tokens${row.bytes ? `, ${megabytes(row.bytes)}` : ''}, ${String(row.saved_at).slice(0, 16).replace('T', ' ')}${row.fits === false ? ` (won't load: ${row.reason})` : row.reason ? ` (${row.reason})` : ''}`)
         return { ok: true, message: ['Saved contexts:', ...lines, ...(kept ? [] : ['Argos keeps this list in memory only: set savedContextsFile to keep it across restarts.'])].join('\n') }
       }
       if (action === 'save') {

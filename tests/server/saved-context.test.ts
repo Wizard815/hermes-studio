@@ -15,7 +15,7 @@ function fakeArgos(reply: (method: string, path: string, body: any) => { status?
 }
 
 const chats: Record<string, any> = {
-  mine: { id: 'mine', studio_user_id: 'u1', model: 'coder' },
+  mine: { id: 'mine', studio_user_id: 'u1', model: 'coder', title: 'Garage shelves' },
   theirs: { id: 'theirs', studio_user_id: 'u2' },
   empty: { id: 'empty', studio_user_id: 'u1' },
   branch: { id: 'branch', studio_user_id: 'u1', parent_session_id: 'mine' },
@@ -55,14 +55,14 @@ describe('saved contexts', () => {
   it('restore, list and delete, with Argos\'s errors passed on in plain words', async () => {
     const argos = fakeArgos((method, path) => {
       if (path === '/api/ctx/restore') return { status: 409, body: { ok: false, error: 'model coder isn\'t loaded. Send it a message first, then restore' } }
-      if (method === 'GET') return { body: { ok: true, kept: false, contexts: [{ name: 'projectX', model: 'coder', tokens: 900, bytes: 52428800, saved_at: '2026-12-10T01:00:00Z', fits: true }] } }
+      if (method === 'GET') return { body: { ok: true, kept: false, contexts: [{ name: 'projectX', model: 'coder', tokens: 900, bytes: 52428800, saved_at: '2026-12-10T01:00:00Z', fits: true, chat: 'mine' }] } }
       return { body: { ok: true, note: 'file stays' } }
     })
     const svc = make(argos.fetcher)
     const restore = await svc.command('mine', 'restore projectX', me)
     expect(restore).toEqual({ ok: false, message: 'Context restore failed: model coder isn\'t loaded. Send it a message first, then restore' })
     const list = await svc.command('mine', '', me)
-    expect(list.message).toContain('- projectX: coder, 900 tokens, 50 MB, 2026-12-10 01:00')
+    expect(list.message).toContain('- projectX [Garage shelves]: coder, 900 tokens, 50 MB, 2026-12-10 01:00')
     expect(list.message).toContain('savedContextsFile')
     expect((await svc.command('mine', 'delete projectX', me)).message).toBe('Forgot projectX. file stays')
     expect(argos.calls.at(-1)).toBe('DELETE http://argos:8080/api/ctx/projectX auth')
