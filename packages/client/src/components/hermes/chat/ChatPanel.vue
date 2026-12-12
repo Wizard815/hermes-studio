@@ -3819,6 +3819,7 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
                       :aria-pressed="newChatOnAllBoard" data-testid="new-chat-all-board" @click="newChatOnAllBoard = !newChatOnAllBoard">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v13h-4z"/><path v-if="!newChatOnAllBoard" d="M3 21 21 3"/></svg>
                     </NButton>
+                    <span v-if="!newChatOnAllBoard" class="new-chat-off-board" role="status">{{ t('chatBoard.newChatOffShort') }}</span>
                     <NButton ref="newChatCategoryTriggerRef" quaternary circle size="small" class="new-chat-config-icon" :disabled="newChatLoading"
                       :title="`${t('chat.category')}: ${newChatCategoryOptions.find(option => option.value === (newChatCategoryId ?? 0))?.label || t('chat.uncategorized')}`"
                       :aria-label="t('chat.category')" :aria-expanded="showNewChatCategory" aria-haspopup="dialog"
@@ -4216,6 +4217,7 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
 .new-chat-config-actions { display: flex; justify-content: flex-start; align-items: center; gap: calc(8px * var(--spacing-scale, 1)); max-width: 100%; }
 .new-chat-config-icon { width: 28px; height: 28px; padding: 0; }
 .new-chat-config-icon.is-off { color: $text-muted; opacity: .7; }
+.new-chat-off-board { margin-left: -4px; font-size: 12px; color: $text-muted; white-space: nowrap; }
 .new-chat-launch-toggle {
   display: inline-flex; flex: none; gap: calc(2px * var(--spacing-scale, 1)); margin: 0 2px; padding: calc(2px * var(--spacing-scale, 1));
   border-radius: var(--radius-component, 8px); background: rgba(var(--text-primary-rgb), .045);

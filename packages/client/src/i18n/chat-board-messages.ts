@@ -4,6 +4,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "New chat goes on the All chats board",
       newChatOff: "New chat stays off the All chats board",
+      newChatOffShort: "Off All chats",
       allHint: "Every chat that is on none of your boards is on this one. Take chats off it under Edit board; a chat you put on another board leaves it.",
       offCount: "{n} taken off",
       nav: "Boards",
@@ -40,6 +41,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "Neuer Chat kommt aufs Board „Alle Chats“",
       newChatOff: "Neuer Chat bleibt vom Board „Alle Chats“ fern",
+      newChatOffShort: "Nicht auf „Alle Chats“",
       allHint: "Jeder Chat, der auf keinem deiner Boards ist, ist auf diesem. Unter „Board bearbeiten“ nimmst du Chats herunter; ein Chat auf einem anderen Board verlässt es.",
       offCount: "{n} heruntergenommen",
       nav: "Boards",
@@ -76,6 +78,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "El chat nuevo va al tablero Todos los chats",
       newChatOff: "El chat nuevo no va al tablero Todos los chats",
+      newChatOffShort: "Fuera de Todos los chats",
       allHint: "Todo chat que no está en ninguno de tus tableros está en este. Quita chats en Editar tablero; un chat que pongas en otro tablero sale de este.",
       offCount: "{n} quitados",
       nav: "Tableros",
@@ -112,6 +115,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "Le nouveau chat va sur le tableau Tous les chats",
       newChatOff: "Le nouveau chat reste hors du tableau Tous les chats",
+      newChatOffShort: "Hors de Tous les chats",
       allHint: "Tout chat qui n’est sur aucun de tes tableaux est sur celui-ci. Retire des chats via Modifier le tableau ; un chat mis sur un autre tableau le quitte.",
       offCount: "{n} retirés",
       nav: "Tableaux",
@@ -148,6 +152,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "O chat novo vai para o quadro Todos os chats",
       newChatOff: "O chat novo fica fora do quadro Todos os chats",
+      newChatOffShort: "Fora de Todos os chats",
       allHint: "Todo chat que não está em nenhum dos seus quadros está neste. Tire chats em Editar quadro; um chat que você puser em outro quadro sai deste.",
       offCount: "{n} retirados",
       nav: "Quadros",
@@ -184,6 +189,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "Новый чат попадёт на доску «Все чаты»",
       newChatOff: "Новый чат не попадёт на доску «Все чаты»",
+      newChatOffShort: "Не на «Все чаты»",
       allHint: "Все чаты, которых нет ни на одной вашей доске, находятся здесь. Убрать чаты можно в «Изменить доску»; чат, добавленный на другую доску, уходит отсюда.",
       offCount: "убрано: {n}",
       nav: "Доски",
@@ -220,6 +226,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "Yeni sohbet Tüm sohbetler panosuna girer",
       newChatOff: "Yeni sohbet Tüm sohbetler panosuna girmez",
+      newChatOffShort: "Tüm sohbetler dışında",
       allHint: "Panolarından hiçbirinde olmayan her sohbet bu panodadır. Panoyu düzenle ile sohbet çıkar; başka bir panoya koyduğun sohbet buradan çıkar.",
       offCount: "{n} çıkarıldı",
       nav: "Panolar",
@@ -256,6 +263,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "المحادثة الجديدة تُضاف إلى لوحة كل المحادثات",
       newChatOff: "المحادثة الجديدة لا تُضاف إلى لوحة كل المحادثات",
+      newChatOffShort: "خارج كل المحادثات",
       allHint: "كل محادثة ليست على أي من لوحاتك موجودة هنا. أزل المحادثات من «تعديل اللوحة»؛ والمحادثة التي تضعها على لوحة أخرى تغادر هذه.",
       offCount: "أُزيلت {n}",
       nav: "اللوحات",
@@ -292,6 +300,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "新しいチャットを「All chats」ボードに載せる",
       newChatOff: "新しいチャットを「All chats」ボードに載せない",
+      newChatOffShort: "All chats に載せない",
       allHint: "どのボードにも載っていないチャットはすべてここに載ります。「ボードを編集」で外せます。他のボードに載せたチャットはここから外れます。",
       offCount: "{n} 件を外しました",
       nav: "ボード",
@@ -328,6 +337,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "새 채팅을 All chats 보드에 올림",
       newChatOff: "새 채팅을 All chats 보드에 올리지 않음",
+      newChatOffShort: "All chats 제외",
       allHint: "어느 보드에도 없는 채팅은 모두 여기에 있습니다. 보드 편집에서 뺄 수 있고, 다른 보드에 올린 채팅은 여기서 빠집니다.",
       offCount: "{n}개 뺌",
       nav: "보드",
@@ -364,6 +374,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "新聊天放到“All chats”看板",
       newChatOff: "新聊天不放到“All chats”看板",
+      newChatOffShort: "不放 All chats",
       allHint: "不在你任何看板上的聊天都在这里。在“编辑看板”中移除聊天；放到其他看板的聊天会离开这里。",
       offCount: "已移除 {n} 个",
       nav: "看板",
@@ -400,6 +411,7 @@ export const chatBoardMessages = {
     chatBoard: {
       newChatOn: "新聊天放到「All chats」看板",
       newChatOff: "新聊天不放到「All chats」看板",
+      newChatOffShort: "不放 All chats",
       allHint: "不在你任何看板上的聊天都在這裡。在「編輯看板」中移除聊天；放到其他看板的聊天會離開這裡。",
       offCount: "已移除 {n} 個",
       nav: "看板",

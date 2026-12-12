@@ -1,7 +1,7 @@
 import { createApp, h } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createMemoryHistory } from 'vue-router'
-import { NConfigProvider, NMessageProvider, NDialogProvider } from 'naive-ui'
+import { NConfigProvider, NMessageProvider, NDialogProvider, NNotificationProvider } from 'naive-ui'
 import ChatPanel from '../../../packages/client/src/components/hermes/chat/ChatPanel.vue'
 import { useChatStore } from '../../../packages/client/src/stores/hermes/chat'
 import { useAppStore } from '../../../packages/client/src/stores/hermes/app'
@@ -37,5 +37,5 @@ const router = createRouter({ history: createMemoryHistory(), routes: [
   { name: 'hermes.session', path: '/session/:sessionId', component: empty },
 ] })
 await router.push('/')
-createApp({ render: () => h(NConfigProvider, {}, { default: () => h(NMessageProvider, {}, { default: () => h(NDialogProvider, {}, { default: () => h('main', { style: 'display:flex;height:100vh' }, [h(ChatPanel)]) }) }) }) })
+createApp({ render: () => h(NConfigProvider, {}, { default: () => h(NMessageProvider, {}, { default: () => h(NNotificationProvider, {}, { default: () => h(NDialogProvider, {}, { default: () => h('main', { style: 'display:flex;height:100vh' }, [h(ChatPanel)]) }) }) }) }) })
   .use(pinia).use(await i18nReady).use(router).mount('#app')
