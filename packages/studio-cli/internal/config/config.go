@@ -34,6 +34,64 @@ type MCPServer struct {
 	Raw bool `json:"-"`
 }
 
+// StudioLink is a Hermes Studio on this or another machine.
+type StudioLink struct {
+	URL      string `json:"url,omitempty"`
+	TokenEnv string `json:"token_env,omitempty"` // default STUDIO_TOKEN, then HERMES_WEB_UI_TOKEN
+}
+
+// Token reads the Studio token from the environment.
+func (l StudioLink) Token() string {
+	if l.TokenEnv != "" {
+		return os.Getenv(l.TokenEnv)
+	}
+	if t := os.Getenv("STUDIO_TOKEN"); t != "" {
+		return t
+	}
+	return os.Getenv("HERMES_WEB_UI_TOKEN")
+}
+
+// Guard is the auditor: a classifier for incoming text and an optional model for commands.
+type Guard struct {
+	URL       string  `json:"url,omitempty"` // a text-classification server (POST /predict)
+	KeyEnv    string  `json:"api_key_env,omitempty"`
+	Threshold float64 `json:"threshold,omitempty"` // default 0.98
+	// Scan: which results are checked. web and mcp by default; files and bash can be added.
+	Scan []string `json:"scan,omitempty"`
+	// OnHit: "warn" (default: the model is told, and the chat asks before changes) or "block" (the text is withheld too).
+	OnHit string `json:"on_hit,omitempty"`
+	// CommandModel, when set, looks at each changing command in full mode; a doubt becomes a question.
+	CommandModel string `json:"command_model,omitempty"`
+}
+
+// Scans reports whether results of a kind are checked.
+func (g Guard) Scans(kind string) bool {
+	if g.URL == "" {
+		return false
+	}
+	list := g.Scan
+	if len(list) == 0 {
+		list = []string{"web", "mcp"}
+	}
+	for _, k := range list {
+		if k == kind {
+			return true
+		}
+	}
+	return false
+}
+
+// Sandbox runs the model's bash in a throwaway Docker container.
+type Sandbox struct {
+	Kind    string `json:"kind,omitempty"`    // "" (this machine) or "docker"
+	Image   string `json:"image,omitempty"`   // default ubuntu:24.04
+	Network string `json:"network,omitempty"` // "on" (default) or "off"
+	Mount   string `json:"mount,omitempty"`   // "rw" (default) or "ro": how the working folder is shared
+	Root    bool   `json:"root,omitempty"`    // run as root inside (to install packages); default: your own user
+	Memory  string `json:"memory,omitempty"`  // default 4g
+	CPUs    string `json:"cpus,omitempty"`    // default 2
+}
+
 // Permissions are the saved allow and deny rules, such as "bash:git *".
 type Permissions struct {
 	Allow []string `json:"allow,omitempty"`
@@ -62,6 +120,9 @@ type Config struct {
 	ArgosURL     string      `json:"argos_url,omitempty"`  // Argos without /v1, for saved contexts
 	Priority     string      `json:"argos_priority,omitempty"`
 	Permissions  Permissions `json:"permissions,omitempty"`
+	Studio       StudioLink  `json:"studio,omitempty"`
+	Guard        Guard       `json:"guard,omitempty"`
+	Sandbox      Sandbox     `json:"sandbox,omitempty"`
 	// TrustedMCP lists project .mcp.json files the user said yes to.
 	TrustedMCP []string `json:"trusted_mcp,omitempty"`
 	Homelab    *bool    `json:"homelab,omitempty"` // false: don't add Studio, Radio Tower, Workshop from env
@@ -158,6 +219,15 @@ func (c *Config) env() {
 			c.ArgosURL = strings.TrimSuffix(strings.TrimRight(a, "/"), "/v1")
 		}
 	}
+	if c.Studio.URL == "" {
+		c.Studio.URL = envOr("STUDIO_URL", os.Getenv("HERMES_WEB_UI_URL"))
+	}
+	if u := os.Getenv("STUDIO_CLI_GUARD_URL"); u != "" {
+		c.Guard.URL = u
+	}
+	if m := os.Getenv("STUDIO_CLI_GUARD_COMMAND_MODEL"); m != "" {
+		c.Guard.CommandModel = m
+	}
 	if c.Homelab == nil || *c.Homelab {
 		c.homelab()
 	}
@@ -191,7 +261,8 @@ func (c *Config) homelab() {
 		}
 	}
 	// Hermes Studio's own MCP server is a local command that talks to Studio.
-	if u := os.Getenv("HERMES_WEB_UI_URL"); u != "" && os.Getenv("HERMES_WEB_UI_TOKEN") != "" {
+	// Off by default: the built-in studio tool covers chats without Node (STUDIO_CLI_STUDIO_MCP=on adds all of Studio's tools).
+	if u := os.Getenv("HERMES_WEB_UI_URL"); u != "" && os.Getenv("HERMES_WEB_UI_TOKEN") != "" && os.Getenv("STUDIO_CLI_STUDIO_MCP") == "on" {
 		if _, ok := c.MCP["studio"]; !ok {
 			if path, err := exec.LookPath("ekko-studio-mcp"); err == nil {
 				c.MCP["studio"] = MCPServer{Command: path, From: "HERMES_WEB_UI_URL", Env: map[string]string{

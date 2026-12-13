@@ -65,12 +65,35 @@ type job struct {
 	started time.Time
 	done    chan struct{}
 	exit    int
-	read    int // bytes of output already shown
+	read    int    // bytes of output already shown
+	pidFile string // in a clean room: where the job's process id is kept
 }
 
-func (e *Env) script(command, cwdFile string) string {
-	// The command runs in the chat's folder; where it ends up is remembered.
-	return command + "\n__studio_rc=$?\npwd -P > " + shellQuote(cwdFile) + " 2>/dev/null\nexit $__studio_rc\n"
+// stop ends a job and everything it started.
+func (e *Env) stop(j *job) {
+	if e.Box != nil && j.pidFile != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_ = e.Box.exec(ctx, "/", "kill -9 -- -$(cat "+j.pidFile+") 2>/dev/null", 0).Run()
+	}
+	killGroup(j.cmd)
+}
+
+const cwdMark = "__STUDIO_CLI_CWD__"
+
+// script wraps a command so that the folder it ends in is reported on its last line.
+func script(command string) string {
+	return command + "\n__studio_rc=$?\nprintf '\\n" + cwdMark + "%s\\n' \"$(pwd -P)\"\nexit $__studio_rc\n"
+}
+
+// splitCwd takes the folder report off the end of the output.
+func splitCwd(out string) (string, string) {
+	i := strings.LastIndex(out, cwdMark)
+	if i < 0 {
+		return out, ""
+	}
+	dir, _, _ := strings.Cut(out[i+len(cwdMark):], "\n")
+	return strings.TrimSuffix(out[:i], "\n"), strings.TrimSpace(dir)
 }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -169,18 +192,16 @@ func Bash(env *Env) *Tool {
 
 func (e *Env) run(ctx context.Context, command string, timeout time.Duration) Result {
 	cwd := e.Cwd()
-	cwdFile, err := os.CreateTemp("", "studio-cli-cwd-*")
-	if err != nil {
-		return Errorf("can't make a temp file: %v", err)
-	}
-	cwdFile.Close()
-	defer os.Remove(cwdFile.Name())
-
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(tctx, "bash", "-c", e.script(command, cwdFile.Name()))
-	cmd.Dir = cwd
-	cmd.Env = append(os.Environ(), "STUDIO_CLI=1", "TERM=dumb", "PAGER=cat", "GIT_PAGER=cat", "NO_COLOR=1")
+	var cmd *exec.Cmd
+	if e.Box != nil {
+		cmd = e.Box.exec(tctx, cwd, script(command), timeout)
+	} else {
+		cmd = exec.CommandContext(tctx, "bash", "-c", script(command))
+		cmd.Dir = cwd
+		cmd.Env = append(os.Environ(), "STUDIO_CLI=1", "TERM=dumb", "PAGER=cat", "GIT_PAGER=cat", "NO_COLOR=1")
+	}
 	out := &capped{limit: bashKeep}
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.Stdin = nil
@@ -191,14 +212,15 @@ func (e *Env) run(ctx context.Context, command string, timeout time.Duration) Re
 	runErr := cmd.Run()
 	took := time.Since(start).Round(100 * time.Millisecond)
 
-	if b, err := os.ReadFile(cwdFile.Name()); err == nil {
-		if dir := strings.TrimSpace(string(b)); dir != "" {
-			if st, err := os.Stat(dir); err == nil && st.IsDir() {
-				e.SetCwd(dir)
-			}
+	body, dir := splitCwd(out.String())
+	if dir != "" {
+		if e.Box != nil {
+			e.SetCwd(dir)
+		} else if st, err := os.Stat(dir); err == nil && st.IsDir() {
+			e.SetCwd(dir)
 		}
 	}
-	text := e.forModel(out.String(), out.lost)
+	text := e.forModel(body, out.lost)
 	exit := 0
 	var ee *exec.ExitError
 	if errors.As(runErr, &ee) {
@@ -211,7 +233,7 @@ func (e *Env) run(ctx context.Context, command string, timeout time.Duration) Re
 	case ctx.Err() != nil:
 		foot = append(foot, "stopped by the user")
 		exit = -1
-	case tctx.Err() != nil:
+	case tctx.Err() != nil || (e.Box != nil && exit == 124):
 		foot = append(foot, fmt.Sprintf("stopped after %s: it took too long. Narrow it, raise timeout, or use background", timeout))
 		exit = -1
 	default:
@@ -235,9 +257,21 @@ func (e *Env) run(ctx context.Context, command string, timeout time.Duration) Re
 }
 
 func (e *Env) startJob(command string) Result {
-	cmd := exec.Command("bash", "-c", command)
-	cmd.Dir = e.Cwd()
-	cmd.Env = append(os.Environ(), "STUDIO_CLI=1", "TERM=dumb", "PAGER=cat", "NO_COLOR=1")
+	e.mu.Lock()
+	e.jobSeq++
+	seq := e.jobSeq
+	e.mu.Unlock()
+	var cmd *exec.Cmd
+	pidFile := ""
+	if e.Box != nil {
+		// Its own session inside the container, so kill can reach all of it.
+		pidFile = fmt.Sprintf("/tmp/.studio-cli-job-%d", seq)
+		cmd = e.Box.exec(nil, e.Cwd(), "exec setsid bash -c 'echo $$ > "+pidFile+"; exec bash -c \"$1\"' _ "+shellQuote(command), 0)
+	} else {
+		cmd = exec.Command("bash", "-c", command)
+		cmd.Dir = e.Cwd()
+		cmd.Env = append(os.Environ(), "STUDIO_CLI=1", "TERM=dumb", "PAGER=cat", "NO_COLOR=1")
+	}
 	out := &capped{limit: bashKeep}
 	cmd.Stdout, cmd.Stderr = out, out
 	ownGroup(cmd)
@@ -245,9 +279,8 @@ func (e *Env) startJob(command string) Result {
 	if err := cmd.Start(); err != nil {
 		return Errorf("it didn't start: %v", err)
 	}
+	j := &job{id: fmt.Sprintf("job%d", seq), command: command, cmd: cmd, out: out, started: time.Now(), done: make(chan struct{}), pidFile: pidFile}
 	e.mu.Lock()
-	e.jobSeq++
-	j := &job{id: fmt.Sprintf("job%d", e.jobSeq), command: command, cmd: cmd, out: out, started: time.Now(), done: make(chan struct{})}
 	e.jobs[j.id] = j
 	e.mu.Unlock()
 	go func() {
@@ -277,7 +310,7 @@ func (e *Env) KillJobs() {
 		select {
 		case <-j.done:
 		default:
-			killGroup(j.cmd)
+			e.stop(j)
 		}
 	}
 }
@@ -328,7 +361,7 @@ func BashJob(env *Env) *Tool {
 				return Errorf("no job %q. Jobs: %s", a.ID, strings.Join(ids, ", "))
 			}
 			if a.Action == "kill" {
-				killGroup(j.cmd)
+				env.stop(j)
 				select {
 				case <-j.done:
 				case <-time.After(3 * time.Second):

@@ -138,7 +138,7 @@ func ViewImage(env *Env, describe func(ctx context.Context, dataURL, question st
 				if err == nil {
 					url, err = EncodeImage(raw)
 				}
-			} else {
+			} else if err = env.Allowed(env.Abs(a.Path), false); err == nil {
 				url, err = LoadImage(env.Abs(a.Path))
 			}
 			if err != nil {

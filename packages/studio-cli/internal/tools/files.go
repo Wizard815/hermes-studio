@@ -44,6 +44,9 @@ func ReadFile(env *Env) *Tool {
 				return Errorf("%v", err)
 			}
 			path := env.Abs(a.Path)
+			if err := env.Allowed(path, false); err != nil {
+				return Errorf("%v", err)
+			}
 			if isImage(path) {
 				return Errorf("%s is a picture. Call view_image to look at it", a.Path)
 			}
@@ -122,6 +125,9 @@ func WriteFile(env *Env) *Tool {
 				return Errorf("path is empty")
 			}
 			path := env.Abs(a.Path)
+			if err := env.Allowed(path, true); err != nil {
+				return Errorf("%v", err)
+			}
 			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 				return Errorf("can't make the folder: %v", err)
 			}
@@ -166,6 +172,9 @@ func EditFile(env *Env) *Tool {
 				return Errorf("%v", err)
 			}
 			path := env.Abs(a.Path)
+			if err := env.Allowed(path, true); err != nil {
+				return Errorf("%v", err)
+			}
 			raw, err := os.ReadFile(path)
 			if err != nil {
 				return Errorf("can't read %s: %v. To make a new file use write_file", a.Path, err)

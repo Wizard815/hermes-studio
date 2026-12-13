@@ -62,6 +62,8 @@ type Env struct {
 	outSeq  int
 	Todos   []Todo
 	OnTodos func([]Todo)
+	// Box, when set, is the clean room bash runs in.
+	Box *Box
 }
 
 // NewEnv starts in dir.

@@ -495,6 +495,7 @@ const helpText = `Commands
   /new, /clear        start a new chat
   /model [name]       show or change the model   /models  list the server's models
   /mode [ask|edits|full|plan]   what needs your Yes
+  /trust              the auditor flagged something and you checked it: stop asking before every change
   /tools              the model's tools           /mcp     the house's MCP servers
   /skills             skills the model can read
   /compact            summarise the chat to free room
@@ -550,6 +551,9 @@ func (r *REPL) command(line string) (string, bool) {
 	case "mode":
 		if rest == "" {
 			say("Mode: %s  (ask: asks before changes · edits: file edits here are fine · full: no questions · plan: look only)", a.Policy.Mode())
+			if why := a.Policy.Tainted(); why != "" {
+				say("Asking before every change for now: %s. /trust clears it.", why)
+			}
 			break
 		}
 		if !agent.ValidMode(rest) {
@@ -559,6 +563,14 @@ func (r *REPL) command(line string) (string, bool) {
 		a.Policy.SetMode(rest)
 		a.Rebuild()
 		say("Mode is now %s.", rest)
+	case "trust":
+		why := a.Policy.Tainted()
+		if why == "" {
+			say("Nothing to clear: the auditor hasn't flagged anything in this chat.")
+			break
+		}
+		a.Policy.Trust()
+		say("Cleared (%s). Mode %s works as usual again.", why, a.Policy.Mode())
 	case "tools":
 		for _, t := range a.Tools {
 			say("  %-28s %s", t.Def.Name, r.dim(clipLine(t.Def.Description, 90)))

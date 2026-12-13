@@ -39,6 +39,33 @@ type Policy struct {
 	allow   []string
 	deny    []string
 	session map[string]bool
+	// tainted is why the chat stopped trusting itself (the auditor flagged
+	// something it read). While set, full and edits behave like ask and
+	// rules remembered in the chat don't count.
+	tainted string
+}
+
+// Taint makes the chat ask before every change until Trust is called.
+func (p *Policy) Taint(why string) {
+	p.mu.Lock()
+	if p.tainted == "" {
+		p.tainted = why
+	}
+	p.mu.Unlock()
+}
+
+// Tainted returns why the chat is being careful, or "".
+func (p *Policy) Tainted() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.tainted
+}
+
+// Trust clears the taint (the user looked and said it is fine).
+func (p *Policy) Trust() {
+	p.mu.Lock()
+	p.tainted = ""
+	p.mu.Unlock()
 }
 
 // NewPolicy starts with the saved rules.
@@ -326,6 +353,9 @@ func (p *Policy) allowed(subject string) bool {
 	if p.matches(p.allow, subject) {
 		return true
 	}
+	if p.tainted != "" {
+		return false
+	}
 	for r := range p.session {
 		if matchRule(r, subject) {
 			return true
@@ -341,15 +371,29 @@ func (p *Policy) exact(subject string) bool {
 			return true
 		}
 	}
-	return p.session[subject]
+	return p.tainted == "" && p.session[subject]
 }
 
 // Decide says whether a tool call may run. cwd is the chat's working folder.
 func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decision {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.tainted != "" && (p.mode == ModeFull || p.mode == ModeEdits) {
+		real := p.mode
+		p.mode = ModeAsk
+		defer func() { p.mode = real }()
+	}
 	name := t.Def.Name
 	kind := t.Kind
+	if name == "studio" {
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(args, &a)
+		if a.Action == "chats" || a.Action == "read" {
+			return Decision{Verdict: Allow} // looking at your own chats changes nothing
+		}
+	}
 	if name == "view_image" {
 		// A web picture is a fetch: it is asked about like one.
 		if path := tools.PathArg(args); strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
@@ -451,6 +495,13 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 
 // MCPSubject is the rule subject of an MCP call: "mcp:server/tool".
 func MCPSubject(name string, args json.RawMessage) string {
+	if name == "studio" {
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(args, &a)
+		return "studio:" + a.Action
+	}
 	if name == "mcp_call" {
 		var a struct {
 			Server string `json:"server"`

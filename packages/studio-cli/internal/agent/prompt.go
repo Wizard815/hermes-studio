@@ -176,6 +176,7 @@ type PromptInput struct {
 	Servers    map[string][]string // MCP server -> tool names
 	MCPDirect  bool
 	Skills     []Skill
+	Note       string // the clean room and Studio lines
 	Extra      string // --append-system-prompt, or the caller's (Studio's) own prompt
 	SubTask    bool
 	HasBatch   bool
@@ -206,6 +207,11 @@ func SystemPrompt(in PromptInput) string {
 		b.WriteString("- Mode: full access. Commands and edits run without a question, so be careful.\n")
 	default:
 		b.WriteString("- Mode: commands that only look run at once; the user is asked before others. Prefer several small asks to one huge script.\n")
+	}
+	if in.Note != "" {
+		for _, l := range strings.Split(in.Note, "\n") {
+			b.WriteString("- " + l + "\n")
+		}
 	}
 	if in.HasBatch {
 		b.WriteString("- studio-batch is installed: `studio-batch <<'BATCH'` with one command per line (and `# label` lines) runs them all and labels each result.\n")

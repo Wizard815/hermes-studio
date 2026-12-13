@@ -12,6 +12,7 @@ import (
 
 var (
 	reDrop  = regexp.MustCompile(`(?is)<(script|style|noscript|svg|head|nav|footer)[^>]*>.*?</(script|style|noscript|svg|head|nav|footer)>`)
+	reNote  = regexp.MustCompile(`(?s)<!--.*?(-->|$)`)
 	reBreak = regexp.MustCompile(`(?i)</?(p|div|br|li|tr|h[1-6]|section|article|pre|table|ul|ol)[^>]*>`)
 	reLink  = regexp.MustCompile(`(?is)<a\s[^>]*href="([^"#][^"]*)"[^>]*>(.*?)</a>`)
 	reTag   = regexp.MustCompile(`(?s)<[^>]+>`)
@@ -21,7 +22,10 @@ var (
 
 // HTMLToText is a rough page-to-text: enough for a model to read a page.
 func HTMLToText(page string) string {
-	s := reDrop.ReplaceAllString(page, " ")
+	// Comments go first and whole: a reader of the page never sees them, and
+	// they are where instructions for AI agents get planted.
+	s := reNote.ReplaceAllString(page, " ")
+	s = reDrop.ReplaceAllString(s, " ")
 	s = reLink.ReplaceAllString(s, "$2 ($1)")
 	s = reBreak.ReplaceAllString(s, "\n")
 	s = reTag.ReplaceAllString(s, "")

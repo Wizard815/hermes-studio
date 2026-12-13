@@ -26,11 +26,12 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/mcp"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/studio"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.1.0"
+var version = "0.2.0"
 
 const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
 
@@ -45,11 +46,14 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
   studio-cli models               list the server's models
   studio-cli sessions             list saved chats
   studio-cli mcp list | tools <server> | call <server> <tool> '<json>'
+  studio-cli studio chats | read <chat> | ask <chat> "text" | start "text"   your Hermes Studio's chats
   studio-cli acp                  speak the Agent Client Protocol on stdin/stdout (Hermes Studio, Zed)
 
 Flags
   --model NAME        model to use            --mode ask|edits|full|plan   what needs your Yes (default ask)
-  --full              same as --mode full     --image FILE   attach a picture (may repeat)
+  --full, --yolo      same as --mode full     --image FILE   attach a picture (may repeat)
+  --sandbox docker    run bash in a clean-room container that sees only this folder
+  --sandbox-image IMG its image               --no-network   the clean room gets no network
   --tools bash        bash and view_image only (default: standard)
   --cwd DIR           work in DIR             --max-turns N
   --output-format text|json|stream-json   for -p
@@ -91,6 +95,9 @@ func main() {
 		case "sessions":
 			sessions(len(args) > 1 && args[1] == "--all")
 			return
+		case "studio":
+			studioCmd(args[1:])
+			return
 		case "mcp":
 			mcpCommand(args[1:])
 			return
@@ -106,7 +113,8 @@ func main() {
 	var (
 		print, cont, full, noMCP, projectMCP    bool
 		resume, model, mode, format, cwd, extra string
-		toolset                                 string
+		toolset, sandbox, sandboxImage          string
+		noNetwork, yolo                         bool
 		maxTurns                                int
 		images                                  multi
 	)
@@ -120,6 +128,10 @@ func main() {
 	fs.StringVar(&mode, "mode", "", "")
 	fs.BoolVar(&full, "full", false, "")
 	fs.BoolVar(&full, "dangerously-skip-permissions", false, "")
+	fs.BoolVar(&yolo, "yolo", false, "")
+	fs.StringVar(&sandbox, "sandbox", "", "")
+	fs.StringVar(&sandboxImage, "sandbox-image", "", "")
+	fs.BoolVar(&noNetwork, "no-network", false, "")
 	fs.StringVar(&format, "output-format", "text", "")
 	fs.StringVar(&cwd, "cwd", "", "")
 	fs.StringVar(&extra, "append-system-prompt", "", "")
@@ -140,7 +152,7 @@ func main() {
 	if model != "" {
 		cfg.Model = model
 	}
-	if full {
+	if full || yolo {
 		mode = agent.ModeFull
 	}
 	if mode != "" {
@@ -157,6 +169,24 @@ func main() {
 	}
 	if maxTurns > 0 {
 		cfg.MaxTurns = maxTurns
+	}
+	switch sandbox {
+	case "":
+	case "off", "none":
+		cfg.Sandbox.Kind = ""
+	case "docker":
+		cfg.Sandbox.Kind = "docker"
+	default:
+		fatal(errors.New("--sandbox is docker or off"))
+	}
+	if sandboxImage != "" {
+		cfg.Sandbox.Image = sandboxImage
+	}
+	if noNetwork {
+		cfg.Sandbox.Network = "off"
+		if cfg.Sandbox.Kind == "" {
+			cfg.Sandbox.Kind = "docker"
+		}
 	}
 	if cwd != "" {
 		if err := os.Chdir(cwd); err != nil {
@@ -339,6 +369,7 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 	emit(map[string]any{"type": "start", "session_id": a.Meta.ID, "model": a.Model, "cwd": a.Env.Cwd()})
 	answer, err := a.Run(ctx, msg)
 	result := map[string]any{"type": "result", "result": answer, "session_id": a.Meta.ID, "is_error": err != nil,
+		"turns": a.Turns,
 		"usage": map[string]any{"input_tokens": a.Total.Prompt, "output_tokens": a.Total.Completion, "cost": a.Total.Cost}}
 	if err != nil {
 		result["error"] = err.Error()
@@ -358,6 +389,53 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 		return 1
 	}
 	return 0
+}
+
+// studioCmd reaches Hermes Studio's chats from a shell or a script.
+func studioCmd(args []string) {
+	cfg, err := config.Load()
+	if err != nil {
+		fatal(err)
+	}
+	if cfg.Studio.URL == "" || cfg.Studio.Token() == "" {
+		fatal(errors.New("Hermes Studio isn't set up: set STUDIO_URL (or HERMES_WEB_UI_URL) and STUDIO_TOKEN (or HERMES_WEB_UI_TOKEN)"))
+	}
+	c := studio.New(cfg.Studio.URL, cfg.Studio.Token())
+	ctx := context.Background()
+	need := func(n int, how string) {
+		if len(args) < n {
+			fatal(errors.New("usage: studio-cli studio " + how))
+		}
+	}
+	var out string
+	need(1, `chats | read <chat> | ask <chat> "text" | start "text" [title]`)
+	switch args[0] {
+	case "chats":
+		folder := ""
+		if len(args) > 1 {
+			folder = args[1]
+		}
+		out, err = c.Chats(ctx, folder, 0)
+	case "read":
+		need(2, "read <chat>")
+		out, err = c.Read(ctx, args[1], 0)
+	case "ask":
+		need(3, `ask <chat> "text"`)
+		out, err = c.Ask(ctx, args[1], strings.Join(args[2:], " "), 0)
+	case "start":
+		need(2, `start "text" [title]`)
+		title := ""
+		if len(args) > 2 {
+			title = args[2]
+		}
+		out, err = c.Start(ctx, title, args[1], "", "", "")
+	default:
+		fatal(errors.New(`studio-cli studio: chats, read, ask or start`))
+	}
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Println(out)
 }
 
 func client(cfg *config.Config) (*llm.Client, config.Provider, string) {
