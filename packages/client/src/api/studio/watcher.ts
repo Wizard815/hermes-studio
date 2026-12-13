@@ -5,7 +5,7 @@ import type { CronApprovalMode, TaskApprovalMode, TrustRule, WatcherEvent, Watch
 const base = '/api/studio/watcher'
 
 export interface WatcherList { events: WatcherEvent[]; unread: number; total: number }
-export interface WatcherSettingsResponse { settings: WatcherSettings; extras: WatcherExtraStatus[] }
+export interface WatcherSettingsResponse { settings: WatcherSettings; extras: WatcherExtraStatus[]; radio?: { on: boolean; room: string } }
 export type TrustRuleInput = Pick<TrustRule, 'kind' | 'scope' | 'target' | 'pattern'> & { expiresAt?: number; note?: string }
 
 export const fetchWatcherEvents = (limit = 50) => request<WatcherList>(`${base}/events?limit=${limit}`)

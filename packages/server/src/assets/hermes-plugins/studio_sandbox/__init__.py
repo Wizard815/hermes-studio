@@ -13,7 +13,7 @@ session) gets its own sandbox, made on its first command and kept for the whole 
 Where and what:
 
 - where: ``here`` (this Studio), ``auto`` (here when there is room, else a paired Studio that lends
-  sandboxes) or a paired Studio's name;
+  sandboxes), ``workshop`` (Workshop, network ``none`` only) or a paired Studio's name;
 - kind: ``container`` (Docker, internet only through Studio's allowlist proxy) or ``vm`` (a Docker
   Sandboxes microVM with its own kernel and its own Docker).
 

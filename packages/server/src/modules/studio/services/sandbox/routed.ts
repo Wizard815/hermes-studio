@@ -7,12 +7,14 @@ import { peerService } from '../projects/peers'
 import { projectService } from '../projects/service'
 import { getSandbox } from './index'
 import { SandboxRouter } from './router'
+import { WorkshopSandboxes, workshopConfigFromEnv } from './workshop'
 
 /** The agents' entry point: sandboxes here or on a paired Studio (router.ts). */
 let router: SandboxRouter | null = null
 
 export function getSandboxRouter(): SandboxRouter {
-  router ??= new SandboxRouter({ home: () => join(getWebUiHome(), 'sandbox'), local: getSandbox(), peers: () => peerService(projectService) })
+  const workshop = new WorkshopSandboxes({ config: () => workshopConfigFromEnv() })
+  router ??= new SandboxRouter({ home: () => join(getWebUiHome(), 'sandbox'), local: getSandbox(), peers: () => peerService(projectService), workshop: () => workshop })
   return router
 }
 

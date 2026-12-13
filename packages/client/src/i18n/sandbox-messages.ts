@@ -44,6 +44,7 @@ export const sandboxMessages = {
         "here": "This Studio",
         "auto": "Here, or a paired Studio when full",
         "on": "on {host}",
+        "workshop": "On Workshop (no network)",
         "saved": "Saved. New sandboxes go there unless an agent says otherwise."
       },
       "kind": {
@@ -140,6 +141,7 @@ export const sandboxMessages = {
         "here": "Dieses Studio",
         "auto": "Hier, oder ein gekoppeltes Studio, wenn voll",
         "on": "auf {host}",
+        "workshop": "Auf Workshop (ohne Netzwerk)",
         "saved": "Gespeichert. Neue Sandboxes kommen dorthin, außer ein Agent sagt etwas anderes."
       },
       "kind": {
@@ -236,6 +238,7 @@ export const sandboxMessages = {
         "here": "Este Studio",
         "auto": "Aquí, o un Studio emparejado si está lleno",
         "on": "en {host}",
+        "workshop": "En Workshop (sin red)",
         "saved": "Guardado. Los sandboxes nuevos van allí salvo que un agente diga otra cosa."
       },
       "kind": {
@@ -332,6 +335,7 @@ export const sandboxMessages = {
         "here": "Ce Studio",
         "auto": "Ici, ou un Studio appairé si plein",
         "on": "sur {host}",
+        "workshop": "Sur Workshop (sans réseau)",
         "saved": "Enregistré. Les nouveaux sandboxes vont là, sauf si un agent dit autre chose."
       },
       "kind": {
@@ -428,6 +432,7 @@ export const sandboxMessages = {
         "here": "Este Studio",
         "auto": "Aqui, ou um Studio pareado quando cheio",
         "on": "em {host}",
+        "workshop": "No Workshop (sem rede)",
         "saved": "Salvo. Sandboxes novos vão para lá, a menos que um agente diga outra coisa."
       },
       "kind": {
@@ -524,6 +529,7 @@ export const sandboxMessages = {
         "here": "Эта Studio",
         "auto": "Здесь, или связанная Studio, если места нет",
         "on": "на {host}",
+        "workshop": "В Workshop (без сети)",
         "saved": "Сохранено. Новые песочницы создаются там, если агент не укажет иное."
       },
       "kind": {
@@ -620,6 +626,7 @@ export const sandboxMessages = {
         "here": "Bu Studio",
         "auto": "Burada, doluysa eşlenmiş bir Studio",
         "on": "{host} üzerinde",
+        "workshop": "Workshop'ta (ağ yok)",
         "saved": "Kaydedildi. Bir ajan aksini söylemedikçe yeni sandbox'lar oraya gider."
       },
       "kind": {
@@ -716,6 +723,7 @@ export const sandboxMessages = {
         "here": "هذا الـ Studio",
         "auto": "هنا، أو Studio مقترن عند الامتلاء",
         "on": "على {host}",
+        "workshop": "على Workshop (بدون شبكة)",
         "saved": "تم الحفظ. تُنشأ البيئات الجديدة هناك ما لم يحدد الوكيل غير ذلك."
       },
       "kind": {
@@ -812,6 +820,7 @@ export const sandboxMessages = {
         "here": "この Studio",
         "auto": "ここ、満杯ならペアの Studio",
         "on": "{host} 上",
+        "workshop": "Workshop 上（ネットワークなし）",
         "saved": "保存しました。エージェントが指定しない限り、新しいサンドボックスはそこに作られます。"
       },
       "kind": {
@@ -908,6 +917,7 @@ export const sandboxMessages = {
         "here": "이 Studio",
         "auto": "여기, 가득 차면 페어링된 Studio",
         "on": "{host}에서",
+        "workshop": "Workshop에서 (네트워크 없음)",
         "saved": "저장했습니다. 에이전트가 따로 지정하지 않으면 새 샌드박스는 그곳에 만들어집니다."
       },
       "kind": {
@@ -1004,6 +1014,7 @@ export const sandboxMessages = {
         "here": "这个 Studio",
         "auto": "这里，满了就用配对的 Studio",
         "on": "在 {host}",
+        "workshop": "在 Workshop（无网络）",
         "saved": "已保存。除非智能体另行指定，新沙盒都放在那里。"
       },
       "kind": {
@@ -1100,6 +1111,7 @@ export const sandboxMessages = {
         "here": "這個 Studio",
         "auto": "這裡，滿了就用配對的 Studio",
         "on": "在 {host}",
+        "workshop": "在 Workshop（無網路）",
         "saved": "已儲存。除非智慧體另行指定，新沙盒都放在那裡。"
       },
       "kind": {

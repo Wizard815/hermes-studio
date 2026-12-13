@@ -93,7 +93,7 @@ to an allowed site look the same, which is why the allowlist is the default.
 | --- | --- |
 | list | The sandboxes here and on paired Studios (each with `host`), and the distro presets |
 | capacity | What this Studio can make (`kinds`: container, vm), how many run, how many more fit, and why VMs can't be made (`vm`) |
-| create | `where` (`here`, `auto` or a paired Studio's name), `kind` (`container` or `vm`), `distro` or `image`, `network`, `minutes`, `memoryGb`, `cpus`, `purpose`, `allow` (extra sites for this sandbox), `session` (the chat it belongs to: kept up to 30 days, paused when idle, `/work` saved when removed; the reply's `previous` says what the chat had before). Without `where` and `kind`, the saved defaults apply |
+| create | `where` (`here`, `auto`, `workshop` or a paired Studio's name), `kind` (`container` or `vm`), `distro` or `image`, `network`, `minutes`, `memoryGb`, `cpus`, `purpose`, `allow` (extra sites for this sandbox), `session` (the chat it belongs to: kept up to 30 days, paused when idle, `/work` saved when removed; the reply's `previous` says what the chat had before). Without `where` and `kind`, the saved defaults apply |
 | exec | `sandbox`, `command` (run with `sh -c`), `workdir` (default `/work`), `timeoutSeconds` (default 300, up to 3600). Returns `exitCode`, `timedOut` and the last 64 KB of output |
 | write_file / read_file | `sandbox`, `path` (absolute), `content` (up to 1 MB) |
 | copy_repo | `sandbox`, `repo` (GitHub or forge git URL), `ref`. Cloned on the Studio machine with its own GitHub or forge login, copied to `/work/NAME`. The token never goes into the sandbox |
@@ -162,6 +162,44 @@ How it stays safe:
   one marked "lent", and each Studio's bridge log has the create and remove.
 
 Studio checks every 10 minutes for remote sandboxes their Studio removed.
+
+## On Workshop
+
+[Workshop](https://github.com/Wizard815/workshop) runs throwaway jobs and
+workspaces for the house's apps, each app with its own key and limits. Studio
+can put sandboxes there too: `where: "workshop"`, or pick **On Workshop (no
+network)** under **Where new sandboxes go** or for a profile under **Agents
+work in a sandbox**.
+
+1. In Workshop, set `WORKSHOP_KEY_HERMES` and `WORKSHOP_LIMITS_HERMES`
+   (Workshop's docs/apps.md suggests
+   `cpus=4,memory_mb=8192,minutes=120,runs=3,workspaces=2,hours=48`).
+2. In Studio, set `STUDIO_WORKSHOP_URL` (for example `http://workshop:8175`)
+   and `STUDIO_WORKSHOP_KEY` (that key), and restart Studio.
+
+A Workshop sandbox is a Workshop workspace: create, exec, write_file,
+read_file, copy_repo (cloned here with Studio's login, sent as a tar file and
+unpacked inside), attach (the chat's workspace by session) and remove work as
+here. `where: "auto"` uses Workshop last, when this Studio and every paired
+Studio are full, and only for a container with `network: "none"`.
+
+What goes wrong:
+
+- **No internet there.** Workshop has no egress proxy yet, so its "network on"
+  would reach your LAN. Studio refuses `network: "internet"` and `allow` on
+  Workshop. Profiles that work in a sandbox on Workshop need their network set
+  to none. Use a sandbox here for installs from the internet.
+- **No VMs, no `extend`, no network log.** Workshop sets a workspace's time
+  from its own limits, and files are only under `/work`.
+- **`/work` is not saved** when a Workshop sandbox ends (Workshop doesn't keep
+  it yet), so a chat's next one starts empty there.
+- Workshop's limits win: "Workshop said no: …" is Workshop refusing (too many
+  workspaces, too big, a wrong key). Studio's key never enters the sandbox.
+- A paired Studio named "workshop" can't be picked by name; use its id.
+
+For Workshop's own tools in chats (`run_job`, named tests on Forgejo runners,
+`start_workspace` and the rest), add Workshop's `/mcp` on Studio's MCP page
+with the same key as a Bearer token. Tests: `tests/server/sandbox-workshop.test.ts`.
 
 ## Agents work in a sandbox
 

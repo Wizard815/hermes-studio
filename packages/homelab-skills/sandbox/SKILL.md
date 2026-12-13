@@ -45,6 +45,10 @@ Skip it for ordinary commands in the project you are working on.
 - `where: "auto"` puts it here when there is room, else on a paired Studio that
   lends sandboxes. `where: "<name>"` picks that Studio. Everything else works
   the same; results say which `host` ran it.
+- `where: "workshop"` (when Studio has Workshop set up) makes it on Workshop:
+  containers with `network: "none"` only, within Workshop's limits for Studio.
+  Use it for long or heavy work that would crowd this machine. No VMs, no
+  `extend`, files only under `/work`.
 
 ## How to run
 
