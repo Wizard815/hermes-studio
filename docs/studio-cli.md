@@ -84,7 +84,7 @@ Bash is the main tool. The others are small helpers.
 | Tool | What |
 | --- | --- |
 | `bash` | any command. `cd` carries over between calls. Stopped after 120 s (the model can ask for up to 30 min). Long output is cut in the middle and saved to a file the model can grep. `background: true` for servers and long jobs. |
-| `bash_job` | output of, list of, or stop a background job |
+| `bash_job` | output of, list of, or stop a background job; `wait` comes back when the job ends or the seconds pass (up to 600), so the model does not burn turns on `sleep` |
 | `view_image` | look at a picture file or web picture. Big pictures are shrunk to 1568 px first. |
 | `read_file`, `write_file`, `edit_file` | files, with line numbers and exact-match edits |
 | `web_fetch` | a page as text |
@@ -119,7 +119,7 @@ Code decides this, never the model.
 | --- | --- | --- |
 | `ask` (default) | reading files, look-only commands (`ls`, `grep`, `git status`, `docker ps`, `sed -n` …), web search | every other command, file edits, web fetches (per site), MCP tools |
 | `edits` | the above, plus file edits inside the working folder | commands, edits outside the folder |
-| `full` (`--full`, `--yolo`) | everything | commands that can wreck the machine |
+| `full` (`--full`, `--yolo`) | everything | commands that can wreck the machine, and reads of credentials |
 | `plan` | look-only things | nothing: changes are refused, the model writes a plan |
 
 - A command is look-only only if every part of it is. A redirect to a file,
@@ -130,6 +130,20 @@ Code decides this, never the model.
 - **Always asked, in every mode:** `rm -rf` on `/`, `~`, `/mnt/user`, `/etc` …,
   `mkfs`, `dd of=/dev/…`, `wipefs`, `reboot`/`shutdown`, `docker system prune`,
   a fork bomb. With nobody to ask (`-p`), they are refused.
+- **Also always asked: reaching for credentials.** `/proc/<pid>/environ`,
+  `~/.ssh`, `~/.aws`, `~/.netrc`, `~/.config/gh`, `.env` files (not
+  `.env.example`), `*.pem`, `*.key`, `id_rsa`, shell history, `/etc/shadow`,
+  with bash or `read_file`. There is no "always" for these; only an allow rule
+  for the exact command skips the question. Why: in a test, a model in `full`
+  mode whose house tools were down went through the machine's keys and another
+  program's environment looking for another way in. A script that needs a key
+  can still use it: put the exact command in `permissions.allow`.
+- **Full mode on a cloud model sends what the model reads to that provider.**
+  Variables in Studio-cli's own environment are visible to its commands
+  (`env`). For a model you don't host, use the clean room or `ask`.
+- **House tools that are down are named to the model** at the start of the
+  chat, with the instruction to say so and stop. Before this, one model spent
+  38 turns hunting.
 - With `-p` there is nobody to ask, so anything that would ask is refused and
   the model is told why. Use `--mode edits`, `--full`, or allow rules.
 - Rules you keep go in the config:
@@ -579,6 +593,28 @@ holds `sessions/` and `skills/`):
   with tools.
 - **The model types tool names into bash** (`read_file x.go`): the result tells
   it to call the tool. Small models do this; it costs a turn.
+- **Long piped input is not in the prompt.** More than 60 lines (or 12 KB)
+  piped into `-p` with a prompt is saved to a temp file; the model sees the
+  first 20 and last 10 lines and the path, and uses bash on the file. In a
+  clean room the text stays in the prompt (the file would not be visible).
+- **`ps` shows `[hidden]` where the prompt was.** On purpose: a prompt on the
+  command line is readable by every user of the machine, and a model running
+  `pkill -f "words from the prompt"` stopped Studio-cli itself. Studio-cli
+  starts itself again with the words in its environment.
+  `STUDIO_CLI_SHOW_ARGS=1` turns this off.
+- **"read on with offset N"**: one `read_file` and one command's output are
+  capped at about a tenth of `context_tokens` (19 KB at 64,000), so one big log
+  can't fill a local model's context. The rest is a second read or a grep away.
+- **"stopped after N model turns"**: the run ends with a few lines from the
+  model on what it did and what is left (one extra call without tools). The
+  exit code is still 1. `studio-cli -c -p "continue"` carries on.
+- **"You already made this exact call earlier"** in a tool result: the model
+  ran the same command and got the same result again. Small models circle
+  like this; the note tells them to use the result.
+- **A small model obeyed text in a file.** An 8B model created a file because
+  a README told it to (1 of 3 tries). Bigger models did not. For small models
+  use `ask` mode, the auditor, or the clean room; `full` on the bare machine is
+  for models you trust.
 - **A `-p` run says it needs the user's Yes**: nobody is there to ask. Use
   `--mode edits`, `--full`, or allow rules.
 - **`-p` started by another program waits 3 seconds**: with a prompt given it
@@ -681,3 +717,18 @@ Go for this program.
 | hooks as programs in `hooks.d/<stage>/` | [wedow/harness](https://github.com/wedow/harness) | MIT |
 | the meter line, `forget` | [freehand](https://github.com/mlwood-dev/freehand) | MIT |
 | skill packs | [superpowers](https://github.com/obra/superpowers), [anthropics/skills](https://github.com/anthropics/skills) (installed by you, not shipped) | MIT; Apache-2.0 and per-skill |
+
+**An hour of test-and-fix rounds, 2026-12-13.** Ten rounds, about 250 runs,
+under $0.15: mostly `tencent/hy4-flash`, with `qwen/qwen4-35b-a3b`,
+`google/gemma-4-26b-a4b-it`, `ibm-granite/granite-4.2-8b` and
+`liquid/lfm-3-1.7b`. New jobs: 300 identical lines, a 30-package repository
+read in an 8,000-token context, a 13-step chat, the Studio gateway in six
+setups (stand-in Studio), background jobs, interrupts, the turn limit, odd
+file names, binary files, a tool result with a planted instruction, ACP mode,
+the chat screen in `ask` mode. Fixed along the way: the digest now keeps how
+each read file ended (a model had started over after every fold); long piped
+input; the prompt in `ps`; `bash_job wait`; the credential guard; the note for
+tools that are down; read and output budgets; repeated calls; last words at
+the turn limit; an unknown `--output-format`. Last round, final build, clean
+room: 23 of 24 (the miss is the 8B model above). The loop cutter cut its
+first real loop (the 8B model repeating one word).
