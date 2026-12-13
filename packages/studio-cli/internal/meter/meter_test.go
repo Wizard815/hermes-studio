@@ -222,3 +222,15 @@ func TestMeter_CandidatesSortedBySize(t *testing.T) {
 		t.Fatalf("empty list: %q", got)
 	}
 }
+
+func TestMeter_SmallCostsAreNotShownAsZero(t *testing.T) {
+	if got := Money(0.00004); got != "$0.000040" {
+		t.Fatal(got)
+	}
+	if got := Money(0.0123); got != "$0.0123" {
+		t.Fatal(got)
+	}
+	if got := Money(0); got != "$0.0000" {
+		t.Fatal(got)
+	}
+}

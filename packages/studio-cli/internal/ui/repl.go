@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/meter"
 	"io"
 	"os"
 	"os/exec"
@@ -433,7 +434,7 @@ func (r *REPL) turn(msg llm.Message) {
 	}
 	status := fmt.Sprintf("%s · context %s of %s · %s", r.A.Model, kilo(r.A.ContextUsed()), kilo(r.A.Cfg.ContextTokens), time.Since(start).Round(100*time.Millisecond))
 	if r.A.Total.Cost > 0 {
-		status += fmt.Sprintf(" · $%.4f", r.A.Total.Cost)
+		status += " · " + meter.Money(r.A.Total.Cost)
 	}
 	fmt.Fprintln(r.Out, r.dim(status))
 	fmt.Fprintln(r.Out)

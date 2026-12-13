@@ -157,7 +157,7 @@ func Bash(env *Env) *Tool {
 			"Run a bash command on this machine. This is your main tool: use it to look around (ls, grep -rn, find, sed -n, git), "+
 				"build, test, call APIs (curl, jq) and use any installed program. The working folder carries over between calls (cd sticks); "+
 				"shell variables do not. Do several lookups in one call (cmd1; echo ==; cmd2). Long output is cut in the middle and saved to a file. "+
-				"For a server or anything that keeps running, set background true and check it with bash_job.",
+				"For a server or anything that keeps running or takes minutes, set background true; check it with bash_job, and wait for it with bash_job action wait (not with sleep).",
 			`{"type":"object","properties":{"command":{"type":"string","description":"The bash command or script."},"timeout":{"type":"integer","description":"Seconds before it is stopped. Default 120, at most 1800."},"background":{"type":"boolean","description":"Start it and come back at once."}},"required":["command"]}`),
 		Summary: func(args json.RawMessage) string {
 			var a in
@@ -318,14 +318,15 @@ func (e *Env) KillJobs() {
 // BashJob looks at, lists or stops background jobs.
 func BashJob(env *Env) *Tool {
 	type in struct {
-		ID     string `json:"id"`
-		Action string `json:"action"`
+		ID      string `json:"id"`
+		Action  string `json:"action"`
+		Seconds int    `json:"seconds"`
 	}
 	return &Tool{
 		Kind: KindRead,
 		Def: toolDef("bash_job",
-			"Check on background bash jobs. action \"output\" (default) shows new output and whether it is still running, \"list\" shows all jobs, \"kill\" stops one.",
-			`{"type":"object","properties":{"id":{"type":"string"},"action":{"type":"string","enum":["output","list","kill"]}}}`),
+			"Check on background bash jobs. action \"output\" (default) shows new output and whether it is still running, \"wait\" waits until the job ends or seconds pass (default 60, at most 600) and then shows the output: use it instead of sleep, \"list\" shows all jobs, \"kill\" stops one.",
+			`{"type":"object","properties":{"id":{"type":"string"},"action":{"type":"string","enum":["output","wait","list","kill"]},"seconds":{"type":"integer","minimum":1,"maximum":600}}}`),
 		Summary: func(args json.RawMessage) string {
 			var a in
 			_ = json.Unmarshal(args, &a)
@@ -367,6 +368,18 @@ func BashJob(env *Env) *Tool {
 				case <-time.After(3 * time.Second):
 				}
 				return Result{Text: a.ID + " stopped."}
+			}
+			if a.Action == "wait" {
+				secs := a.Seconds
+				if secs <= 0 {
+					secs = 60
+				}
+				secs = min(secs, 600)
+				select {
+				case <-j.done:
+				case <-time.After(time.Duration(secs) * time.Second):
+				case <-ctx.Done():
+				}
 			}
 			all := j.out.String()
 			fresh := all[min(j.read, len(all)):]

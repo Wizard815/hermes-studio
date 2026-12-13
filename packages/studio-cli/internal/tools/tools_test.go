@@ -99,6 +99,24 @@ func TestTools_BackgroundJobOutputAndKill(t *testing.T) {
 	}
 }
 
+func TestTools_BackgroundJobWait(t *testing.T) {
+	env := NewEnv(t.TempDir(), t.TempDir(), 10)
+	run(t, Bash(env), map[string]any{"command": "sleep 1; echo built", "background": true})
+	j := BashJob(env)
+	start := time.Now()
+	r := run(t, j, map[string]any{"id": "job1", "action": "wait", "seconds": 20})
+	if !strings.Contains(r.Text, "built") || !strings.Contains(r.Text, "ended, exit 0") || time.Since(start) > 10*time.Second {
+		t.Fatalf("wait did not come back when the job ended: %q after %s", r.Text, time.Since(start))
+	}
+	run(t, Bash(env), map[string]any{"command": "sleep 30", "background": true})
+	start = time.Now()
+	r = run(t, j, map[string]any{"id": "job2", "action": "wait", "seconds": 1})
+	if !strings.Contains(r.Text, "running") || time.Since(start) > 5*time.Second {
+		t.Fatalf("wait did not give up after its seconds: %q", r.Text)
+	}
+	run(t, j, map[string]any{"id": "job2", "action": "kill"})
+}
+
 func TestTools_FilesReadWriteEdit(t *testing.T) {
 	dir := t.TempDir()
 	env := NewEnv(dir, t.TempDir(), 10)

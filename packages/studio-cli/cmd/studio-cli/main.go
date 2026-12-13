@@ -76,6 +76,7 @@ func fatal(err error) {
 }
 
 func main() {
+	hideArgs()
 	ui.Version = version
 	args := os.Args[1:]
 	if len(args) > 0 {
@@ -253,7 +254,7 @@ func main() {
 			if prompt == "" {
 				prompt = t
 			} else {
-				prompt += "\n\n[Piped in]\n" + t
+				prompt += "\n\n" + pipedBlock(t, cfg.Sandbox.Kind == "")
 			}
 		}
 	}
@@ -293,6 +294,45 @@ func main() {
 	code := runOnce(a, prompt, images, format)
 	a.Close() // os.Exit skips the deferred one, and the clean room must go
 	os.Exit(code)
+}
+
+// pipedBlock is how piped input reaches the model. A long pipe is saved to a
+// file and only its ends are shown: models count and search badly by eye, and
+// a big log would fill the context. In a clean room the file could not be
+// seen, so there the text stays in the prompt.
+func pipedBlock(t string, toFile bool) string {
+	lines := strings.Split(t, "\n")
+	if !toFile || (len(lines) <= 60 && len(t) <= 12000) {
+		return "[Piped in]\n" + t
+	}
+	f, err := os.CreateTemp("", "studio-cli-piped-*.txt")
+	if err != nil {
+		return "[Piped in]\n" + t
+	}
+	_, werr := f.WriteString(t + "\n")
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		os.Remove(f.Name())
+		return "[Piped in]\n" + t
+	}
+	clipAll := func(ls []string) string {
+		out := make([]string, len(ls))
+		for i, l := range ls {
+			if len(l) > 300 {
+				l = strings.ToValidUTF8(l[:300], "") + " …"
+			}
+			out[i] = l
+		}
+		return strings.Join(out, "\n")
+	}
+	head, tail := lines, []string(nil)
+	if len(lines) > 30 {
+		head, tail = lines[:20], lines[len(lines)-10:]
+	}
+	b := fmt.Sprintf("[Piped in: %d lines, %d bytes, saved as %s. Only its ends are shown here. Use bash or read_file on that file for the rest, and to count or search.]\n%s", len(lines), len(t), f.Name(), clipAll(head))
+	if tail != nil {
+		b += fmt.Sprintf("\n… (%d more lines in the file) …\n%s", len(lines)-30, clipAll(tail))
+	}
+	return b
 }
 
 // readPiped reads what was piped in. With a prompt already given, stdin is
@@ -382,6 +422,11 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 		"usage": map[string]any{"input_tokens": a.Total.Prompt, "output_tokens": a.Total.Completion, "cost": a.Total.Cost}}
 	if err != nil {
 		result["error"] = err.Error()
+		if ctx.Err() != nil {
+			// Ctrl-C or a stop signal, not a failure of the model server.
+			result["error"] = "stopped before the answer was done. The chat is saved: carry on with studio-cli -c"
+			err = errors.New(result["error"].(string))
+		}
 	}
 	switch format {
 	case "json", "stream-json":

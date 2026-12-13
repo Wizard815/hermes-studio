@@ -139,7 +139,7 @@ func Full(s Stats) string {
 	}
 	fmt.Fprintf(&b, "tokens   in %s%s, out %s\n", comma(s.PromptTokens), cached, comma(s.CompletionTokens))
 	if s.Cost > 0 {
-		fmt.Fprintf(&b, "cost     $%.4f\n", s.Cost)
+		fmt.Fprintf(&b, "cost     %s\n", Money(s.Cost))
 	} else {
 		b.WriteString("cost     none reported\n")
 	}
@@ -175,4 +175,13 @@ func comma(n int) string {
 		return "-" + b.String()
 	}
 	return b.String()
+}
+
+// Money writes a cost so that small ones do not read as nothing: four
+// decimals, or more when the first four would all be zero.
+func Money(c float64) string {
+	if c > 0 && c < 0.0001 {
+		return fmt.Sprintf("$%.6f", c)
+	}
+	return fmt.Sprintf("$%.4f", c)
 }

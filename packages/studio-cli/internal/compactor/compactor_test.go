@@ -414,3 +414,23 @@ func TestCompactor_FiveThousandMessagesIsFast(t *testing.T) {
 		t.Fatalf("recall over 5,000 entries took %v", d)
 	}
 }
+
+func TestCompactor_ReadsKeepHowTheFileEnded(t *testing.T) {
+	rc := llm.ToolCall{ID: "a", Type: "function"}
+	rc.Function.Name, rc.Function.Arguments = "read_file", `{"path":"notes/my file.txt"}`
+	msgs := []llm.Message{
+		{Role: "user", Content: "read the notes"},
+		{Role: "assistant", ToolCalls: []llm.ToolCall{rc}},
+		{Role: "tool", ToolCallID: "a", Content: "    1\tfile 01\n    2\tpump nominal\n    3\tcode word: amber\n    4\t\n"},
+	}
+	d := Compile(msgs, "", Options{})
+	want := `read notes/my file.txt :: to line 4, last line "code word: amber"`
+	if !strings.Contains(d, want) {
+		t.Fatalf("no gist in digest:\n%s", d)
+	}
+	// The gist survives being folded again.
+	d2 := Compile([]llm.Message{{Role: "user", Content: "go on"}}, d, Options{ArchiveBase: 3})
+	if !strings.Contains(d2, want) {
+		t.Fatalf("gist lost on the second fold:\n%s", d2)
+	}
+}
