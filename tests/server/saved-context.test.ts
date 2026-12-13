@@ -61,7 +61,7 @@ describe('saved contexts', () => {
     const svc = make(argos.fetcher)
     const restore = await svc.command('mine', 'restore projectX', me)
     expect(restore).toEqual({ ok: false, message: 'Context restore failed: model coder isn\'t loaded. Send it a message first, then restore' })
-    const list = await svc.command('mine', '', me)
+    const list = await svc.command('mine', 'list', me)
     expect(list.message).toContain('- projectX [Garage shelves]: coder, 900 tokens, 50 MB, 2026-12-10 01:00')
     expect(list.message).toContain('savedContextsFile')
     expect((await svc.command('mine', 'delete projectX', me)).message).toBe('Forgot projectX. file stays')
@@ -128,5 +128,19 @@ describe('saved contexts', () => {
     expect(await svc.sourceChat('projectX')).toBe('mine')
     await expect(svc.sourceChat('api')).rejects.toThrow(/not saved from a Studio chat/)
     await expect(svc.sourceChat('nope')).rejects.toMatchObject({ status: 404 })
+  })
+
+  it('/ctx alone loads this chat\'s save, or makes one when there is none', async () => {
+    let saved = false
+    const argos = fakeArgos((method, path) => {
+      if (method === 'GET') return { body: { ok: true, contexts: saved ? [{ name: autoName('mine'), model: 'coder', tokens: 100, saved_at: 'x', chat: 'mine', fits: true }] : [] } }
+      if (path === '/api/ctx/save') { saved = true; return { body: { ok: true, context: { model: 'coder', tokens: 41234 } } } }
+      return { body: { ok: true, tokens: 41234 } }
+    })
+    const svc = make(argos.fetcher)
+    expect((await svc.command('mine', '', me)).message).toBe('Saved this chat\'s context as auto-mine: 41.2k tokens of coder. /ctx in this chat loads it back.')
+    expect((await svc.command('mine', '  ', me)).message).toBe('Loaded this chat\'s context (auto-mine, 41.2k tokens) back into coder.')
+    expect(argos.calls.at(-1)).toBe('POST http://argos:8080/api/ctx/restore {"name":"auto-mine","if_needed":true,"match":"Plan the projectX garage shelves"} auth')
+    expect((await svc.command('theirs', '', me)).ok).toBe(false)
   })
 })

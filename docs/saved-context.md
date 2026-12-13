@@ -12,6 +12,7 @@ a file (`--slot-save-path`) and loads it back; Studio passes the request on.
 In any chat:
 
 ```text
+/ctx                   load this chat's save; with none yet, save it now
 /ctx save projectX     save this chat's context as projectX
 /ctx restore projectX  load it back; the next message carries on from it
 /ctx list              what is saved: NAME [chat it came from], model, tokens, size, when

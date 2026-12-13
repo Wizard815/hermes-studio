@@ -224,6 +224,27 @@ export class SavedContexts {
     return this.argos('DELETE', `/api/ctx/${encodeURIComponent(this.name(input.name))}`)
   }
 
+  /**
+   * `/ctx` alone: this chat's save is loaded back when it has one (skipped
+   * while a slot still holds it); a chat with none gets one now.
+   */
+  private async sync(sessionId: string, caller: ContextCaller | null): Promise<{ ok: boolean; message: string }> {
+    const chat = this.chat(sessionId, caller)
+    const match = this.firstOf(chat.id)
+    if (!match) return { ok: false, message: 'This chat has no message yet, so there is nothing to save or load.' }
+    const { contexts } = await this.list()
+    const own = pickContext(contexts, chat.id, () => null)
+    if (own) {
+      const data = await this.argos('POST', '/api/ctx/restore', { name: own.name, if_needed: true, match })
+      if (data?.skipped) return { ok: true, message: `This chat's context (${own.name}) is already loaded, so it carries on as is.` }
+      if (data?.queued) return { ok: true, message: `${own.model} isn't loaded, so ${own.name} loads as it starts, before this chat's next message.` }
+      return { ok: true, message: `Loaded this chat's context (${own.name}, ${thousands(Number(data?.tokens) || 0)} tokens) back into ${own.model}.` }
+    }
+    const name = autoName(chat.id)
+    const data = await this.argos('POST', '/api/ctx/save', { name, match, chat: chat.id })
+    return { ok: true, message: `Saved this chat's context as ${name}: ${thousands(Number(data?.context?.tokens) || 0)} tokens of ${data?.context?.model}. /ctx in this chat loads it back.` }
+  }
+
   /** The chat a saved context came from, for /ctx new NAME. */
   async sourceChat(name: unknown): Promise<string> {
     const wanted = this.name(name)
@@ -258,9 +279,10 @@ export class SavedContexts {
    *   /ctx delete NAME            forget the name
    */
   async command(sessionId: string, args: string, caller: ContextCaller | null): Promise<{ ok: boolean; message: string }> {
-    const [verb = 'list', name = ''] = args.trim().split(/\s+/).filter(Boolean)
+    const [verb = '', name = ''] = args.trim().split(/\s+/).filter(Boolean)
     const action = ({ ls: 'list', load: 'restore', rm: 'delete', forget: 'delete' } as Record<string, string>)[verb.toLowerCase()] || verb.toLowerCase()
     try {
+      if (!action) return await this.sync(sessionId, caller)
       if (action === 'help' || !(CONTEXT_ACTIONS as readonly string[]).includes(action)) return { ok: action === 'help', message: COMMAND_HELP }
       if (action !== 'list' && !name) return { ok: false, message: `Name it: /ctx ${action} projectX` }
       if (action === 'list') {
@@ -308,7 +330,8 @@ export function pickContext(contexts: SavedContextRow[], chatId: string, parentO
 }
 
 const COMMAND_HELP = [
-  'Usage: /ctx [list] | /ctx save NAME | /ctx restore NAME | /ctx new [NAME] | /ctx delete NAME',
+  '/ctx alone loads this chat\'s save, or saves it when it has none.',
+  'Usage: /ctx list | /ctx save NAME | /ctx restore NAME | /ctx new [NAME] | /ctx delete NAME',
   'Save keeps this chat\'s prompt cache in Argos under NAME; restore loads it back so the next message does not read the whole chat again.',
   '/ctx new NAME starts a new chat with the messages of the chat NAME was saved from, and its context loaded; /ctx new alone does it for this chat.',
   'Long chats are also saved by themselves when they go quiet, and loaded back when you come back to them.',
