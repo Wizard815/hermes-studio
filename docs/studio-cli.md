@@ -249,6 +249,9 @@ What it is not:
 - MCP servers, `web_fetch` and `web_search` still run on your machine, not in
   the room. `--no-network` cuts the room's network, not theirs: add `--no-mcp`
   and deny rules for `web_fetch` if the model must not reach anything.
+- The room is removed when the chat ends. If Studio-cli is killed hard it
+  stays; clear leftovers with
+  `docker rm -f $(docker ps -q --filter label=studio-cli=1)`.
 - The image needs `bash` (and `timeout`, which coreutils has). Without Docker
   the chat does not start, and says so.
 

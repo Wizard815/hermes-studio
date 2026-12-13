@@ -279,11 +279,14 @@ func main() {
 			fmt.Printf("Carrying on \"%s\" (%d messages).\n", a.Meta.Title, len(a.Messages)-1)
 		}
 		if err := r.Loop(prompt, images); err != nil {
+			a.Close()
 			fatal(err)
 		}
 		return
 	}
-	os.Exit(runOnce(a, prompt, images, format))
+	code := runOnce(a, prompt, images, format)
+	a.Close() // os.Exit skips the deferred one, and the clean room must go
+	os.Exit(code)
 }
 
 // readPiped reads what was piped in. With a prompt already given, stdin is
