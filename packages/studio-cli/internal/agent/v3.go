@@ -278,6 +278,7 @@ func (a *Agent) connectWithBackup(ctx context.Context, first, backup map[string]
 		c, err := mcp.Connect(ctx, SpecOf(name, s))
 		if err != nil {
 			a.note("MCP %s (backup, from %s) is off too: %v", name, sourceName(s), err)
+			a.wantMCP(name)
 			continue
 		}
 		if _, tried := first[name]; tried {
@@ -293,4 +294,24 @@ func sourceName(s config.MCPServer) string {
 		return "Studio"
 	}
 	return "this machine"
+}
+
+func (a *Agent) wantMCP(name string) {
+	if a.mcpWanted == nil {
+		a.mcpWanted = map[string]bool{}
+	}
+	a.mcpWanted[name] = true
+}
+
+// mcpDown lists the MCP servers that were set up but did not answer when the
+// chat started (and that no backup replaced).
+func (a *Agent) mcpDown() []string {
+	var down []string
+	for name := range a.mcpWanted {
+		if a.MCP[name] == nil {
+			down = append(down, name)
+		}
+	}
+	sort.Strings(down)
+	return down
 }

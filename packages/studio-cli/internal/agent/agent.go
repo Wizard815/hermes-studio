@@ -83,6 +83,7 @@ type Agent struct {
 
 	HookRunner *hooks.Runner     // the user's hooks.d programs
 	MCPFrom    map[string]string // server name -> "Studio" when it came through Studio's gateway
+	mcpWanted  map[string]bool   // every MCP server that was set up, reachable or not
 	Cached     int               // prompt tokens the server read from its cache, this run
 	meter      meter.Tracker
 	started    time.Time
@@ -162,6 +163,7 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 	first, backup, err := MCPSources(ctx, cfg)
 	if err != nil {
 		a.note("Studio's MCP servers are off: %v", err)
+		a.wantMCP("Hermes Studio's MCP servers")
 	}
 	a.connectWithBackup(ctx, first, backup)
 	a.buildTools()
@@ -194,6 +196,7 @@ func (a *Agent) ConnectMCP(ctx context.Context, servers map[string]config.MCPSer
 		c, err := mcp.Connect(ctx, SpecOf(name, s))
 		if err != nil {
 			a.note("MCP %s is off: %v", name, err)
+			a.wantMCP(name)
 			continue
 		}
 		a.MCP[name] = c
@@ -303,7 +306,7 @@ func (a *Agent) systemPrompt() string {
 	return SystemPrompt(PromptInput{
 		Note: strings.TrimSpace(note),
 		Home: a.Cfg.Home, Cwd: a.Env.Cwd(), Mode: a.Policy.Mode(), Model: a.Model,
-		Servers: servers, MCPDirect: a.mcpDirect(), Skills: FindSkills(a.Cfg.Home, a.Env.Cwd()),
+		Down: a.mcpDown(), Servers: servers, MCPDirect: a.mcpDirect(), Skills: FindSkills(a.Cfg.Home, a.Env.Cwd()),
 		Extra: a.extra, SubTask: a.sub, HasBatch: batchErr == nil, SelfBinary: self,
 	})
 }

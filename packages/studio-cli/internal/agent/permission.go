@@ -130,6 +130,35 @@ func Wrecking(command string) bool {
 	return false
 }
 
+// pry matches commands that read credentials or another program's secrets.
+// Like wrecking commands they are asked about in every mode: a model that is
+// missing a tool must not go through the machine's keys to find another way.
+var pry = []*regexp.Regexp{
+	regexp.MustCompile(`/proc/[^/\s'"]+/environ`),
+	regexp.MustCompile(`(^|[\s/'"=<])\.(ssh|aws|gnupg)(/|\s|$|['"])`),
+	regexp.MustCompile(`\.kube/config|\.docker/config\.json|\.config/(gh|gcloud)(/|\s|$)|\.git-credentials|(^|[\s/'"=<])\.(netrc|npmrc|pypirc)(\s|$|['"|;&)])`),
+	regexp.MustCompile(`\.claude/(sessions|\.credentials)|\.claude\.json|\.codex/auth`),
+	regexp.MustCompile(`\bid_(rsa|dsa|ecdsa|ed25519)\b`),
+	regexp.MustCompile(`[\w*?\]]\.(pem|key|p12|pfx|kdbx)(\s|$|['"|;&)])`),
+	regexp.MustCompile(`(^|[\s/'"=<])\.env(\.[\w-]+)*(\s|$|['"|;&)])`),
+	regexp.MustCompile(`/etc/shadow|/run/secrets/|/var/run/secrets/|\.(bash|zsh)_history`),
+}
+
+var prySafe = regexp.MustCompile(`\.env\.(example|sample|template|dist)(\s|$|['"|;&)])`)
+
+// Prying reports whether a command or path reaches for credentials.
+func Prying(command string) bool {
+	c := prySafe.ReplaceAllString(command, " ")
+	for _, re := range pry {
+		if re.MatchString(c) {
+			return true
+		}
+	}
+	return false
+}
+
+const pryReason = "this reads credentials or another program's secrets"
+
 // lookOnly are programs that only read, whatever their arguments.
 var lookOnly = map[string]bool{}
 
@@ -385,6 +414,11 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 	}
 	name := t.Def.Name
 	kind := t.Kind
+	if name == "read_file" || name == "view_image" {
+		if path := tools.PathArg(args); Prying(path) {
+			return Decision{Verdict: Ask, Reason: pryReason}
+		}
+	}
 	if name == "studio" {
 		var a struct {
 			Action string `json:"action"`
@@ -417,6 +451,10 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 		rule := bashRule(cmd)
 		if Wrecking(cmd) {
 			return Decision{Verdict: Ask, Reason: "this command can wreck the machine", Rule: ""}
+		}
+		if Prying(cmd) && !p.exact("bash:"+cmd) {
+			// Only the exact command can be allowed for good, never a wildcard.
+			return Decision{Verdict: Ask, Reason: pryReason, Rule: ""}
 		}
 		readOnly := ReadOnlyCommand(cmd)
 		if p.mode == ModePlan {

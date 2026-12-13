@@ -133,6 +133,7 @@ type PromptInput struct {
 	Mode       string
 	Model      string
 	Servers    map[string][]string // MCP server -> tool names
+	Down       []string            // MCP servers that were set up but did not answer
 	MCPDirect  bool
 	Skills     []Skill
 	Note       string // the clean room and Studio lines
@@ -174,6 +175,11 @@ func SystemPrompt(in PromptInput) string {
 	}
 	if in.HasBatch {
 		b.WriteString("- studio-batch is installed: `studio-batch <<'BATCH'` with one command per line (and `# label` lines) runs them all and labels each result.\n")
+	}
+	if len(in.Down) > 0 {
+		b.WriteString("\n# House tools that are not reachable right now\n")
+		fmt.Fprintf(&b, "- %s\n", strings.Join(in.Down, ", "))
+		b.WriteString("They were set up but did not answer when this chat started. If the task needs them, say that they are down and stop. Do not look for another way in: no searching this machine for keys, tokens, other services or other programs' settings.\n")
 	}
 	if len(in.Servers) > 0 {
 		b.WriteString("\n# The house (MCP servers)\n")

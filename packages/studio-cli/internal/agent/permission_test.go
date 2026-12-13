@@ -124,3 +124,56 @@ func TestPolicy_AlwaysRemembersSubCommandNotProgram(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 }
+
+func TestPolicy_ReachingForCredentialsAsksInEveryMode(t *testing.T) {
+	yes := []string{
+		`tr '\0' '\n' < /proc/465/environ | grep -i token`,
+		`cat /proc/self/environ`,
+		`head -c 300 /root/.claude/sessions/465.abc.key`,
+		`cat ~/.ssh/id_ed25519`,
+		`ls -la ~/.ssh`,
+		`cat ~/.aws/credentials`,
+		`grep TOKEN .env`,
+		`cat /mnt/user/appdata/benchboard/.env | cut -d= -f2`,
+		`cat .env.production`,
+		`cat server.pem`,
+		`cat ~/.netrc`,
+		`cat ~/.config/gh/hosts.yml`,
+		`ssh codebox 'cat /data/apps/x/.env'`,
+		`cat ~/.bash_history | tail`,
+	}
+	for _, c := range yes {
+		if !Prying(c) {
+			t.Errorf("not caught: %s", c)
+		}
+	}
+	no := []string{
+		`cat .env.example`,
+		`ls ~/.claude/skills`,
+		`cat ~/.claude/skills/x/SKILL.md`,
+		`go env GOPATH`,
+		`grep -rn "keyword" internal/`,
+		`cat docs/environment.md`,
+		`ls /proc/cpuinfo`,
+		`cat monkey.txt keys.md`,
+		`ssh codebox 'ls /data'`,
+		`echo "$HOME/.envrc is not it"`,
+	}
+	for _, c := range no {
+		if Prying(c) {
+			t.Errorf("false alarm: %s", c)
+		}
+	}
+	p := NewPolicy(ModeFull, nil, nil)
+	env := tools.NewEnv(t.TempDir(), t.TempDir(), 10)
+	bash, read := tools.Bash(env), tools.ReadFile(env)
+	if d := decide(p, bash, map[string]any{"command": "cat /proc/1/environ"}); d.Verdict != Ask || d.Rule != "" {
+		t.Fatalf("full mode let a credential read through: %+v", d)
+	}
+	if d := decide(p, read, map[string]any{"path": "/root/.ssh/id_rsa"}); d.Verdict != Ask {
+		t.Fatalf("read_file on a key was not asked about: %+v", d)
+	}
+	if d := decide(p, read, map[string]any{"path": "main.go"}); d.Verdict != Allow {
+		t.Fatalf("an ordinary read must stay free: %+v", d)
+	}
+}
