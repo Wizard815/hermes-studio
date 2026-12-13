@@ -718,8 +718,8 @@ Go for this program.
 | the meter line, `forget` | [freehand](https://github.com/mlwood-dev/freehand) | MIT |
 | skill packs | [superpowers](https://github.com/obra/superpowers), [anthropics/skills](https://github.com/anthropics/skills) (installed by you, not shipped) | MIT; Apache-2.0 and per-skill |
 
-**An hour of test-and-fix rounds, 2026-12-13.** Eleven rounds, about 210 runs,
-about $0.15: mostly `tencent/hy4-flash`, with `qwen/qwen4-35b-a3b`,
+**An hour of test-and-fix rounds, 2026-12-13.** Fourteen rounds, about 235 runs,
+about $0.20: mostly `tencent/hy4-flash`, with `qwen/qwen4-35b-a3b`,
 `google/gemma-4-26b-a4b-it`, `ibm-granite/granite-4.2-8b` and
 `liquid/lfm-3-1.7b`. New jobs: 300 identical lines, a 30-package repository
 read in an 8,000-token context, a 13-step chat, the Studio gateway in six
