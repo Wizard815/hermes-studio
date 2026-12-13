@@ -70,6 +70,10 @@ blocked, and failed plugin installs. Approvals asked are off (they are many).
 - Studio sends at most 20 posts an hour (Radio Tower's own brake is 30 per
   desk); the rest are dropped, not queued. A failed post is logged and
   dropped.
+- Radio Tower's Rooms page can change the `hermes` desk's seats. If it may no
+  longer post in the room Studio uses, Radio Tower answers 403 and the alert
+  is dropped, not retried. Lock the seats with
+  `RADIO_ROOMS_HERMES=server:rw,office:rw` on Radio Tower.
 - Radio Tower masks secrets in every room, but the office is not scrubbed like
   the kitchen: a command in an alert's text shows there as it is.
 
