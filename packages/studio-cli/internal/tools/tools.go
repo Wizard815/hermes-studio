@@ -64,6 +64,10 @@ type Env struct {
 	OnTodos func([]Todo)
 	// Box, when set, is the clean room bash runs in.
 	Box *Box
+	// ReadMax caps one read_file result in bytes. 0 means 120,000. The agent
+	// sets it from the model's context size: one read must not fill a local
+	// model's whole context.
+	ReadMax int
 	// ReadAlso lists folders the file tools may read even when a clean room confines them (skills).
 	ReadAlso []string
 }

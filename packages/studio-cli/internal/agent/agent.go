@@ -140,6 +140,8 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 			a.Hooks.Todos(t)
 		}
 	}
+	// One read may take about a tenth of the context (3 bytes a token is a safe guess).
+	a.Env.ReadMax = min(max(cfg.ContextTokens*3/10, 6000), 120000)
 	if cfg.Sandbox.Kind == "docker" {
 		box, err := tools.StartBox(ctx, tools.BoxOptions{Dir: o.Cwd, Image: cfg.Sandbox.Image, Network: cfg.Sandbox.Network != "off",
 			ReadOnly: cfg.Sandbox.Mount == "ro", Root: cfg.Sandbox.Root, Memory: cfg.Sandbox.Memory, CPUs: cfg.Sandbox.CPUs})
@@ -476,7 +478,9 @@ func (a *Agent) run(ctx context.Context, user llm.Message) (string, error) {
 	loops := 0
 	for turn := 0; ; turn++ {
 		if turn >= a.Cfg.MaxTurns {
-			return "", fmt.Errorf("stopped after %d model turns without a final answer. Say \"continue\" to keep going, or raise max_turns", a.Cfg.MaxTurns)
+			// Out of turns. One last call without tools, so the work so far is not lost in silence.
+			sum := a.lastWords(ctx)
+			return sum, fmt.Errorf("stopped after %d model turns without a final answer. Say \"continue\" to keep going, or raise max_turns", a.Cfg.MaxTurns)
 		}
 		if a.ContextUsed() > a.Cfg.ContextTokens*8/10 {
 			if err := a.Compact(ctx, false); err != nil && ctx.Err() == nil {
@@ -594,8 +598,13 @@ func (a *Agent) run(ctx context.Context, user llm.Message) (string, error) {
 			if strings.TrimSpace(text) == "" {
 				text = "(no output)"
 			}
-			if a.loopCut() && a.calls.Add(call.Function.Name, call.Function.Arguments, text) {
-				text += "\n\n[You have made this exact call several times with the same result. Do something else, or give your answer.]"
+			if a.loopCut() {
+				before := a.calls.Again(call.Function.Name, call.Function.Arguments, text)
+				if a.calls.Add(call.Function.Name, call.Function.Arguments, text) {
+					text += "\n\n[You have made this exact call several times with the same result. Do something else, or give your answer.]"
+				} else if before > 0 {
+					text += "\n\n[You already made this exact call earlier and got this same result. Use it and go on to the next step.]"
+				}
 			}
 			if i == len(msg.ToolCalls)-1 {
 				// The meter speaks only when a level is crossed, and only at the end of the newest

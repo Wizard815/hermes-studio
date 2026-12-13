@@ -367,3 +367,21 @@ func BenchmarkLoopcut_Feed(b *testing.B) {
 	}
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N*len(text)), "ns/char")
 }
+
+func TestLoopcut_SameCallAgainLaterIsCountedWhateverItTook(t *testing.T) {
+	var c CallTracker
+	if n := c.Again("bash", `{"command":"wc -l a"}`, "7 a\n[exit 0 · 100ms]"); n != 0 {
+		t.Fatal(n)
+	}
+	c.Again("bash", `{"command":"ls"}`, "a\n[exit 0 · 0s]")
+	if n := c.Again("bash", `{"command": "wc -l a"}`, "7 a\n[exit 0 · 200ms]"); n != 1 {
+		t.Fatalf("the same call with another duration must count as the same: %d", n)
+	}
+	if n := c.Again("bash", `{"command":"wc -l a"}`, "9 a\n[exit 0 · 100ms]"); n != 0 {
+		t.Fatal("another result is another call")
+	}
+	c.Reset()
+	if n := c.Again("bash", `{"command":"wc -l a"}`, "7 a\n[exit 0 · 1m2s]"); n != 0 {
+		t.Fatal("Reset must forget")
+	}
+}

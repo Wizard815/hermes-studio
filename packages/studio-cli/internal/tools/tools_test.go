@@ -117,6 +117,27 @@ func TestTools_BackgroundJobWait(t *testing.T) {
 	run(t, j, map[string]any{"id": "job2", "action": "kill"})
 }
 
+func TestTools_OneReadFitsTheBudget(t *testing.T) {
+	dir := t.TempDir()
+	env := NewEnv(dir, t.TempDir(), 10)
+	env.ReadMax = 6000
+	var b strings.Builder
+	for i := 0; i < 4000; i++ {
+		b.WriteString("2026-12-01T00:00:00Z INFO  [plex] cache miss\n")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "big.log"), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := run(t, ReadFile(env), map[string]any{"path": "big.log"})
+	if len(r.Text) > 6500 || !strings.Contains(r.Text, "of 4000; read on with offset") {
+		t.Fatalf("a read of a big file must stop at the budget and say how to go on: %d bytes, ends %q", len(r.Text), r.Text[max(0, len(r.Text)-120):])
+	}
+	r = run(t, Bash(env), map[string]any{"command": "cat big.log"})
+	if len(r.Text) > 9000 || !strings.Contains(r.Text, "output was long") {
+		t.Fatalf("bash output must follow the budget too: %d bytes", len(r.Text))
+	}
+}
+
 func TestTools_FilesReadWriteEdit(t *testing.T) {
 	dir := t.TempDir()
 	env := NewEnv(dir, t.TempDir(), 10)

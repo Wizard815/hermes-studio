@@ -76,6 +76,10 @@ func ReadFile(env *Env) *Tool {
 			if start > len(lines) {
 				return Errorf("%s has %d lines; offset %d is past the end", a.Path, len(lines), start)
 			}
+			readMax := env.ReadMax
+			if readMax <= 0 {
+				readMax = 120000
+			}
 			end := min(start-1+limit, len(lines))
 			var b strings.Builder
 			for i := start - 1; i < end; i++ {
@@ -84,13 +88,13 @@ func ReadFile(env *Env) *Tool {
 					line = line[:2000] + "…"
 				}
 				fmt.Fprintf(&b, "%5d\t%s\n", i+1, line)
-				if b.Len() > 120000 {
+				if b.Len() > readMax {
 					end = i + 1
 					break
 				}
 			}
 			if end < len(lines) {
-				fmt.Fprintf(&b, "[lines %d-%d of %d; read on with offset %d]\n", start, end, len(lines), end+1)
+				fmt.Fprintf(&b, "[lines %d-%d of %d; read on with offset %d, or search the file with grep in bash]\n", start, end, len(lines), end+1)
 			}
 			if len(raw) == 0 {
 				return Result{Text: "(the file is empty)"}

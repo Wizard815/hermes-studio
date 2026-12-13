@@ -26,6 +26,7 @@ package loopcut
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -641,6 +642,9 @@ func CallKey(name, args, result string) string {
 			args = string(b)
 		}
 	}
+	// How long a command took is not part of its result: "[exit 0 · 100ms]"
+	// and "[exit 0 · 200ms]" are the same outcome.
+	result = took.ReplaceAllString(result, "]")
 	h := uint64(fnvOff)
 	for i := 0; i < len(result); i++ {
 		h = (h ^ uint64(result[i])) * fnvPrime
@@ -662,12 +666,29 @@ func SameCall(history []string, next string, limit int) bool {
 	return true
 }
 
+var took = regexp.MustCompile(` · [0-9][0-9a-zµ.]*\]`)
+
 // CallTracker counts the identical tool call (name, arguments and result)
 // made back to back. Limit 0 means 3.
 type CallTracker struct {
 	Limit int
 	last  string
 	n     int
+	seen  map[string]int
+}
+
+// Again records a finished call and returns how many times the identical
+// call (same name, arguments and result) was made before since the last
+// Reset, back to back or not. Small models circle back to a command that
+// already gave them the answer.
+func (c *CallTracker) Again(name, args, result string) int {
+	if c.seen == nil {
+		c.seen = map[string]int{}
+	}
+	k := CallKey(name, args, result)
+	n := c.seen[k]
+	c.seen[k] = n + 1
+	return n
 }
 
 // Add records a finished call and reports whether it is now the Limit-th
@@ -687,4 +708,4 @@ func (c *CallTracker) Add(name, args, result string) bool {
 }
 
 // Reset forgets the last call; call it at each new user message.
-func (c *CallTracker) Reset() { c.last, c.n = "", 0 }
+func (c *CallTracker) Reset() { c.last, c.n, c.seen = "", 0, nil }

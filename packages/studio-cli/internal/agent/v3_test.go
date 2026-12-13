@@ -138,7 +138,7 @@ func TestAgent_SameToolCallAgainAndAgainIsPointedOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	res := toolResults(a.Messages)
-	if strings.Contains(res[1], "exact call") || !strings.Contains(res[2], "exact call") {
+	if strings.Contains(res[0], "exact call") || !strings.Contains(res[1], "already made this exact call") || !strings.Contains(res[2], "several times") {
 		t.Fatalf("%q", res)
 	}
 }
@@ -351,5 +351,24 @@ func TestAgent_StudioGatewayIsBackupOrFirstAsPicked(t *testing.T) {
 	e, _ := newAgent(t, cfg5, Hooks{})
 	if len(e.MCP) != 1 {
 		t.Fatalf("off: %v", e.MCP)
+	}
+}
+
+func TestAgent_TurnLimitEndsWithWhereItGotTo(t *testing.T) {
+	m := fakes.NewModel(
+		fakes.Reply{Calls: []fakes.Call{{Name: "bash", Args: `{"command":"echo one"}`}}},
+		fakes.Reply{Calls: []fakes.Call{{Name: "bash", Args: `{"command":"echo two"}`}}},
+		fakes.Reply{Text: "I ran two commands; the report is not written yet."},
+	)
+	defer m.Close()
+	cfg := testConfig(t, m.URL)
+	cfg.Mode, cfg.MaxTurns = ModeFull, 2
+	a, _ := newAgent(t, cfg, Hooks{})
+	answer, err := a.Run(context.Background(), say("count things"))
+	if err == nil || !strings.Contains(err.Error(), "stopped after 2 model turns") {
+		t.Fatalf("the limit must still be an error: %v", err)
+	}
+	if !strings.Contains(answer, "not written yet") {
+		t.Fatalf("the run must end with the model's last words: %q", answer)
 	}
 }

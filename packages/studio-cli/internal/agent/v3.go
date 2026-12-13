@@ -315,3 +315,28 @@ func (a *Agent) mcpDown() []string {
 	sort.Strings(down)
 	return down
 }
+
+// lastWords asks the model, without tools, to say where it got to when the
+// turn limit ends a run. It returns "" when that fails.
+func (a *Agent) lastWords(ctx context.Context) string {
+	if ctx.Err() != nil || a.sub {
+		return ""
+	}
+	ask := llm.Message{Role: "user", Content: "[The turn limit is reached. Do not call any tool. In a few lines: what you did, what you found (with the numbers or file names), and what is still to do.]"}
+	msgs := append(append([]llm.Message{}, a.Messages...), ask)
+	cctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	defer cancel()
+	msg, usage, err := a.Client.Chat(cctx, llm.Request{Model: a.Model, Messages: msgs, MaxTokens: 600, Effort: a.Effort}, llm.Events{Text: a.Hooks.Text})
+	a.Total.Prompt += usage.Prompt
+	a.Total.Completion += usage.Completion
+	a.Total.Cost += usage.Cost
+	if a.Hooks.TextDone != nil {
+		a.Hooks.TextDone()
+	}
+	if err != nil || strings.TrimSpace(msg.Content) == "" {
+		return ""
+	}
+	a.Messages = append(a.Messages, ask, llm.Message{Role: "assistant", Content: msg.Content})
+	a.save()
+	return msg.Content
+}

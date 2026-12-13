@@ -129,11 +129,16 @@ func (e *Env) saveOutput(full string) string {
 }
 
 func (e *Env) forModel(out string, lost int) string {
-	if len(out) <= bashToModel && lost == 0 {
+	// What the model sees of one command follows the same budget as a file read.
+	limit := bashToModel
+	if e.ReadMax > 0 {
+		limit = min(bashToModel, max(e.ReadMax, 8000))
+	}
+	if len(out) <= limit && lost == 0 {
 		return out
 	}
 	path := e.saveOutput(out)
-	text := Clip(out, bashToModel)
+	text := Clip(out, limit)
 	note := "\n[output was long"
 	if lost > 0 {
 		note += fmt.Sprintf("; the last %d bytes were not kept", lost)
