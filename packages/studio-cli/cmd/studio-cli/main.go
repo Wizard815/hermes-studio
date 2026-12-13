@@ -162,6 +162,9 @@ func main() {
 	if full || yolo {
 		mode = agent.ModeFull
 	}
+	if format != "text" && format != "json" && format != "stream-json" {
+		fatal(errors.New("--output-format is text, json or stream-json"))
+	}
 	if mode != "" {
 		if !agent.ValidMode(mode) {
 			fatal(errors.New("--mode is ask, edits, full or plan"))
