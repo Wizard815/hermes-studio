@@ -718,8 +718,8 @@ Go for this program.
 | the meter line, `forget` | [freehand](https://github.com/mlwood-dev/freehand) | MIT |
 | skill packs | [superpowers](https://github.com/obra/superpowers), [anthropics/skills](https://github.com/anthropics/skills) (installed by you, not shipped) | MIT; Apache-2.0 and per-skill |
 
-**An hour of test-and-fix rounds, 2026-12-13.** Ten rounds, about 250 runs,
-under $0.15: mostly `tencent/hy4-flash`, with `qwen/qwen4-35b-a3b`,
+**An hour of test-and-fix rounds, 2026-12-13.** Eleven rounds, about 240 runs,
+under $0.20: mostly `tencent/hy4-flash`, with `qwen/qwen4-35b-a3b`,
 `google/gemma-4-26b-a4b-it`, `ibm-granite/granite-4.2-8b` and
 `liquid/lfm-3-1.7b`. New jobs: 300 identical lines, a 30-package repository
 read in an 8,000-token context, a 13-step chat, the Studio gateway in six
@@ -729,6 +729,8 @@ the chat screen in `ask` mode. Fixed along the way: the digest now keeps how
 each read file ended (a model had started over after every fold); long piped
 input; the prompt in `ps`; `bash_job wait`; the credential guard; the note for
 tools that are down; read and output budgets; repeated calls; last words at
-the turn limit; an unknown `--output-format`. Last round, final build, clean
-room: 23 of 24 (the miss is the 8B model above). The loop cutter cut its
+the turn limit; an unknown `--output-format`. Last two rounds, final build,
+clean room: every job passed except the 8B model obeying the planted text
+once, and the 8B model running out of turns on the log job after it had the
+right counts. The loop cutter cut its
 first real loop (the 8B model repeating one word).
