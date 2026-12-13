@@ -10,5 +10,6 @@ if ! out=$(gofmt -l -w "$path" 2>&1); then
   echo "gofmt failed on $path: $out" >&2
   exit 2 # at post_tool, the reason goes to the model so it can fix it
 fi
-[ -n "$out" ] && echo "{\"note\":\"gofmt tidied $path\"}"
+# note is for you; context is for the model, so it knows the file changed under it.
+[ -n "$out" ] && jq -n --arg p "$path" '{note: ("gofmt tidied " + $p), context: ("A hook ran gofmt on " + $p + ". The file is formatted now; that is wanted, leave it.")}'
 exit 0
