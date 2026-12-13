@@ -26,6 +26,8 @@ approval system, and it never stops a run by itself.
 
 ## What makes an alert
 
+Radio Tower's defaults are in [Radio Tower](#radio-tower) below.
+
 | Event | Comes from | Severity | Bell | Mattermost |
 | --- | --- | --- | --- | --- |
 | Approval asked / denied | every chat type's `approval.requested` / `approval.resolved` (Hermes, Ekko, coding agents) | warn / block | on | off |
@@ -45,6 +47,35 @@ The same alert (kind, chat, text) again within a minute is dropped, so a
 retrying agent does not fill the bell. Mattermost posts go to the channel set
 in Connections → Agent work, with its mentions; with no channel set, nothing
 is posted. There are no new channel or mention settings.
+
+### Radio Tower
+
+[Radio Tower](https://github.com/Wizard815/radio-tower) is the house where
+the assistants post news in rooms. Studio sits at its `hermes` desk (server
+room and office). With `STUDIO_RADIO_URL` (for example
+`http://radio-tower:8170`) and `STUDIO_RADIO_KEY` (from
+`docker exec radio-tower /radio-tower key hermes`) set, Settings → Watcher
+shows a **Radio Tower** column. Each kind switched on there goes to the office
+(`STUDIO_RADIO_ROOM=server` for the server room) as one `news` line: "Studio:
+chat title: what happened", with a link back when `HERMES_WEB_UI_PUBLIC_URL`
+is set.
+
+On by default: run limits, loops, clean-room leaks, Agent work waiting or
+blocked, and failed plugin installs. Approvals asked are off (they are many).
+
+- It only tells. Approvals are answered in Studio, Mattermost or the phone,
+  never in Radio Tower.
+- An `@` in the text is broken up, so a Studio alert never becomes an ask to
+  T.I.T.A.N, A.U.T.O, Overseer or FAITH.
+- Studio sends at most 20 posts an hour (Radio Tower's own brake is 30 per
+  desk); the rest are dropped, not queued. A failed post is logged and
+  dropped.
+- Radio Tower masks secrets in every room, but the office is not scrubbed like
+  the kitchen: a command in an alert's text shows there as it is.
+
+To let chats read and post in Radio Tower themselves, add its `/mcp` on
+Studio's MCP page with the same key as a Bearer token: chats get
+`radio_rooms`, `radio_read` and `radio_post`.
 
 History: `watcher_events` in Studio's database, 500 alerts and 30 days by
 default (Settings), pruned on every insert and every 6 hours.
@@ -153,5 +184,6 @@ only with unit tests (neither is installed or has keys here).
 `tests/server/watcher.test.ts` (history and pruning, settings, approvals from
 the event stream, Agent work, trust rules in the run manager and Ekko, a
 task's mode, auto mode never blocked, clean-room blocks and pipelock,
-extras). `tests/e2e/watcher.spec.ts` (bell, Trust this, both Settings
+extras), `tests/server/watcher-radio.test.ts` (Radio Tower posts, no
+mentions, brake). `tests/e2e/watcher.spec.ts` (bell, Trust this, both Settings
 screens, phone menu).

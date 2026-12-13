@@ -19,6 +19,8 @@ const profiles = ref<AgentSandboxStatus[]>([])
 const placement = ref<SandboxPlacement>({ where: 'here', kind: 'container' })
 const capacity = ref<SandboxCapacity | null>(null)
 const peers = ref<StudioPeer[]>([])
+/** Workshop is set up on the server (STUDIO_WORKSHOP_URL/KEY): one more place, network-off sandboxes only. */
+const workshop = ref(false)
 const loadError = ref('')
 const busy = ref('')
 
@@ -26,6 +28,7 @@ const whereOptions = computed(() => [
   { label: t('sandbox.where.here'), value: 'here' },
   { label: t('sandbox.where.auto'), value: 'auto' },
   ...peers.value.filter(peer => peer.approved).map(peer => ({ label: t('sandbox.where.on', { host: peer.label }), value: peer.label })),
+  ...(workshop.value ? [{ label: t('sandbox.where.workshop'), value: 'workshop' }] : []),
 ])
 const keepOptions = computed(() => [1, 3, 7, 14, 30].map(n => ({ label: t('sandbox.agents.keepDays', { n }), value: n })))
 const kindOptions = computed(() => [
@@ -39,6 +42,7 @@ async function load() {
     profiles.value = agents.profiles
     if (boxes.placement) placement.value = boxes.placement
     capacity.value = boxes.capacity ?? null
+    workshop.value = !!boxes.workshop
     peers.value = paired.peers
     loadError.value = ''
   } catch (error) { loadError.value = (error as Error).message }

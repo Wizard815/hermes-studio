@@ -1,6 +1,7 @@
 import type { Context } from 'koa'
 import { getSandbox, SandboxError } from '../services/sandbox'
 import { getAgentSandboxes, getSandboxRouter } from '../services/sandbox/routed'
+import { workshopConfigFromEnv } from '../services/sandbox/workshop'
 
 /** Sandboxes (docs/sandbox.md): super admins only (routes/sandbox.ts). */
 
@@ -13,7 +14,7 @@ function fail(ctx: Context, error: unknown) {
 const body = (ctx: Context) => ((ctx.request.body && typeof ctx.request.body === 'object') ? ctx.request.body : {}) as Record<string, unknown>
 
 export async function list(ctx: Context) {
-  try { ctx.body = { sandboxes: ((await getSandboxRouter().tool('list', {})) as any).sandboxes, capacity: await getSandbox().capacity(), placement: getSandboxRouter().placement() } } catch (error) { fail(ctx, error) }
+  try { ctx.body = { sandboxes: ((await getSandboxRouter().tool('list', {})) as any).sandboxes, capacity: await getSandbox().capacity(), placement: getSandboxRouter().placement(), workshop: !!workshopConfigFromEnv() } } catch (error) { fail(ctx, error) }
 }
 
 export async function remove(ctx: Context) {

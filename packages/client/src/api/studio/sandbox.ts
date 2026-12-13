@@ -46,7 +46,7 @@ export interface AgentSandboxStatus {
 
 const base = '/api/studio/sandbox'
 
-export const fetchSandboxes = () => request<{ sandboxes: SandboxSummary[]; capacity?: SandboxCapacity; placement?: SandboxPlacement }>(base)
+export const fetchSandboxes = () => request<{ sandboxes: SandboxSummary[]; capacity?: SandboxCapacity; placement?: SandboxPlacement; workshop?: boolean }>(base)
 export const savePlacement = (placement: Partial<SandboxPlacement>) => request<{ placement: SandboxPlacement }>(`${base}/placement`, { method: 'PUT', body: JSON.stringify(placement) })
 export const fetchAgentSandboxes = () => request<{ profiles: AgentSandboxStatus[] }>(`${base}/agents`)
 /** `profile: "*"` turns it on or off for every profile. */
