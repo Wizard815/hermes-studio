@@ -2,12 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { cleanAgentSettings } from '../../packages/server/src/modules/studio/services/sandbox/agents'
 import { SandboxRouter } from '../../packages/server/src/modules/studio/services/sandbox/router'
 import { SandboxService } from '../../packages/server/src/modules/studio/services/sandbox/service'
 import { WorkshopSandboxes, workshopConfigFromEnv, type WorkshopFetch } from '../../packages/server/src/modules/studio/services/sandbox/workshop'
 
 /** A Workshop stand-in: its /api for one caller's workspaces, recording every call. */
-function fakeWorkshop(options: { workspaces?: number } = {}) {
+function fakeWorkshop(options: { workspaces?: number; network?: boolean } = {}) {
   const calls: Array<{ method: string; path: string; auth: string; body: any }> = []
   const runs = new Map<string, any>()
   const files = new Map<string, Buffer>()
@@ -22,6 +23,8 @@ function fakeWorkshop(options: { workspaces?: number } = {}) {
     if (init.method === 'GET' && path === '/api/limits') return reply(200, { caller: 'hermes', limits: { workspaces: options.workspaces ?? 2 } })
     if (init.method === 'GET' && path === '/api/runs') return reply(200, { runs: [...runs.values()] })
     if (init.method === 'POST' && path === '/api/runs') {
+      // Workshop's own rule: network on only if the caller's limits say network=on.
+      if (body.network === true && !options.network) return reply(400, { error: 'hermes runs without network: set network: false' })
       const id = `1213-0000${n++}-abcdef`
       const run = { id, kind: body.keep ? 'workspace' : 'job', state: 'ready', spec: body, created: 1000 }
       runs.set(id, run)
@@ -93,14 +96,32 @@ describe('Workshop as a place for sandboxes', () => {
     expect(JSON.stringify(fake.calls.map(call => call.body ?? ''))).not.toContain('studio-key')
   })
 
-  it('refuses internet, VMs and extra sites: Workshop has no egress filter yet', async () => {
+  it('keeps the network off unless asked, and refuses VMs and extra sites: Workshop has no proxy', async () => {
     const fake = fakeWorkshop()
     const r = router(new WorkshopSandboxes({ config, fetch: fake.fetch }))
-    await expect(r.tool('create', { where: 'workshop', distro: 'debian' })).rejects.toThrow(/no internet/)
-    await expect(r.tool('create', { where: 'workshop', distro: 'debian', network: 'internet' })).rejects.toThrow(/no internet/)
+    // No network said: off on Workshop (Studio's own default of internet doesn't carry over).
+    const made = await r.tool('create', { where: 'workshop', distro: 'debian' }) as any
+    expect(fake.calls.at(-1)!.body.network).toBe(false)
+    expect(made.sandbox.network).toBe('none')
     await expect(r.tool('create', { where: 'workshop', kind: 'vm' })).rejects.toThrow(/no VMs/)
-    await expect(r.tool('create', { where: 'workshop', distro: 'debian', network: 'none', allow: ['example.com'] })).rejects.toThrow(/allow needs internet/)
-    expect(fake.calls.some(call => call.method === 'POST' && call.path === '/api/runs')).toBe(false)
+    await expect(r.tool('create', { where: 'workshop', distro: 'debian', network: 'internet', allow: ['example.com'] })).rejects.toThrow(/allow needs Studio's proxy/)
+    await expect(r.tool('network_log', { sandbox: made.sandbox.id })).rejects.toThrow(/no network log/)
+    expect(fake.calls.filter(call => call.method === 'POST' && call.path === '/api/runs')).toHaveLength(1)
+  })
+
+  it('turns the network on only when asked, and only if Workshop\'s limits for Studio allow it', async () => {
+    const closed = fakeWorkshop()
+    const r1 = router(new WorkshopSandboxes({ config, fetch: closed.fetch }))
+    await expect(r1.tool('create', { where: 'workshop', distro: 'debian', network: 'internet' })).rejects.toThrow(/network=on to WORKSHOP_LIMITS_HERMES/)
+
+    const open = fakeWorkshop({ network: true })
+    const r2 = router(new WorkshopSandboxes({ config, fetch: open.fetch }))
+    const made = await r2.tool('create', { where: 'workshop', distro: 'debian', network: 'internet' }) as any
+    expect(open.calls.at(-1)!.body.network).toBe(true)
+    expect(made.sandbox.network).toBe('internet')
+    // A plain create on the same Workshop stays offline.
+    await r2.tool('create', { where: 'workshop', distro: 'debian' })
+    expect(open.calls.at(-1)!.body.network).toBe(false)
   })
 
   it('says how to set it up when it is not, and auto never picks it then', async () => {
@@ -134,5 +155,15 @@ describe('Workshop as a place for sandboxes', () => {
     await expect(ws.tool('list', {})).rejects.toThrow(/Workshop said no: wrong key/)
     const down = new WorkshopSandboxes({ config, fetch: async () => { throw new Error('connect ECONNREFUSED') } })
     await expect(down.tool('list', {})).rejects.toThrow(/isn't answering/)
+  })
+
+  it('turns a profile\'s network off when it moves to Workshop; it can be turned on again', () => {
+    const here = cleanAgentSettings({})
+    expect(here.network).toBe('internet')
+    const moved = cleanAgentSettings({ where: 'workshop' }, here)
+    expect(moved).toMatchObject({ where: 'workshop', network: 'none' })
+    expect(cleanAgentSettings({ network: 'internet' }, moved)).toMatchObject({ where: 'workshop', network: 'internet' })
+    // A saved block without a network key reads as off on Workshop.
+    expect(cleanAgentSettings({ where: 'workshop' }).network).toBe('none')
   })
 })

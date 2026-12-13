@@ -44,8 +44,15 @@ export const sandboxMessages = {
         "here": "This Studio",
         "auto": "Here, or a paired Studio when full",
         "on": "on {host}",
-        "workshop": "On Workshop (no network)",
+        "workshop": "On Workshop (network off unless turned on)",
         "saved": "Saved. New sandboxes go there unless an agent says otherwise."
+      },
+      "network": {
+        "label": "Network",
+        "none": "No network",
+        "internet": "Internet through Studio's proxy",
+        "workshop": "Network on (no proxy: reaches your LAN)",
+        "workshopNote": "On Workshop the network is off unless you turn it on for a profile, and Workshop's limits for Studio must allow it (network=on in WORKSHOP_LIMITS_HERMES). Workshop has no proxy, so a sandbox with the network on there can reach your LAN."
       },
       "kind": {
         "label": "Kind",
@@ -141,8 +148,15 @@ export const sandboxMessages = {
         "here": "Dieses Studio",
         "auto": "Hier, oder ein gekoppeltes Studio, wenn voll",
         "on": "auf {host}",
-        "workshop": "Auf Workshop (ohne Netzwerk)",
+        "workshop": "Auf Workshop (Netzwerk standardmäßig aus)",
         "saved": "Gespeichert. Neue Sandboxes kommen dorthin, außer ein Agent sagt etwas anderes."
+      },
+      "network": {
+        "label": "Netzwerk",
+        "none": "Kein Netzwerk",
+        "internet": "Internet über Studios Proxy",
+        "workshop": "Netzwerk an (kein Proxy: erreicht dein LAN)",
+        "workshopNote": "Auf Workshop ist das Netzwerk aus, bis du es für ein Profil einschaltest, und Workshops Limits für Studio müssen es erlauben (network=on in WORKSHOP_LIMITS_HERMES). Workshop hat keinen Proxy, also erreicht eine Sandbox mit Netzwerk dort dein LAN."
       },
       "kind": {
         "label": "Art",
@@ -238,8 +252,15 @@ export const sandboxMessages = {
         "here": "Este Studio",
         "auto": "Aquí, o un Studio emparejado si está lleno",
         "on": "en {host}",
-        "workshop": "En Workshop (sin red)",
+        "workshop": "En Workshop (red apagada por defecto)",
         "saved": "Guardado. Los sandboxes nuevos van allí salvo que un agente diga otra cosa."
+      },
+      "network": {
+        "label": "Red",
+        "none": "Sin red",
+        "internet": "Internet a través del proxy de Studio",
+        "workshop": "Red activada (sin proxy: llega a tu LAN)",
+        "workshopNote": "En Workshop la red está apagada hasta que la actives para un perfil, y los límites de Workshop para Studio deben permitirlo (network=on en WORKSHOP_LIMITS_HERMES). Workshop no tiene proxy, así que un sandbox con red allí puede llegar a tu LAN."
       },
       "kind": {
         "label": "Tipo",
@@ -335,8 +356,15 @@ export const sandboxMessages = {
         "here": "Ce Studio",
         "auto": "Ici, ou un Studio appairé si plein",
         "on": "sur {host}",
-        "workshop": "Sur Workshop (sans réseau)",
+        "workshop": "Sur Workshop (réseau coupé par défaut)",
         "saved": "Enregistré. Les nouveaux sandboxes vont là, sauf si un agent dit autre chose."
+      },
+      "network": {
+        "label": "Réseau",
+        "none": "Pas de réseau",
+        "internet": "Internet via le proxy de Studio",
+        "workshop": "Réseau activé (sans proxy : atteint ton LAN)",
+        "workshopNote": "Sur Workshop, le réseau est coupé tant que tu ne l'actives pas pour un profil, et les limites de Workshop pour Studio doivent l'autoriser (network=on dans WORKSHOP_LIMITS_HERMES). Workshop n'a pas de proxy : un sandbox avec réseau peut y atteindre ton LAN."
       },
       "kind": {
         "label": "Type",
@@ -432,8 +460,15 @@ export const sandboxMessages = {
         "here": "Este Studio",
         "auto": "Aqui, ou um Studio pareado quando cheio",
         "on": "em {host}",
-        "workshop": "No Workshop (sem rede)",
+        "workshop": "No Workshop (rede desligada por padrão)",
         "saved": "Salvo. Sandboxes novos vão para lá, a menos que um agente diga outra coisa."
+      },
+      "network": {
+        "label": "Rede",
+        "none": "Sem rede",
+        "internet": "Internet pelo proxy do Studio",
+        "workshop": "Rede ligada (sem proxy: alcança sua LAN)",
+        "workshopNote": "No Workshop a rede fica desligada até você ligá-la para um perfil, e os limites do Workshop para o Studio precisam permitir (network=on em WORKSHOP_LIMITS_HERMES). O Workshop não tem proxy, então um sandbox com rede lá pode alcançar sua LAN."
       },
       "kind": {
         "label": "Tipo",
@@ -529,8 +564,15 @@ export const sandboxMessages = {
         "here": "Эта Studio",
         "auto": "Здесь, или связанная Studio, если места нет",
         "on": "на {host}",
-        "workshop": "В Workshop (без сети)",
+        "workshop": "В Workshop (сеть выключена по умолчанию)",
         "saved": "Сохранено. Новые песочницы создаются там, если агент не укажет иное."
+      },
+      "network": {
+        "label": "Сеть",
+        "none": "Без сети",
+        "internet": "Интернет через прокси Studio",
+        "workshop": "Сеть включена (без прокси: доступна ваша LAN)",
+        "workshopNote": "В Workshop сеть выключена, пока вы не включите её для профиля, и лимиты Workshop для Studio должны это разрешать (network=on в WORKSHOP_LIMITS_HERMES). У Workshop нет прокси, поэтому песочница с сетью там видит вашу LAN."
       },
       "kind": {
         "label": "Тип",
@@ -626,8 +668,15 @@ export const sandboxMessages = {
         "here": "Bu Studio",
         "auto": "Burada, doluysa eşlenmiş bir Studio",
         "on": "{host} üzerinde",
-        "workshop": "Workshop'ta (ağ yok)",
+        "workshop": "Workshop'ta (ağ varsayılan olarak kapalı)",
         "saved": "Kaydedildi. Bir ajan aksini söylemedikçe yeni sandbox'lar oraya gider."
+      },
+      "network": {
+        "label": "Ağ",
+        "none": "Ağ yok",
+        "internet": "Studio proxy'si üzerinden internet",
+        "workshop": "Ağ açık (proxy yok: LAN'ınıza ulaşır)",
+        "workshopNote": "Workshop'ta ağ, bir profil için açana kadar kapalıdır ve Workshop'un Studio limitleri buna izin vermelidir (WORKSHOP_LIMITS_HERMES içinde network=on). Workshop'ta proxy yoktur, bu yüzden ağı açık bir sandbox LAN'ınıza ulaşabilir."
       },
       "kind": {
         "label": "Tür",
@@ -723,8 +772,15 @@ export const sandboxMessages = {
         "here": "هذا الـ Studio",
         "auto": "هنا، أو Studio مقترن عند الامتلاء",
         "on": "على {host}",
-        "workshop": "على Workshop (بدون شبكة)",
+        "workshop": "على Workshop (الشبكة مطفأة افتراضيًا)",
         "saved": "تم الحفظ. تُنشأ البيئات الجديدة هناك ما لم يحدد الوكيل غير ذلك."
+      },
+      "network": {
+        "label": "الشبكة",
+        "none": "بلا شبكة",
+        "internet": "الإنترنت عبر وكيل Studio",
+        "workshop": "الشبكة مفعّلة (بلا وكيل: تصل إلى شبكتك المحلية)",
+        "workshopNote": "على Workshop تكون الشبكة مطفأة حتى تفعّلها لملف شخصي، ويجب أن تسمح حدود Workshop لـ Studio بذلك (network=on في WORKSHOP_LIMITS_HERMES). لا يوجد وكيل في Workshop، لذا يمكن لصندوق رمل بشبكة هناك أن يصل إلى شبكتك المحلية."
       },
       "kind": {
         "label": "النوع",
@@ -820,8 +876,15 @@ export const sandboxMessages = {
         "here": "この Studio",
         "auto": "ここ、満杯ならペアの Studio",
         "on": "{host} 上",
-        "workshop": "Workshop 上（ネットワークなし）",
+        "workshop": "Workshop 上（既定でネットワークなし）",
         "saved": "保存しました。エージェントが指定しない限り、新しいサンドボックスはそこに作られます。"
+      },
+      "network": {
+        "label": "ネットワーク",
+        "none": "ネットワークなし",
+        "internet": "Studio のプロキシ経由でインターネット",
+        "workshop": "ネットワークあり（プロキシなし：LAN に届きます）",
+        "workshopNote": "Workshop ではプロファイルごとにオンにするまでネットワークはオフです。Studio 用の Workshop の制限でも許可が必要です（WORKSHOP_LIMITS_HERMES に network=on）。Workshop にはプロキシがないため、ネットワークありのサンドボックスは LAN に届きます。"
       },
       "kind": {
         "label": "種類",
@@ -917,8 +980,15 @@ export const sandboxMessages = {
         "here": "이 Studio",
         "auto": "여기, 가득 차면 페어링된 Studio",
         "on": "{host}에서",
-        "workshop": "Workshop에서 (네트워크 없음)",
+        "workshop": "Workshop에서 (기본은 네트워크 없음)",
         "saved": "저장했습니다. 에이전트가 따로 지정하지 않으면 새 샌드박스는 그곳에 만들어집니다."
+      },
+      "network": {
+        "label": "네트워크",
+        "none": "네트워크 없음",
+        "internet": "Studio 프록시를 통한 인터넷",
+        "workshop": "네트워크 켜짐 (프록시 없음: LAN에 닿음)",
+        "workshopNote": "Workshop에서는 프로필에서 켜기 전까지 네트워크가 꺼져 있고, Studio용 Workshop 한도도 허용해야 합니다 (WORKSHOP_LIMITS_HERMES에 network=on). Workshop에는 프록시가 없어서 네트워크가 켜진 샌드박스는 LAN에 닿을 수 있습니다."
       },
       "kind": {
         "label": "종류",
@@ -1014,8 +1084,15 @@ export const sandboxMessages = {
         "here": "这个 Studio",
         "auto": "这里，满了就用配对的 Studio",
         "on": "在 {host}",
-        "workshop": "在 Workshop（无网络）",
+        "workshop": "在 Workshop（默认无网络）",
         "saved": "已保存。除非智能体另行指定，新沙盒都放在那里。"
+      },
+      "network": {
+        "label": "网络",
+        "none": "无网络",
+        "internet": "通过 Studio 代理上网",
+        "workshop": "开启网络（无代理：可访问你的局域网）",
+        "workshopNote": "在 Workshop 上，除非你为某个配置开启，否则网络是关闭的，并且 Workshop 给 Studio 的限制也必须允许（WORKSHOP_LIMITS_HERMES 中 network=on）。Workshop 没有代理，所以开启网络的沙箱可以访问你的局域网。"
       },
       "kind": {
         "label": "类型",
@@ -1111,8 +1188,15 @@ export const sandboxMessages = {
         "here": "這個 Studio",
         "auto": "這裡，滿了就用配對的 Studio",
         "on": "在 {host}",
-        "workshop": "在 Workshop（無網路）",
+        "workshop": "在 Workshop（預設無網路）",
         "saved": "已儲存。除非智慧體另行指定，新沙盒都放在那裡。"
+      },
+      "network": {
+        "label": "網路",
+        "none": "無網路",
+        "internet": "透過 Studio 代理上網",
+        "workshop": "開啟網路（無代理：可連到你的區域網路）",
+        "workshopNote": "在 Workshop 上，除非你為某個設定檔開啟，否則網路是關閉的，而且 Workshop 給 Studio 的限制也必須允許（WORKSHOP_LIMITS_HERMES 中 network=on）。Workshop 沒有代理，所以開啟網路的沙箱可以連到你的區域網路。"
       },
       "kind": {
         "label": "類型",

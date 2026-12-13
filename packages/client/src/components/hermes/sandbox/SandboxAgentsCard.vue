@@ -19,7 +19,7 @@ const profiles = ref<AgentSandboxStatus[]>([])
 const placement = ref<SandboxPlacement>({ where: 'here', kind: 'container' })
 const capacity = ref<SandboxCapacity | null>(null)
 const peers = ref<StudioPeer[]>([])
-/** Workshop is set up on the server (STUDIO_WORKSHOP_URL/KEY): one more place, network-off sandboxes only. */
+/** Workshop is set up on the server (STUDIO_WORKSHOP_URL/KEY): one more place, network off unless a profile turns it on. */
 const workshop = ref(false)
 const loadError = ref('')
 const busy = ref('')
@@ -31,6 +31,11 @@ const whereOptions = computed(() => [
   ...(workshop.value ? [{ label: t('sandbox.where.workshop'), value: 'workshop' }] : []),
 ])
 const keepOptions = computed(() => [1, 3, 7, 14, 30].map(n => ({ label: t('sandbox.agents.keepDays', { n }), value: n })))
+/** On Workshop "internet" is the whole network (no proxy there), so the label says so. */
+const networkOptions = (where: string) => [
+  { label: t('sandbox.network.none'), value: 'none' },
+  { label: where === 'workshop' ? t('sandbox.network.workshop') : t('sandbox.network.internet'), value: 'internet' },
+]
 const kindOptions = computed(() => [
   { label: t('sandbox.kind.container'), value: 'container' },
   { label: t('sandbox.kind.vm'), value: 'vm' },
@@ -108,6 +113,10 @@ onMounted(() => { void load() })
             <span>{{ t('sandbox.kind.label') }}</span>
             <NSelect size="small" :value="item.kind" :options="kindOptions" @update:value="(value: 'container' | 'vm') => save(item.profile, { kind: value })" />
           </label>
+          <label v-if="item.kind === 'container'" class="sandbox-field">
+            <span>{{ t('sandbox.network.label') }}</span>
+            <NSelect size="small" :value="item.network" :options="networkOptions(item.where)" :data-testid="`sandbox-agents-network-${item.profile}`" @update:value="(value: 'internet' | 'none') => save(item.profile, { network: value })" />
+          </label>
           <label class="sandbox-field">
             <span>{{ t('sandbox.agents.keep') }}</span>
             <NSelect size="small" :value="item.keepDays" :options="keepOptions" :data-testid="`sandbox-agents-keep-${item.profile}`" @update:value="(value: number) => save(item.profile, { keepDays: value })" />
@@ -115,6 +124,7 @@ onMounted(() => { void load() })
         </div>
       </li>
     </ul>
+    <p v-if="workshop" class="lab-muted" data-testid="sandbox-agents-workshop-note">{{ t('sandbox.network.workshopNote') }}</p>
     <p class="lab-muted" data-testid="sandbox-agents-keep-note">{{ t('sandbox.agents.keepNote') }}</p>
     <div class="sandbox-row">
       <NButton size="small" secondary :loading="busy === '*'" data-testid="sandbox-agents-all" @click="save('*', { enabled: true })">{{ t('sandbox.agents.allOn') }}</NButton>

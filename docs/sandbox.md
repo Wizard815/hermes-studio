@@ -167,9 +167,9 @@ Studio checks every 10 minutes for remote sandboxes their Studio removed.
 
 [Workshop](https://github.com/Wizard815/workshop) runs throwaway jobs and
 workspaces for the house's apps, each app with its own key and limits. Studio
-can put sandboxes there too: `where: "workshop"`, or pick **On Workshop (no
-network)** under **Where new sandboxes go** or for a profile under **Agents
-work in a sandbox**.
+can put sandboxes there too: `where: "workshop"`, or pick **On Workshop
+(network off unless turned on)** under **Where new sandboxes go** or for a
+profile under **Agents work in a sandbox**.
 
 1. In Workshop, set `WORKSHOP_KEY_HERMES` and `WORKSHOP_LIMITS_HERMES`
    (Workshop's docs/apps.md suggests
@@ -185,10 +185,16 @@ Studio are full, and only for a container with `network: "none"`.
 
 What goes wrong:
 
-- **No internet there.** Workshop has no egress proxy yet, so its "network on"
-  would reach your LAN. Studio refuses `network: "internet"` and `allow` on
-  Workshop. Profiles that work in a sandbox on Workshop need their network set
-  to none. Use a sandbox here for installs from the internet.
+- **Network is off there unless asked.** A Workshop sandbox has no network
+  unless the request says `network: "internet"`, even though Studio's own
+  sandboxes default to internet. Moving a profile to Workshop sets its
+  **Network** to **No network**; pick **Network on** for that profile to turn
+  it on. Workshop must allow it too: add `network=on` to
+  `WORKSHOP_LIMITS_HERMES`, or Studio says "Workshop's limits for Studio keep
+  the network off".
+- **Network on there reaches your LAN.** Workshop has no egress proxy yet, so
+  `allow` is refused and there is no network log. Use a sandbox here when you
+  want installs limited to the allowed sites.
 - **No VMs, no `extend`, no network log.** Workshop sets a workspace's time
   from its own limits, and files are only under `/work`.
 - **`/work` is not saved** when a Workshop sandbox ends (Workshop doesn't keep

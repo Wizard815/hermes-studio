@@ -46,7 +46,9 @@ Skip it for ordinary commands in the project you are working on.
   lends sandboxes. `where: "<name>"` picks that Studio. Everything else works
   the same; results say which `host` ran it.
 - `where: "workshop"` (when Studio has Workshop set up) makes it on Workshop:
-  containers with `network: "none"` only, within Workshop's limits for Studio.
+  containers with no network unless you pass `network: "internet"` (and
+  Workshop's limits for Studio allow it; there is no proxy there, so it
+  reaches the LAN too). Keep it off unless the work needs downloads.
   Use it for long or heavy work that would crowd this machine. No VMs, no
   `extend`, files only under `/work`.
 

@@ -6,8 +6,9 @@ import { DISTROS, SandboxError, type SandboxCapacity } from './service'
  * A Workshop workspace is a container that stays up and is paused when quiet, so it fits a
  * Studio sandbox: create, exec, files, copy_repo and remove map onto Workshop's `/api`.
  *
- * Workshop's own limits for Studio's key decide how many and how big. Its "network on" reaches
- * the LAN (it has no egress filter yet), so Studio only makes network-off sandboxes there.
+ * Workshop's own limits for Studio's key decide how many and how big. Sandboxes there have no
+ * network unless the request says `network: "internet"` (and Workshop's limits for Studio allow
+ * it): Workshop's "network on" has no egress filter, so it reaches the LAN, not just the internet.
  * Studio's Workshop key stays on Studio: the sandbox never sees it.
  */
 
@@ -81,7 +82,7 @@ export class WorkshopSandboxes {
       id: str(run?.id, 40),
       image: str(spec.image, 300),
       imageId: str(run?.image_digest, 200),
-      network: 'none' as const,
+      network: (spec.network === true ? 'internet' : 'none') as 'internet' | 'none',
       purpose: str(spec.title || run?.note, 300),
       createdAt: sec(run?.created),
       expiresAt: sec(run?.expires),
@@ -115,10 +116,9 @@ export class WorkshopSandboxes {
 
   private async create(input: Record<string, unknown>) {
     if (input.kind === 'vm') throw new SandboxError('Workshop has no VMs: use where: "here" or a paired Studio for a VM sandbox')
-    if (input.network !== 'none') {
-      throw new SandboxError('Workshop sandboxes have no internet: Workshop has no proxy yet, so its network would reach your LAN. Pass network: "none", or make the sandbox here (where: "here")')
-    }
-    if (Array.isArray(input.allow) && input.allow.length) throw new SandboxError('allow needs internet, and Workshop sandboxes have none: make this one here')
+    // Off unless asked. Workshop has no proxy, so "internet" there is the whole network, LAN too.
+    const network = input.network === 'internet'
+    if (Array.isArray(input.allow) && input.allow.length) throw new SandboxError('allow needs Studio\'s proxy, and Workshop has none: make this sandbox here (where: "here") to limit its sites')
     const distro = str(input.distro, 40)
     if (distro && !DISTROS[distro]) throw new SandboxError(`Unknown distro ${distro}: ${Object.keys(DISTROS).join(', ')}, or give any image`)
     const image = str(input.image, 300) || (distro ? DISTROS[distro].image : '')
@@ -128,7 +128,7 @@ export class WorkshopSandboxes {
       title: str(input.purpose, 200) || 'Studio sandbox',
       image,
       keep: true,
-      network: false,
+      network,
       gpu: 'none',
       hours: Math.round((minutes / 60) * 100) / 100,
       wait: 600,
@@ -137,7 +137,12 @@ export class WorkshopSandboxes {
     if (Number(input.memoryGb) > 0) spec.memory_mb = Math.round(Math.min(32, Number(input.memoryGb)) * 1024)
     const session = str(input.session, 200)
     if (session) spec.session = `studio:${session}`.slice(0, 200)
-    const { data } = await this.call('POST', '/api/runs', spec)
+    const { data } = await this.call('POST', '/api/runs', spec).catch((error: SandboxError) => {
+      if (network && /network/i.test(error.message)) {
+        throw new SandboxError(`${error.message}. Workshop's limits for Studio keep the network off: add network=on to WORKSHOP_LIMITS_HERMES, or make this sandbox with no network`, error.status)
+      }
+      throw error
+    })
     const state = str(data?.state, 40)
     if (!ACTIVE.has(state)) throw new SandboxError(`Workshop couldn't start it (${state || 'no answer'}): ${str(data?.error || data?.summary, 400)}`, 409)
     return { sandbox: this.info(data) }
@@ -212,7 +217,7 @@ export class WorkshopSandboxes {
         return { sandbox: id, removed: true, host: WORKSHOP_LABEL }
       }
       case 'history': return { events: [] }
-      case 'network_log': throw new SandboxError('Workshop sandboxes have no network, so there is no network log', 409)
+      case 'network_log': throw new SandboxError('Workshop sandboxes don\'t go through Studio\'s proxy, so there is no network log', 409)
       default: throw new SandboxError(`Workshop sandboxes don't take ${action}`)
     }
   }

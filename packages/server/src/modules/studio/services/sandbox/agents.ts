@@ -53,7 +53,8 @@ export function cleanAgentSettings(raw: unknown, base?: Partial<AgentSandboxSett
     where: String(pick('where') || 'here').trim().slice(0, 120) || 'here',
     kind: pick('kind') === 'vm' ? 'vm' : 'container',
     distro: DISTROS.has(distro) ? distro : 'ubuntu',
-    network: pick('network') === 'none' ? 'none' : 'internet',
+    // Moving a profile to Workshop turns its network off; it can be turned on again after.
+    network: (value.network === undefined && value.where !== undefined && String(value.where).toLowerCase() === 'workshop' ? 'none' : pick('network')) === 'none' ? 'none' : 'internet',
     keepDays: Math.min(30, Math.max(1, Math.round(Number(pick('keepDays') ?? value.keep_days) || 7))),
   }
 }
