@@ -1,0 +1,303 @@
+// Package config reads Studio-cli's settings: a JSON file, then the
+// environment, then flags. Secrets are named by env var, never stored.
+package config
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// Provider is one OpenAI-compatible endpoint.
+type Provider struct {
+	BaseURL string            `json:"base_url"`
+	KeyEnv  string            `json:"api_key_env,omitempty"`
+	Model   string            `json:"model,omitempty"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+// MCPServer is one MCP server: a web address or a local command.
+type MCPServer struct {
+	URL      string            `json:"url,omitempty"`
+	Headers  map[string]string `json:"headers,omitempty"` // values may use ${ENV_NAME}
+	Command  string            `json:"command,omitempty"`
+	Args     []string          `json:"args,omitempty"`
+	Env      map[string]string `json:"env,omitempty"`
+	Disabled bool              `json:"disabled,omitempty"`
+	// From says where the entry came from, for the /mcp list.
+	From string `json:"-"`
+	// Raw: values are used as given, with no ${NAME} filling (servers a client passed in).
+	Raw bool `json:"-"`
+}
+
+// Permissions are the saved allow and deny rules, such as "bash:git *".
+type Permissions struct {
+	Allow []string `json:"allow,omitempty"`
+	Deny  []string `json:"deny,omitempty"`
+}
+
+// Config is everything a run needs.
+type Config struct {
+	Provider  string              `json:"provider,omitempty"`
+	Providers map[string]Provider `json:"providers,omitempty"`
+	Model     string              `json:"model,omitempty"`
+	// VisionModel, when set, looks at pictures for a main model that can't.
+	VisionModel string `json:"vision_model,omitempty"`
+	// Mode: ask, edits, full, plan.
+	Mode string `json:"mode,omitempty"`
+	// Tools: "standard" (bash first, plus file, picture, web, todo, task tools) or "bash" (bash and view_image only).
+	Tools         string               `json:"tools,omitempty"`
+	ContextTokens int                  `json:"context_tokens,omitempty"`
+	MaxTokens     int                  `json:"max_tokens,omitempty"`
+	MaxTurns      int                  `json:"max_turns,omitempty"`
+	BashTimeout   int                  `json:"bash_timeout_seconds,omitempty"`
+	MCP           map[string]MCPServer `json:"mcp,omitempty"`
+	// MCPDirectMax: with more MCP tools than this, the model gets mcp_tools/mcp_call instead of every schema.
+	MCPDirectMax int         `json:"mcp_direct_max,omitempty"`
+	SearchURL    string      `json:"search_url,omitempty"` // a SearXNG address
+	ArgosURL     string      `json:"argos_url,omitempty"`  // Argos without /v1, for saved contexts
+	Priority     string      `json:"argos_priority,omitempty"`
+	Permissions  Permissions `json:"permissions,omitempty"`
+	// TrustedMCP lists project .mcp.json files the user said yes to.
+	TrustedMCP []string `json:"trusted_mcp,omitempty"`
+	Homelab    *bool    `json:"homelab,omitempty"` // false: don't add Studio, Radio Tower, Workshop from env
+
+	Home string `json:"-"`
+	Path string `json:"-"`
+}
+
+// Home is Studio-cli's own folder.
+func Home() string {
+	if h := os.Getenv("STUDIO_CLI_HOME"); h != "" {
+		return h
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = "."
+	}
+	return filepath.Join(home, ".studio-cli")
+}
+
+// Load reads the config file (if any) and applies the environment.
+func Load() (*Config, error) {
+	c := &Config{Home: Home()}
+	c.Path = filepath.Join(c.Home, "config.json")
+	if raw, err := os.ReadFile(c.Path); err == nil {
+		if err := json.Unmarshal(raw, c); err != nil {
+			return nil, fmt.Errorf("%s isn't valid JSON (%v). Fix it or delete it", c.Path, err)
+		}
+	}
+	c.Home = Home()
+	c.Path = filepath.Join(c.Home, "config.json")
+	if c.Providers == nil {
+		c.Providers = map[string]Provider{}
+	}
+	if c.MCP == nil {
+		c.MCP = map[string]MCPServer{}
+	}
+	for name, s := range c.MCP {
+		s.From = "config"
+		c.MCP[name] = s
+	}
+	c.env()
+	if c.Mode == "" {
+		c.Mode = "ask"
+	}
+	if c.Tools == "" {
+		c.Tools = "standard"
+	}
+	if c.ContextTokens <= 0 {
+		c.ContextTokens = 64000
+	}
+	if c.MaxTurns <= 0 {
+		c.MaxTurns = 60
+	}
+	if c.BashTimeout <= 0 {
+		c.BashTimeout = 120
+	}
+	if c.MCPDirectMax <= 0 {
+		c.MCPDirectMax = 12
+	}
+	return c, nil
+}
+
+func (c *Config) env() {
+	// One endpoint from the environment becomes the provider "env" and wins.
+	base, keyEnv := os.Getenv("STUDIO_CLI_BASE_URL"), "STUDIO_CLI_API_KEY"
+	if base == "" && c.Provider == "" && len(c.Providers) == 0 {
+		// The names Hermes Studio already uses for Argos.
+		if a := os.Getenv("ARGOS_URL"); a != "" {
+			base, keyEnv = a, "ARGOS_API_KEY"
+			if !strings.HasSuffix(strings.TrimRight(base, "/"), "/v1") {
+				base = strings.TrimRight(base, "/") + "/v1"
+			}
+		}
+	}
+	if base != "" {
+		c.Providers["env"] = Provider{BaseURL: base, KeyEnv: keyEnv}
+		c.Provider = "env"
+	}
+	if m := os.Getenv("STUDIO_CLI_MODEL"); m != "" {
+		c.Model = m
+	}
+	if m := os.Getenv("STUDIO_CLI_VISION_MODEL"); m != "" {
+		c.VisionModel = m
+	}
+	if m := os.Getenv("STUDIO_CLI_MODE"); m != "" {
+		c.Mode = m
+	}
+	if s := os.Getenv("STUDIO_CLI_SEARCH_URL"); s != "" {
+		c.SearchURL = s
+	}
+	if c.ArgosURL == "" {
+		if a := os.Getenv("ARGOS_URL"); a != "" {
+			c.ArgosURL = strings.TrimSuffix(strings.TrimRight(a, "/"), "/v1")
+		}
+	}
+	if c.Homelab == nil || *c.Homelab {
+		c.homelab()
+	}
+}
+
+// homelab adds the house's MCP servers from the env names Hermes Studio uses.
+func (c *Config) homelab() {
+	add := func(name, urlEnv, keyEnv string) {
+		u := os.Getenv(urlEnv)
+		if u == "" {
+			return
+		}
+		if _, ok := c.MCP[name]; ok {
+			return
+		}
+		s := MCPServer{URL: strings.TrimRight(u, "/") + "/mcp", From: urlEnv}
+		if os.Getenv(keyEnv) != "" {
+			s.Headers = map[string]string{"Authorization": "Bearer ${" + keyEnv + "}"}
+		}
+		c.MCP[name] = s
+	}
+	add("radio", "STUDIO_RADIO_URL", "STUDIO_RADIO_KEY")
+	add("workshop", "STUDIO_WORKSHOP_URL", "STUDIO_WORKSHOP_KEY")
+	if c.ArgosURL != "" && os.Getenv("STUDIO_CLI_ARGOS_MCP") == "on" {
+		if _, ok := c.MCP["argos"]; !ok {
+			s := MCPServer{URL: c.ArgosURL + "/mcp", From: "ARGOS_URL"}
+			if os.Getenv("ARGOS_API_KEY") != "" {
+				s.Headers = map[string]string{"Authorization": "Bearer ${ARGOS_API_KEY}"}
+			}
+			c.MCP["argos"] = s
+		}
+	}
+	// Hermes Studio's own MCP server is a local command that talks to Studio.
+	if u := os.Getenv("HERMES_WEB_UI_URL"); u != "" && os.Getenv("HERMES_WEB_UI_TOKEN") != "" {
+		if _, ok := c.MCP["studio"]; !ok {
+			if path, err := exec.LookPath("ekko-studio-mcp"); err == nil {
+				c.MCP["studio"] = MCPServer{Command: path, From: "HERMES_WEB_UI_URL", Env: map[string]string{
+					"HERMES_WEB_UI_URL": u, "HERMES_WEB_UI_TOKEN": "${HERMES_WEB_UI_TOKEN}",
+					"HERMES_MCP_TOOLSET": envOr("STUDIO_CLI_STUDIO_TOOLSET", "use"),
+				}}
+			}
+		}
+	}
+}
+
+func envOr(name, def string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return def
+}
+
+// Expand fills ${NAME} from the environment.
+func Expand(s string) string {
+	return os.Expand(s, func(name string) string { return os.Getenv(name) })
+}
+
+// Active returns the provider in use, its key and its name.
+func (c *Config) Active() (Provider, string, string, error) {
+	name := c.Provider
+	if name == "" && len(c.Providers) > 0 {
+		names := c.ProviderNames()
+		name = names[0]
+	}
+	p, ok := c.Providers[name]
+	if !ok || p.BaseURL == "" {
+		return Provider{}, "", "", fmt.Errorf("no model server is set. Run `studio-cli setup`, or set STUDIO_CLI_BASE_URL (for Argos: http://<argos>:8080/v1) and STUDIO_CLI_MODEL")
+	}
+	key := ""
+	if p.KeyEnv != "" {
+		key = os.Getenv(p.KeyEnv)
+	}
+	return p, key, name, nil
+}
+
+// ProviderNames lists providers in a steady order.
+func (c *Config) ProviderNames() []string {
+	names := make([]string, 0, len(c.Providers))
+	for n := range c.Providers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// ModelName is the model to use: the flag or env, then the provider's own.
+func (c *Config) ModelName() string {
+	if c.Model != "" {
+		return c.Model
+	}
+	if p, _, _, err := c.Active(); err == nil {
+		return p.Model
+	}
+	return ""
+}
+
+// Save writes the file-backed part of the config (never env values).
+func (c *Config) Save() error {
+	out := *c
+	out.Providers = map[string]Provider{}
+	for n, p := range c.Providers {
+		if n != "env" {
+			out.Providers[n] = p
+		}
+	}
+	if out.Provider == "env" {
+		out.Provider = ""
+	}
+	out.MCP = map[string]MCPServer{}
+	for n, s := range c.MCP {
+		if s.From == "config" {
+			out.MCP[n] = s
+		}
+	}
+	raw, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(c.Home, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(c.Path, append(raw, '\n'), 0o600)
+}
+
+// ProjectMCP reads a project's .mcp.json (Claude Code's format).
+func ProjectMCP(dir string) (map[string]MCPServer, string) {
+	path := filepath.Join(dir, ".mcp.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, ""
+	}
+	var f struct {
+		Servers map[string]MCPServer `json:"mcpServers"`
+	}
+	if json.Unmarshal(raw, &f) != nil || len(f.Servers) == 0 {
+		return nil, ""
+	}
+	for n, s := range f.Servers {
+		s.From = ".mcp.json"
+		f.Servers[n] = s
+	}
+	return f.Servers, path
+}

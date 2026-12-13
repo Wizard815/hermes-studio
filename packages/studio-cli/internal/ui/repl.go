@@ -1,0 +1,646 @@
+// Package ui is the chat screen in the terminal.
+package ui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"golang.org/x/term"
+
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/agent"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
+)
+
+// Version is set by main.
+var Version = "dev"
+
+// REPL is one interactive chat.
+type REPL struct {
+	A        *agent.Agent
+	Out      io.Writer
+	color    bool
+	tty      bool
+	fd       int
+	term     *term.Terminal
+	thinking bool // show the model's thinking in full
+	mu       sync.Mutex
+	col      int  // 0 when the cursor is at the start of a line
+	inThink  bool // a thinking block is open
+	started  time.Time
+	pending  []string // pictures for the next message
+}
+
+// New makes the screen and wires the agent's hooks to it.
+func New(a *agent.Agent) *REPL {
+	r := &REPL{A: a, Out: os.Stdout, fd: int(os.Stdin.Fd())}
+	r.tty = term.IsTerminal(r.fd) && term.IsTerminal(int(os.Stdout.Fd()))
+	r.color = r.tty && os.Getenv("NO_COLOR") == ""
+	a.Hooks = r.Hooks()
+	return r
+}
+
+func (r *REPL) c(code, s string) string {
+	if !r.color {
+		return s
+	}
+	return "\x1b[" + code + "m" + s + "\x1b[0m"
+}
+func (r *REPL) dim(s string) string  { return r.c("2", s) }
+func (r *REPL) bold(s string) string { return r.c("1", s) }
+func (r *REPL) gold(s string) string { return r.c("33", s) }
+func (r *REPL) red(s string) string  { return r.c("31", s) }
+func (r *REPL) cyan(s string) string { return r.c("36", s) }
+
+func (r *REPL) write(s string) {
+	if s == "" {
+		return
+	}
+	fmt.Fprint(r.Out, s)
+	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
+		r.col = len(s) - i - 1
+	} else {
+		r.col += len(s)
+	}
+}
+
+func (r *REPL) freshLine() {
+	if r.col != 0 {
+		r.write("\n")
+	}
+}
+
+func (r *REPL) endThink() {
+	if r.inThink {
+		r.inThink = false
+		if r.thinking {
+			r.freshLine()
+		}
+	}
+}
+
+// Hooks are the agent callbacks that draw on this screen.
+func (r *REPL) Hooks() agent.Hooks {
+	return agent.Hooks{
+		Text: func(s string) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.endThink()
+			r.write(s)
+		},
+		Reasoning: func(s string) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			if !r.inThink {
+				r.inThink = true
+				r.freshLine()
+				if !r.thinking {
+					r.write(r.dim("✻ thinking…") + "\n")
+				}
+			}
+			if r.thinking {
+				r.write(r.dim(s))
+			}
+		},
+		TextDone: func() {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.endThink()
+			r.freshLine()
+		},
+		ToolStart: func(id, name, kind, summary string, args json.RawMessage) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.freshLine()
+			first, more, _ := strings.Cut(strings.TrimSpace(summary), "\n")
+			if more != "" {
+				first += r.dim(fmt.Sprintf(" … +%d lines", strings.Count(more, "\n")+1))
+			}
+			r.write(r.gold("● ") + r.bold(name) + "  " + clipLine(first, 160) + "\n")
+		},
+		ToolEnd: func(id, name string, res tools.Result, took time.Duration) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			lines := strings.Split(strings.TrimRight(res.Text, "\n"), "\n")
+			show := 6
+			if res.IsError {
+				show = 12
+			}
+			for i, l := range lines {
+				if i == show && len(lines) > show+1 {
+					r.write(r.dim(fmt.Sprintf("  … +%d lines", len(lines)-show)) + "\n")
+					// Always show the last line: bash puts exit and time there.
+					r.write(r.dim("  "+clipLine(lines[len(lines)-1], 200)) + "\n")
+					break
+				}
+				l = "  " + clipLine(l, 200)
+				if res.IsError {
+					r.write(r.red(l) + "\n")
+				} else {
+					r.write(r.dim(l) + "\n")
+				}
+			}
+			if len(res.Images) > 0 {
+				r.write(r.dim(fmt.Sprintf("  [%d picture(s) sent to the model]", len(res.Images))) + "\n")
+			}
+		},
+		Note: func(s string) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.freshLine()
+			r.write(r.dim(s) + "\n")
+		},
+		Todos: func(list []tools.Todo) {
+			r.mu.Lock()
+			defer r.mu.Unlock()
+			r.freshLine()
+			for _, t := range list {
+				mark := "○"
+				switch t.Status {
+				case "done":
+					mark = "✓"
+				case "doing":
+					mark = "✱"
+				}
+				r.write("  " + mark + " " + t.Text + "\n")
+			}
+		},
+		Ask: r.ask,
+	}
+}
+
+func clipLine(s string, n int) string {
+	s = strings.ReplaceAll(s, "\t", "    ")
+	if len([]rune(s)) > n {
+		return string([]rune(s)[:n]) + "…"
+	}
+	return s
+}
+
+// ask puts a permission question to the user.
+func (r *REPL) ask(ctx context.Context, q agent.Question) agent.Answer {
+	r.mu.Lock()
+	r.endThink()
+	r.freshLine()
+	what := q.Tool
+	r.write("\n" + r.gold("? ") + r.bold("Allow "+what+"?") + "\n")
+	body := q.Summary
+	if q.Kind == tools.KindEdit {
+		body = editPreview(q.Tool, q.Args, body)
+	}
+	for _, l := range strings.Split(strings.TrimRight(tools.Clip(body, 3000), "\n"), "\n") {
+		r.write("    " + l + "\n")
+	}
+	if q.Reason != "" {
+		r.write("  " + r.red("Careful: "+q.Reason+".") + "\n")
+	}
+	opts := "  [y] yes   [n] no"
+	if q.Rule != "" {
+		opts = "  [y] yes   [a] always this chat (" + q.Rule + ")   [n] no"
+	}
+	r.write(r.dim(opts+"   or type what to do instead") + "\n")
+	r.mu.Unlock()
+	line, err := r.readLine(r.gold("? "))
+	if err != nil {
+		return agent.Answer{Feedback: "the user cancelled"}
+	}
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "":
+		return agent.Answer{} // a bare Enter is not a yes
+	case "y", "yes":
+		return agent.Answer{Allow: true}
+	case "a", "always":
+		return agent.Answer{Allow: true, Always: q.Rule != ""}
+	case "n", "no":
+		return agent.Answer{}
+	}
+	return agent.Answer{Feedback: strings.TrimSpace(line)}
+}
+
+func editPreview(tool string, args json.RawMessage, fallback string) string {
+	var a struct {
+		Path      string `json:"path"`
+		Content   string `json:"content"`
+		OldString string `json:"old_string"`
+		NewString string `json:"new_string"`
+	}
+	if json.Unmarshal(args, &a) != nil {
+		return fallback
+	}
+	var b strings.Builder
+	b.WriteString(a.Path + "\n")
+	if tool == "edit_file" {
+		for _, l := range strings.Split(a.OldString, "\n") {
+			b.WriteString("- " + l + "\n")
+		}
+		for _, l := range strings.Split(a.NewString, "\n") {
+			b.WriteString("+ " + l + "\n")
+		}
+	} else {
+		for _, l := range strings.Split(a.Content, "\n") {
+			b.WriteString("+ " + l + "\n")
+		}
+	}
+	return b.String()
+}
+
+// readLine reads one line with editing and history when on a terminal.
+func (r *REPL) readLine(prompt string) (string, error) {
+	if !r.tty {
+		fmt.Fprint(r.Out, prompt)
+		var b []byte
+		buf := make([]byte, 1)
+		for {
+			n, err := os.Stdin.Read(buf)
+			if n > 0 {
+				if buf[0] == '\n' {
+					return string(b), nil
+				}
+				b = append(b, buf[0])
+			}
+			if err != nil {
+				if len(b) > 0 {
+					return string(b), nil
+				}
+				return "", err
+			}
+		}
+	}
+	old, err := term.MakeRaw(r.fd)
+	if err != nil {
+		return "", err
+	}
+	defer term.Restore(r.fd, old)
+	if r.term == nil {
+		r.term = term.NewTerminal(struct {
+			io.Reader
+			io.Writer
+		}{os.Stdin, os.Stdout}, "")
+		r.term.SetBracketedPasteMode(true)
+	}
+	if w, h, err := term.GetSize(r.fd); err == nil && w > 0 && h > 0 {
+		_ = r.term.SetSize(w, h)
+	}
+	r.term.SetPrompt(prompt)
+	var lines []string
+	for {
+		line, err := r.term.ReadLine()
+		if errors.Is(err, term.ErrPasteIndicator) {
+			lines = append(lines, line)
+			r.term.SetPrompt("")
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		// A trailing backslash carries on to the next line.
+		if strings.HasSuffix(line, "\\") {
+			lines = append(lines, strings.TrimSuffix(line, "\\"))
+			r.term.SetPrompt(r.dim("… "))
+			continue
+		}
+		lines = append(lines, line)
+		r.col = 0
+		return strings.Join(lines, "\n"), nil
+	}
+}
+
+// Banner prints the opening lines.
+func (r *REPL) Banner() {
+	a := r.A
+	fmt.Fprintf(r.Out, "%s %s  %s\n", r.bold("Studio-cli"), Version, r.dim("bash-first agent for the house"))
+	servers := make([]string, 0, len(a.MCP))
+	for n := range a.MCP {
+		servers = append(servers, n)
+	}
+	sort.Strings(servers)
+	house := "none"
+	if len(servers) > 0 {
+		house = strings.Join(servers, ", ")
+	}
+	fmt.Fprintf(r.Out, "%s\n", r.dim(fmt.Sprintf("model %s · mode %s · folder %s · house: %s", a.Model, a.Policy.Mode(), a.Env.Cwd(), house)))
+	fmt.Fprintf(r.Out, "%s\n\n", r.dim("/help for commands · !cmd runs a shell command · @picture.png attaches it · Ctrl-C stops a reply"))
+}
+
+// Loop runs the chat until the user leaves. first, when set, is sent at once.
+func (r *REPL) Loop(first string, images []string) error {
+	r.Banner()
+	leaving := false
+	for {
+		var line string
+		if first != "" {
+			line, first = first, ""
+			fmt.Fprintln(r.Out, r.cyan("› ")+line)
+		} else {
+			var err error
+			line, err = r.readLine(r.cyan("› "))
+			if err != nil {
+				if leaving || !r.tty {
+					fmt.Fprintln(r.Out)
+					return nil
+				}
+				leaving = true
+				fmt.Fprintln(r.Out, r.dim("(Ctrl-C or Ctrl-D again to leave)"))
+				continue
+			}
+		}
+		leaving = false
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		switch {
+		case strings.HasPrefix(line, "/"):
+			text, quit := r.command(line)
+			if quit {
+				return nil
+			}
+			if text == "" {
+				continue
+			}
+			line = text
+		case strings.HasPrefix(line, "!"):
+			r.shell(strings.TrimSpace(line[1:]))
+			continue
+		}
+		text, attached := r.attachments(line)
+		attached = append(append(images, r.pending...), attached...)
+		images, r.pending = nil, nil
+		msg, err := agent.UserMessage(text, attached)
+		if err != nil {
+			fmt.Fprintln(r.Out, r.red(err.Error()))
+			continue
+		}
+		r.turn(msg)
+	}
+}
+
+// attachments pulls @picture paths out of a line.
+func (r *REPL) attachments(line string) (string, []string) {
+	var images []string
+	for _, f := range strings.Fields(line) {
+		if !strings.HasPrefix(f, "@") || len(f) < 2 {
+			continue
+		}
+		p := r.A.Env.Abs(strings.TrimRight(f[1:], ",.;:"))
+		if st, err := os.Stat(p); err == nil && !st.IsDir() && tools.IsImagePath(p) {
+			images = append(images, p)
+		}
+	}
+	return line, images
+}
+
+// turn runs one user message; Ctrl-C stops it.
+func (r *REPL) turn(msg llm.Message) {
+	ctx, cancel := context.WithCancel(context.Background())
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	done := make(chan struct{})
+	go func() {
+		select {
+		case <-sig:
+			cancel()
+		case <-done:
+		}
+	}()
+	start := time.Now()
+	fmt.Fprintln(r.Out)
+	_, err := r.A.Run(ctx, msg)
+	close(done)
+	signal.Stop(sig)
+	cancel()
+	r.mu.Lock()
+	r.endThink()
+	r.freshLine()
+	r.mu.Unlock()
+	switch {
+	case errors.Is(err, context.Canceled):
+		fmt.Fprintln(r.Out, r.dim("Stopped."))
+	case err != nil:
+		fmt.Fprintln(r.Out, r.red(err.Error()))
+	}
+	status := fmt.Sprintf("%s · context %s of %s · %s", r.A.Model, kilo(r.A.ContextUsed()), kilo(r.A.Cfg.ContextTokens), time.Since(start).Round(100*time.Millisecond))
+	if r.A.Total.Cost > 0 {
+		status += fmt.Sprintf(" · $%.4f", r.A.Total.Cost)
+	}
+	fmt.Fprintln(r.Out, r.dim(status))
+	fmt.Fprintln(r.Out)
+}
+
+func kilo(n int) string {
+	if n < 1000 {
+		return fmt.Sprint(n)
+	}
+	return fmt.Sprintf("%.1fk", float64(n)/1000)
+}
+
+// shell runs the user's own command and shows it to the model next turn.
+func (r *REPL) shell(command string) {
+	if command == "" {
+		return
+	}
+	cmd := exec.Command("bash", "-c", command)
+	cmd.Dir = r.A.Env.Cwd()
+	out, err := cmd.CombinedOutput()
+	text := strings.TrimRight(string(out), "\n")
+	if err != nil {
+		text += "\n[" + err.Error() + "]"
+	}
+	fmt.Fprintln(r.Out, text)
+	r.A.Messages = append(r.A.Messages, llm.Message{Role: "user", Content: "[I ran this myself: `" + command + "`]\n" + tools.Clip(text, 20000)})
+}
+
+// customCommand finds /name in the command folders (Markdown files; $ARGUMENTS is filled in).
+func (r *REPL) customCommand(name, args string) (string, bool) {
+	home, _ := os.UserHomeDir()
+	cwd := r.A.Env.Cwd()
+	for _, dir := range []string{
+		filepath.Join(cwd, ".studio", "commands"), filepath.Join(cwd, ".claude", "commands"),
+		filepath.Join(r.A.Cfg.Home, "commands"), filepath.Join(home, ".claude", "commands"),
+	} {
+		raw, err := os.ReadFile(filepath.Join(dir, filepath.Base(name)+".md"))
+		if err != nil {
+			continue
+		}
+		text := string(raw)
+		if strings.HasPrefix(text, "---") {
+			if _, body, ok := strings.Cut(text[3:], "\n---"); ok {
+				text = body
+			}
+		}
+		if strings.Contains(text, "$ARGUMENTS") {
+			text = strings.ReplaceAll(text, "$ARGUMENTS", args)
+		} else if args != "" {
+			text += "\n\n" + args
+		}
+		return strings.TrimSpace(text), true
+	}
+	return "", false
+}
+
+const helpText = `Commands
+  /help               this list
+  /new, /clear        start a new chat
+  /model [name]       show or change the model   /models  list the server's models
+  /mode [ask|edits|full|plan]   what needs your Yes
+  /tools              the model's tools           /mcp     the house's MCP servers
+  /skills             skills the model can read
+  /compact            summarise the chat to free room
+  /context            how full the context is
+  /resume [id]        list saved chats here, or open one
+  /ctx save|restore|list [name]   Argos saved contexts (prompt cache by name)
+  /image path         attach a picture to your next message (or write @path in it)
+  /thinking           show or hide the model's thinking
+  /cd path            change the working folder
+  /init               have the model write AGENTS.md for this folder
+  /exit               leave
+Also
+  !command            run a shell command yourself; the model sees the output
+  line ending in \    carry on typing on the next line
+  Ctrl-C              stop the reply; twice at the prompt leaves
+  /<name> [words]     your own commands: Markdown files in .studio/commands or ~/.studio-cli/commands`
+
+// command handles a slash command. It returns text to send to the model (or ""), and whether to quit.
+func (r *REPL) command(line string) (string, bool) {
+	name, rest, _ := strings.Cut(strings.TrimPrefix(line, "/"), " ")
+	rest = strings.TrimSpace(rest)
+	a := r.A
+	say := func(format string, args ...any) { fmt.Fprintf(r.Out, format+"\n", args...) }
+	switch name {
+	case "exit", "quit", "q":
+		return "", true
+	case "help", "?":
+		say("%s", helpText)
+	case "new", "clear":
+		a.Reset()
+		say("%s", r.dim("New chat."))
+	case "model":
+		if rest == "" {
+			say("Model: %s", a.Model)
+			break
+		}
+		a.Model = rest
+		a.Rebuild()
+		say("Model is now %s.", rest)
+	case "models":
+		ids, err := a.Client.Models(context.Background())
+		if err != nil {
+			say("%s", r.red(err.Error()))
+			break
+		}
+		for _, id := range ids {
+			mark := "  "
+			if id == a.Model {
+				mark = "* "
+			}
+			say("%s%s", mark, id)
+		}
+	case "mode":
+		if rest == "" {
+			say("Mode: %s  (ask: asks before changes · edits: file edits here are fine · full: no questions · plan: look only)", a.Policy.Mode())
+			break
+		}
+		if !agent.ValidMode(rest) {
+			say("%s", r.red("Modes are ask, edits, full and plan."))
+			break
+		}
+		a.Policy.SetMode(rest)
+		a.Rebuild()
+		say("Mode is now %s.", rest)
+	case "tools":
+		for _, t := range a.Tools {
+			say("  %-28s %s", t.Def.Name, r.dim(clipLine(t.Def.Description, 90)))
+		}
+	case "mcp":
+		if len(a.MCP) == 0 {
+			say("No MCP servers. Add them under \"mcp\" in %s, or set STUDIO_RADIO_URL, STUDIO_WORKSHOP_URL, HERMES_WEB_UI_URL.", a.Cfg.Path)
+			break
+		}
+		say("%s", strings.TrimRight(agent.ListMCPTools(a.MCP, rest, "", false), "\n"))
+	case "skills":
+		skills := agent.FindSkills(a.Cfg.Home, a.Env.Cwd())
+		if len(skills) == 0 {
+			say("No skills found. Put folders with a SKILL.md in %s, or set STUDIO_CLI_SKILLS.", filepath.Join(a.Cfg.Home, "skills"))
+		}
+		for _, s := range skills {
+			say("  %-22s %s", s.Name, r.dim(clipLine(s.Description, 100)))
+		}
+	case "compact":
+		before := a.ContextUsed()
+		if err := a.Compact(context.Background(), true); err != nil {
+			say("%s", r.red(err.Error()))
+			break
+		}
+		say("Context went from about %s to about %s tokens.", kilo(before), kilo(a.ContextUsed()))
+	case "context", "cost", "usage":
+		say("Context: about %s of %s tokens (%d messages). This run: %s in, %s out.", kilo(a.ContextUsed()), kilo(a.Cfg.ContextTokens), len(a.Messages), kilo(a.Total.Prompt), kilo(a.Total.Completion))
+		if a.Total.Cost > 0 {
+			say("Cost so far: $%.4f", a.Total.Cost)
+		}
+	case "resume":
+		if rest == "" {
+			list := a.Store.List(a.Env.Cwd())
+			if len(list) == 0 {
+				say("No saved chats for this folder.")
+			}
+			for i, m := range list {
+				if i == 15 {
+					break
+				}
+				say("  %s  %s  %s", m.ID, r.dim(m.Updated.Format("Jan 2 15:04")), clipLine(m.Title, 70))
+			}
+			break
+		}
+		if err := a.Resume(rest); err != nil {
+			say("%s", r.red(err.Error()))
+			break
+		}
+		say("Opened \"%s\" (%d messages).", a.Meta.Title, len(a.Messages)-1)
+	case "ctx":
+		r.savedContext(rest)
+	case "thinking":
+		r.thinking = !r.thinking
+		say("Thinking is %s.", map[bool]string{true: "shown", false: "hidden"}[r.thinking])
+	case "cd":
+		dir := a.Env.Abs(rest)
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			say("%s", r.red(dir+" is not a folder."))
+			break
+		}
+		a.Env.SetCwd(dir)
+		a.Rebuild()
+		say("Now in %s.", dir)
+	case "image":
+		if rest == "" {
+			say("Usage: /image path/to/picture.png  then type your message. Or write @path in the message.")
+			break
+		}
+		p := a.Env.Abs(rest)
+		if _, err := tools.LoadImage(p); err != nil {
+			say("%s", r.red(err.Error()))
+			break
+		}
+		r.pending = append(r.pending, p)
+		say("%s", r.dim("Attached to your next message."))
+	case "init":
+		return "Look through this folder (README, build files, the main source folders, tests, CI) and write an AGENTS.md at its top for coding agents: what the project is, a table of the main paths, the commands to build, test, lint and run it, and the rules that matter here. Keep it short and exact; check commands exist before you list them. If AGENTS.md is already there, improve it instead of replacing it.", false
+	default:
+		if text, ok := r.customCommand(name, rest); ok {
+			return text, false
+		}
+		say("%s", r.red("No command /"+name+". /help lists them."))
+	}
+	return "", false
+}

@@ -1,0 +1,762 @@
+// Package agent is the loop: ask the model, run the tools it picks (after the
+// permission wall), give the results back, until it answers.
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/mcp"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
+)
+
+// Question is a permission question for the user.
+type Question struct {
+	ID      string // the tool call's id
+	Tool    string
+	Kind    string
+	Summary string
+	Args    json.RawMessage
+	Reason  string
+	Rule    string // what "always" would remember; "" means it can't be remembered
+}
+
+// Answer is the user's reply.
+type Answer struct {
+	Allow    bool
+	Always   bool
+	Feedback string
+}
+
+// Hooks tell the screen (or Studio) what is happening. Any may be nil.
+type Hooks struct {
+	Text      func(string)
+	Reasoning func(string)
+	TextDone  func()
+	ToolStart func(id, name, kind, summary string, args json.RawMessage)
+	ToolEnd   func(id, name string, res tools.Result, took time.Duration)
+	Ask       func(ctx context.Context, q Question) Answer
+	Note      func(string)
+	Usage     func(u llm.Usage, context int)
+	Todos     func([]tools.Todo)
+}
+
+// Agent is one chat.
+type Agent struct {
+	Cfg    *config.Config
+	Client *llm.Client
+	Model  string
+	Policy *Policy
+	Env    *tools.Env
+	Hooks  Hooks
+	Store  Store
+	Meta   Meta
+	Effort string
+
+	Messages []llm.Message
+	Tools    []*tools.Tool
+	MCP      map[string]*mcp.Client
+	Total    llm.Usage
+	last     int // tokens in the last prompt + answer
+	sub      bool
+	extra    string
+}
+
+// Options start an agent.
+type Options struct {
+	Cfg    *config.Config
+	Cwd    string
+	Hooks  Hooks
+	Extra  string // added to the system prompt
+	NoSave bool
+}
+
+// New builds an agent: model client, tools, MCP servers, system prompt.
+func New(ctx context.Context, o Options) (*Agent, error) {
+	cfg := o.Cfg
+	p, key, _, err := cfg.Active()
+	if err != nil {
+		return nil, err
+	}
+	headers := map[string]string{}
+	for k, v := range p.Headers {
+		headers[k] = config.Expand(v)
+	}
+	if cfg.Priority != "" {
+		headers["X-Argos-Priority"] = cfg.Priority
+	}
+	a := &Agent{
+		Cfg:    cfg,
+		Client: &llm.Client{BaseURL: p.BaseURL, Key: key, Headers: headers},
+		Model:  cfg.ModelName(),
+		Policy: NewPolicy(cfg.Mode, cfg.Permissions.Allow, cfg.Permissions.Deny),
+		Hooks:  o.Hooks,
+		MCP:    map[string]*mcp.Client{},
+		extra:  o.Extra,
+	}
+	if a.Model == "" {
+		return nil, fmt.Errorf("no model is picked. Set STUDIO_CLI_MODEL, pass --model, or run `studio-cli models` to see what the server has")
+	}
+	a.Meta = Meta{ID: NewID(), Cwd: o.Cwd, Model: a.Model, Created: time.Now()}
+	if !o.NoSave {
+		a.Store = Store{Dir: filepath.Join(cfg.Home, "sessions")}
+	}
+	a.Env = tools.NewEnv(o.Cwd, filepath.Join(cfg.Home, "tmp", a.Meta.ID), cfg.BashTimeout)
+	a.Env.OnTodos = func(t []tools.Todo) {
+		if a.Hooks.Todos != nil {
+			a.Hooks.Todos(t)
+		}
+	}
+	a.ConnectMCP(ctx, cfg.MCP)
+	a.buildTools()
+	a.Messages = []llm.Message{{Role: "system", Content: a.systemPrompt()}}
+	return a, nil
+}
+
+func (a *Agent) note(format string, args ...any) {
+	if a.Hooks.Note != nil {
+		a.Hooks.Note(fmt.Sprintf(format, args...))
+	}
+}
+
+// ConnectMCP connects the given servers; one that fails is skipped with a note.
+func (a *Agent) ConnectMCP(ctx context.Context, servers map[string]config.MCPServer) {
+	names := make([]string, 0, len(servers))
+	for n := range servers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		s := servers[name]
+		if s.Disabled || a.MCP[name] != nil {
+			continue
+		}
+		c, err := mcp.Connect(ctx, SpecOf(name, s))
+		if err != nil {
+			a.note("MCP %s is off: %v", name, err)
+			continue
+		}
+		a.MCP[name] = c
+	}
+}
+
+// SpecOf fills in a server's env names.
+func SpecOf(name string, s config.MCPServer) mcp.Spec {
+	fill := config.Expand
+	if s.Raw {
+		fill = func(v string) string { return v }
+	}
+	spec := mcp.Spec{Name: name, URL: fill(s.URL), Command: s.Command, Args: s.Args, Headers: map[string]string{}, Env: map[string]string{}}
+	for k, v := range s.Headers {
+		spec.Headers[k] = fill(v)
+	}
+	for k, v := range s.Env {
+		spec.Env[k] = fill(v)
+	}
+	return spec
+}
+
+// Close stops MCP servers and background jobs.
+func (a *Agent) Close() {
+	for _, c := range a.MCP {
+		c.Close()
+	}
+	a.Env.KillJobs()
+	_ = os.RemoveAll(a.Env.TmpDir)
+}
+
+var reName = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
+func (a *Agent) mcpCount() int {
+	n := 0
+	for _, c := range a.MCP {
+		n += len(c.Tools)
+	}
+	return n
+}
+
+func (a *Agent) mcpDirect() bool { return a.mcpCount() <= a.Cfg.MCPDirectMax }
+
+func (a *Agent) buildTools() {
+	opt := tools.Options{BashOnly: a.Cfg.Tools == "bash", SearchURL: a.Cfg.SearchURL}
+	if a.Cfg.VisionModel != "" && a.Cfg.VisionModel != a.Model {
+		opt.Describe = a.describe
+	}
+	list := tools.Standard(a.Env, opt)
+	if !a.sub && !opt.BashOnly {
+		list = append(list, a.taskTool())
+	}
+	if a.mcpCount() > 0 {
+		if a.mcpDirect() {
+			names := make([]string, 0, len(a.MCP))
+			for n := range a.MCP {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			for _, server := range names {
+				c := a.MCP[server]
+				for _, t := range c.Tools {
+					list = append(list, a.mcpTool(server, c, t))
+				}
+			}
+		} else {
+			list = append(list, a.mcpToolsTool(), a.mcpCallTool())
+		}
+	}
+	a.Tools = list
+}
+
+func (a *Agent) systemPrompt() string {
+	servers := map[string][]string{}
+	for n, c := range a.MCP {
+		for _, t := range c.Tools {
+			servers[n] = append(servers[n], t.Name)
+		}
+	}
+	self := ""
+	if p, err := exec.LookPath("studio-cli"); err == nil && p != "" {
+		self = "studio-cli"
+	}
+	_, batchErr := exec.LookPath("studio-batch")
+	return SystemPrompt(PromptInput{
+		Home: a.Cfg.Home, Cwd: a.Env.Cwd(), Mode: a.Policy.Mode(), Model: a.Model,
+		Servers: servers, MCPDirect: a.mcpDirect(), Skills: FindSkills(a.Cfg.Home, a.Env.Cwd()),
+		Extra: a.extra, SubTask: a.sub, HasBatch: batchErr == nil, SelfBinary: self,
+	})
+}
+
+// Rebuild remakes the tool list and system prompt (after /mode, /mcp or a model change).
+func (a *Agent) Rebuild() {
+	a.buildTools()
+	if len(a.Messages) > 0 && a.Messages[0].Role == "system" {
+		a.Messages[0].Content = a.systemPrompt()
+	}
+}
+
+// Resume loads a saved chat into this agent.
+func (a *Agent) Resume(id string) error {
+	meta, msgs, err := a.Store.Load(id)
+	if err != nil {
+		return err
+	}
+	if len(msgs) == 0 {
+		return fmt.Errorf("saved chat %q is empty", id)
+	}
+	a.Meta.ID, a.Meta.Title, a.Meta.Created = meta.ID, meta.Title, meta.Created
+	sys := a.Messages[0]
+	if msgs[0].Role == "system" {
+		msgs = msgs[1:]
+	}
+	a.Messages = append([]llm.Message{sys}, msgs...)
+	a.last = meta.Tokens
+	a.Env.TmpDir = filepath.Join(a.Cfg.Home, "tmp", a.Meta.ID)
+	return nil
+}
+
+// Reset starts a new chat in the same program.
+func (a *Agent) Reset() {
+	a.Meta = Meta{ID: NewID(), Cwd: a.Env.Cwd(), Model: a.Model, Created: time.Now()}
+	a.Messages = []llm.Message{{Role: "system", Content: a.systemPrompt()}}
+	a.last = 0
+}
+
+func (a *Agent) save() {
+	if a.sub {
+		return
+	}
+	a.Meta.Model, a.Meta.Tokens = a.Model, a.last
+	if err := a.Store.Save(a.Meta, a.Messages); err != nil {
+		a.note("couldn't save the chat: %v", err)
+	}
+}
+
+func (a *Agent) tool(name string) *tools.Tool {
+	for _, t := range a.Tools {
+		if t.Def.Name == name {
+			return t
+		}
+	}
+	return nil
+}
+
+func (a *Agent) defs() []llm.ToolDef {
+	out := make([]llm.ToolDef, 0, len(a.Tools))
+	for _, t := range a.Tools {
+		out = append(out, t.Def)
+	}
+	return out
+}
+
+// ContextUsed estimates the tokens in the chat right now.
+func (a *Agent) ContextUsed() int {
+	if a.last > 0 {
+		return a.last
+	}
+	return estimate(a.Messages)
+}
+
+func estimate(msgs []llm.Message) int {
+	n := 0
+	for _, m := range msgs {
+		n += len(m.Content) / 4
+		for _, p := range m.Parts {
+			if p.Type == "image_url" {
+				n += 1200
+			} else {
+				n += len(p.Text) / 4
+			}
+		}
+		for _, c := range m.ToolCalls {
+			n += (len(c.Function.Arguments) + len(c.Function.Name)) / 4
+		}
+		n += 4
+	}
+	return n
+}
+
+func transient(err error) bool {
+	s := err.Error()
+	return strings.Contains(s, "isn't answering") || strings.Contains(s, "answered 5") || strings.Contains(s, "answered 429") || strings.Contains(s, "cut off")
+}
+
+// UserMessage builds a user message from text and picture files.
+func UserMessage(text string, images []string) (llm.Message, error) {
+	if len(images) == 0 {
+		return llm.Message{Role: "user", Content: text}, nil
+	}
+	m := llm.Message{Role: "user", Parts: []llm.Part{{Type: "text", Text: text}}}
+	for _, path := range images {
+		url := path
+		if !strings.HasPrefix(path, "data:") {
+			var err error
+			if url, err = tools.LoadImage(path); err != nil {
+				return m, err
+			}
+		}
+		m.Parts = append(m.Parts, llm.Part{Type: "image_url", ImageURL: &llm.ImageURL{URL: url}})
+	}
+	return m, nil
+}
+
+// Run sends one user message and works until the model answers. The answer is returned.
+func (a *Agent) Run(ctx context.Context, user llm.Message) (string, error) {
+	if a.Meta.Title == "" {
+		t := strings.Join(strings.Fields(user.Text()), " ")
+		if len(t) > 70 {
+			t = t[:70] + "…"
+		}
+		a.Meta.Title = t
+	}
+	a.Messages = append(a.Messages, user)
+	a.save()
+	nudged := false
+	for turn := 0; ; turn++ {
+		if turn >= a.Cfg.MaxTurns {
+			return "", fmt.Errorf("stopped after %d model turns without a final answer. Say \"continue\" to keep going, or raise max_turns", a.Cfg.MaxTurns)
+		}
+		if a.ContextUsed() > a.Cfg.ContextTokens*8/10 {
+			if err := a.Compact(ctx, false); err != nil && ctx.Err() == nil {
+				a.note("couldn't shorten the chat: %v", err)
+			}
+		}
+		var msg llm.Message
+		var usage llm.Usage
+		var err error
+		for try := 0; ; try++ {
+			msg, usage, err = a.Client.Chat(ctx, llm.Request{Model: a.Model, Messages: a.Messages, Tools: a.defs(), MaxTokens: a.Cfg.MaxTokens, Effort: a.Effort},
+				llm.Events{Text: a.Hooks.Text, Reasoning: a.Hooks.Reasoning})
+			if err == nil || ctx.Err() != nil || try >= 2 || !transient(err) || msg.Content != "" {
+				break
+			}
+			a.note("%v. Trying again in %d s", err, 2<<try)
+			select {
+			case <-time.After(time.Duration(2<<try) * time.Second):
+			case <-ctx.Done():
+			}
+		}
+		if a.Hooks.TextDone != nil {
+			a.Hooks.TextDone()
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				if strings.TrimSpace(msg.Content) != "" {
+					msg.ToolCalls = nil
+					a.Messages = append(a.Messages, msg)
+				}
+				a.Messages = append(a.Messages, llm.Message{Role: "user", Content: "[The user stopped you here.]"})
+				a.save()
+				return "", ctx.Err()
+			}
+			return "", err
+		}
+		a.Total.Prompt += usage.Prompt
+		a.Total.Completion += usage.Completion
+		a.Total.Cost += usage.Cost
+		if usage.Prompt > 0 {
+			a.last = usage.Prompt + usage.Completion
+		} else {
+			a.last = estimate(a.Messages) + len(msg.Content)/4
+		}
+		if a.Hooks.Usage != nil {
+			a.Hooks.Usage(usage, a.last)
+		}
+		if len(msg.ToolCalls) == 0 {
+			if strings.TrimSpace(msg.Content) == "" && !nudged {
+				// Some models end a turn with only thinking. Ask once for the answer.
+				nudged = true
+				a.Messages = append(a.Messages, llm.Message{Role: "user", Content: "[Your last reply was empty. Carry on, or give your answer.]"})
+				continue
+			}
+			a.Messages = append(a.Messages, msg)
+			a.save()
+			return msg.Content, nil
+		}
+		a.Messages = append(a.Messages, msg)
+		var pictures []llm.Part
+		for i, call := range msg.ToolCalls {
+			if ctx.Err() != nil {
+				for _, rest := range msg.ToolCalls[i:] {
+					a.Messages = append(a.Messages, llm.Message{Role: "tool", ToolCallID: rest.ID, Content: "Not run: the user stopped you."})
+				}
+				a.Messages = append(a.Messages, llm.Message{Role: "user", Content: "[The user stopped you here.]"})
+				a.save()
+				return "", ctx.Err()
+			}
+			res := a.call(ctx, call)
+			text := res.Text
+			if strings.TrimSpace(text) == "" {
+				text = "(no output)"
+			}
+			a.Messages = append(a.Messages, llm.Message{Role: "tool", ToolCallID: call.ID, Content: text})
+			for _, img := range res.Images {
+				pictures = append(pictures, llm.Part{Type: "image_url", ImageURL: &llm.ImageURL{URL: img}})
+			}
+		}
+		if len(pictures) > 0 {
+			// Tool results can only be text on this API, so pictures ride in a user message.
+			parts := append([]llm.Part{{Type: "text", Text: "[Pictures from the tool calls above, in order.]"}}, pictures...)
+			a.Messages = append(a.Messages, llm.Message{Role: "user", Parts: parts})
+		}
+		a.save()
+	}
+}
+
+// call runs one tool call through the permission wall.
+func (a *Agent) call(ctx context.Context, call llm.ToolCall) tools.Result {
+	name := call.Function.Name
+	args := json.RawMessage(call.Function.Arguments)
+	t := a.tool(name)
+	if t == nil {
+		names := make([]string, 0, len(a.Tools))
+		for _, x := range a.Tools {
+			names = append(names, x.Def.Name)
+		}
+		return tools.Errorf("there is no tool %q. Your tools: %s", name, strings.Join(names, ", "))
+	}
+	if !json.Valid(args) {
+		return tools.Errorf("the arguments for %s are not valid JSON. Send one JSON object", name)
+	}
+	summary := ""
+	if t.Summary != nil {
+		summary = t.Summary(args)
+	}
+	d := a.Policy.Decide(t, args, a.Env.Cwd())
+	if d.Verdict == Ask {
+		if a.Hooks.Ask == nil {
+			d = Decision{Verdict: Deny, Reason: "it needs the user's Yes and nobody is here to give it (this run has no prompt). The user can run with --mode full or add an allow rule"}
+		} else {
+			ans := a.Hooks.Ask(ctx, Question{ID: call.ID, Tool: name, Kind: t.Kind, Summary: summary, Args: args, Reason: d.Reason, Rule: d.Rule})
+			switch {
+			case ans.Allow:
+				if ans.Always && d.Rule != "" {
+					a.Policy.Remember(d.Rule)
+				}
+				d.Verdict = Allow
+			default:
+				d = Decision{Verdict: Deny, Reason: "the user said no"}
+				if ans.Feedback != "" {
+					d.Reason += ` and added: "` + ans.Feedback + `"`
+				}
+			}
+		}
+	}
+	if a.Hooks.ToolStart != nil {
+		a.Hooks.ToolStart(call.ID, name, t.Kind, summary, args)
+	}
+	start := time.Now()
+	var res tools.Result
+	if d.Verdict == Deny {
+		res = tools.Errorf("Not run: %s.", d.Reason)
+	} else {
+		res = t.Run(ctx, args)
+	}
+	if a.Hooks.ToolEnd != nil {
+		a.Hooks.ToolEnd(call.ID, name, res, time.Since(start))
+	}
+	return res
+}
+
+// describe asks the vision model about a picture, for a main model that can't see.
+func (a *Agent) describe(ctx context.Context, dataURL, question string) (string, error) {
+	if question == "" {
+		question = "Describe this picture in detail: what it shows, any text in it (word for word), layout, numbers and anything that looks wrong."
+	}
+	msg, _, err := a.Client.Chat(ctx, llm.Request{Model: a.Cfg.VisionModel, Messages: []llm.Message{{Role: "user", Parts: []llm.Part{
+		{Type: "text", Text: question}, {Type: "image_url", ImageURL: &llm.ImageURL{URL: dataURL}},
+	}}}}, llm.Events{})
+	if err != nil {
+		return "", err
+	}
+	return msg.Content, nil
+}
+
+// Compact shortens the chat: first old tool output and pictures, then a summary of the older part.
+func (a *Agent) Compact(ctx context.Context, force bool) error {
+	budget := a.Cfg.ContextTokens
+	keepFrom := len(a.Messages) - 8
+	for i := 1; i < keepFrom; i++ {
+		m := &a.Messages[i]
+		if m.Role == "tool" && len(m.Content) > 1500 {
+			m.Content = tools.Clip(m.Content, 600) + "\n[old output shortened]"
+		}
+		if m.HasImage() {
+			m.Content, m.Parts = m.Text()+"\n[a picture was here; it was dropped to save room]", nil
+		}
+	}
+	a.last = 0
+	if !force && estimate(a.Messages) < budget*6/10 {
+		a.note("Shortened old tool output to make room.")
+		a.save()
+		return nil
+	}
+	// Keep the newest part (about a quarter of the room); summarise the rest.
+	cut := -1
+	for i := 2; i < len(a.Messages); i++ {
+		role := a.Messages[i].Role
+		if role != "assistant" && !(role == "user" && a.Messages[i-1].Role != "tool") {
+			continue
+		}
+		if estimate(a.Messages[i:]) <= budget/4 {
+			cut = i
+			break
+		}
+	}
+	if cut < 0 {
+		for i := len(a.Messages) - 1; i >= 2; i-- {
+			if a.Messages[i].Role == "assistant" {
+				cut = i
+				break
+			}
+		}
+	}
+	if cut < 2 {
+		return nil
+	}
+	var b strings.Builder
+	for _, m := range a.Messages[1:cut] {
+		switch m.Role {
+		case "user":
+			fmt.Fprintf(&b, "USER: %s\n\n", tools.Clip(m.Text(), 4000))
+		case "assistant":
+			if t := strings.TrimSpace(m.Content); t != "" {
+				fmt.Fprintf(&b, "ASSISTANT: %s\n\n", tools.Clip(t, 4000))
+			}
+			for _, c := range m.ToolCalls {
+				fmt.Fprintf(&b, "TOOL CALL %s: %s\n", c.Function.Name, tools.Clip(c.Function.Arguments, 600))
+			}
+		case "tool":
+			fmt.Fprintf(&b, "RESULT: %s\n\n", tools.Clip(m.Content, 800))
+		}
+	}
+	transcript := b.String()
+	if max := budget * 2; len(transcript) > max {
+		transcript = tools.Clip(transcript, max)
+	}
+	a.note("Summarising the older part of the chat to make room…")
+	msg, _, err := a.Client.Chat(ctx, llm.Request{Model: a.Model, MaxTokens: 3000, Messages: []llm.Message{
+		{Role: "system", Content: "You write hand-over notes for an agent that will carry on this work with no memory of it. Plain text. Cover: what the user asked for (their words), what was done (files changed, commands that mattered, results), what was learned about the system, decisions the user made, what is left to do and the exact next step. Keep file paths, names, numbers and error messages exact. No preamble."},
+		{Role: "user", Content: "The chat so far:\n\n" + transcript},
+	}}, llm.Events{})
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(msg.Content) == "" {
+		return errors.New("the model sent an empty summary")
+	}
+	summary := llm.Message{Role: "user", Content: "[The earlier part of this chat was summarised to save room. Notes:]\n\n" + strings.TrimSpace(msg.Content)}
+	tail := append([]llm.Message{}, a.Messages[cut:]...)
+	a.Messages = append([]llm.Message{a.Messages[0], summary}, tail...)
+	a.last = 0
+	a.save()
+	return nil
+}
+
+// taskTool hands one job to a sub-agent with a fresh context.
+func (a *Agent) taskTool() *tools.Tool {
+	type in struct {
+		Description string `json:"description"`
+		Prompt      string `json:"prompt"`
+	}
+	return &tools.Tool{
+		Kind: tools.KindSelf,
+		Def: llm.ToolDef{Name: "task",
+			Description: "Hand one self-contained job to a sub-agent with its own fresh context and the same tools (for messy searching or debugging that would flood this chat). It knows nothing of this chat: put everything it needs in prompt. You get back only its final answer.",
+			Schema:      json.RawMessage(`{"type":"object","properties":{"description":{"type":"string","description":"3-6 words."},"prompt":{"type":"string"}},"required":["prompt"]}`)},
+		Summary: func(args json.RawMessage) string {
+			var x in
+			_ = json.Unmarshal(args, &x)
+			if x.Description != "" {
+				return x.Description
+			}
+			return tools.Clip(x.Prompt, 80)
+		},
+		Run: func(ctx context.Context, args json.RawMessage) tools.Result {
+			var x in
+			if err := json.Unmarshal(args, &x); err != nil || strings.TrimSpace(x.Prompt) == "" {
+				return tools.Errorf("prompt is empty")
+			}
+			sub := &Agent{Cfg: a.Cfg, Client: a.Client, Model: a.Model, Policy: a.Policy, MCP: a.MCP, sub: true, Effort: a.Effort}
+			sub.Env = tools.NewEnv(a.Env.Cwd(), a.Env.TmpDir, a.Cfg.BashTimeout)
+			sub.Hooks = Hooks{Ask: a.Hooks.Ask, Note: a.Hooks.Note,
+				ToolStart: func(id, name, kind, summary string, args json.RawMessage) {
+					a.note("  ↳ %s %s", name, tools.Clip(strings.ReplaceAll(summary, "\n", " "), 100))
+				}}
+			sub.buildTools()
+			sub.Messages = []llm.Message{{Role: "system", Content: sub.systemPrompt()}}
+			defer sub.Env.KillJobs()
+			out, err := sub.Run(ctx, llm.Message{Role: "user", Content: x.Prompt})
+			a.Total.Prompt += sub.Total.Prompt
+			a.Total.Completion += sub.Total.Completion
+			a.Total.Cost += sub.Total.Cost
+			if err != nil {
+				return tools.Errorf("the sub-task failed: %v", err)
+			}
+			return tools.Result{Text: out}
+		},
+	}
+}
+
+func (a *Agent) mcpTool(server string, c *mcp.Client, t mcp.Tool) *tools.Tool {
+	name := "mcp__" + reName.ReplaceAllString(server, "_") + "__" + reName.ReplaceAllString(t.Name, "_")
+	if len(name) > 64 {
+		name = name[:64]
+	}
+	sch := t.InputSchema
+	if len(sch) == 0 {
+		sch = json.RawMessage(`{"type":"object","properties":{}}`)
+	}
+	real := t.Name
+	return &tools.Tool{
+		Kind:    tools.KindMCP,
+		Def:     llm.ToolDef{Name: name, Description: tools.Clip(t.Description, 1200), Schema: sch},
+		Summary: func(args json.RawMessage) string { return tools.Clip(string(args), 200) },
+		Run: func(ctx context.Context, args json.RawMessage) tools.Result {
+			return mcpResult(c.Call(ctx, real, args))
+		},
+	}
+}
+
+func mcpResult(r mcp.Result, err error) tools.Result {
+	if err != nil {
+		return tools.Errorf("%v", err)
+	}
+	text := r.Text
+	if len(text) > 40000 {
+		text = tools.Clip(text, 40000)
+	}
+	return tools.Result{Text: text, Images: r.Images, IsError: r.IsError}
+}
+
+func (a *Agent) mcpToolsTool() *tools.Tool {
+	type in struct {
+		Server string `json:"server"`
+		Query  string `json:"query"`
+	}
+	return &tools.Tool{
+		Kind: tools.KindRead,
+		Def: llm.ToolDef{Name: "mcp_tools",
+			Description: "List the tools of the house's MCP servers with their arguments. Give server to see one server, query to filter by a word. Call this before mcp_call.",
+			Schema:      json.RawMessage(`{"type":"object","properties":{"server":{"type":"string"},"query":{"type":"string"}}}`)},
+		Summary: func(args json.RawMessage) string {
+			var x in
+			_ = json.Unmarshal(args, &x)
+			return strings.TrimSpace(x.Server + " " + x.Query)
+		},
+		Run: func(ctx context.Context, args json.RawMessage) tools.Result {
+			var x in
+			_ = json.Unmarshal(args, &x)
+			return tools.Result{Text: tools.Clip(ListMCPTools(a.MCP, x.Server, x.Query, x.Server != "" || x.Query != ""), 30000)}
+		},
+	}
+}
+
+// ListMCPTools renders servers' tools; full adds descriptions and schemas.
+func ListMCPTools(servers map[string]*mcp.Client, server, query string, full bool) string {
+	names := make([]string, 0, len(servers))
+	for n := range servers {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	q := strings.ToLower(query)
+	for _, n := range names {
+		if server != "" && n != server {
+			continue
+		}
+		for _, t := range servers[n].Tools {
+			if q != "" && !strings.Contains(strings.ToLower(t.Name+" "+t.Description), q) {
+				continue
+			}
+			if full {
+				fmt.Fprintf(&b, "%s / %s\n  %s\n  arguments: %s\n", n, t.Name, tools.Clip(strings.Join(strings.Fields(t.Description), " "), 500), tools.Clip(string(t.InputSchema), 1500))
+			} else {
+				fmt.Fprintf(&b, "%s / %s: %s\n", n, t.Name, tools.Clip(strings.Join(strings.Fields(t.Description), " "), 120))
+			}
+		}
+	}
+	if b.Len() == 0 {
+		return "No tools match. Servers: " + strings.Join(names, ", ")
+	}
+	return b.String()
+}
+
+func (a *Agent) mcpCallTool() *tools.Tool {
+	type in struct {
+		Server    string          `json:"server"`
+		Tool      string          `json:"tool"`
+		Arguments json.RawMessage `json:"arguments"`
+	}
+	return &tools.Tool{
+		Kind: tools.KindMCP,
+		Def: llm.ToolDef{Name: "mcp_call",
+			Description: "Run one tool on one of the house's MCP servers. Look up its arguments with mcp_tools first.",
+			Schema:      json.RawMessage(`{"type":"object","properties":{"server":{"type":"string"},"tool":{"type":"string"},"arguments":{"type":"object"}},"required":["server","tool"]}`)},
+		Summary: func(args json.RawMessage) string {
+			var x in
+			_ = json.Unmarshal(args, &x)
+			return x.Server + "/" + x.Tool + " " + tools.Clip(string(x.Arguments), 160)
+		},
+		Run: func(ctx context.Context, args json.RawMessage) tools.Result {
+			var x in
+			if err := json.Unmarshal(args, &x); err != nil {
+				return tools.Errorf("the arguments aren't valid: %v", err)
+			}
+			c := a.MCP[x.Server]
+			if c == nil {
+				return tools.Errorf("no MCP server %q. Call mcp_tools to see them", x.Server)
+			}
+			return mcpResult(c.Call(ctx, x.Tool, x.Arguments))
+		},
+	}
+}

@@ -35,6 +35,7 @@ and keep this file small enough to fit into every task context.
 - `docs/watcher.md` - the Watcher: one alert feed and bell for Studio's guards, trust rules, Settings → Watcher and Clean rooms.
 - `docs/approval-alerts.md` - where approvals reach you: Mattermost, the Studio Own Android app (paired phone key, live stream, notifications with Approve / Reject), both or off.
 - `docs/hermes-tool-load.md` - too many tools for a small model: the chat notice, the tool search switch per profile.
+- `docs/studio-cli.md` - Studio-cli (`packages/studio-cli`, Go): the bash-first terminal agent on Argos or Studio's Model API; permission modes, MCP to the house, ACP mode; `go test ./...` in that folder.
 - `docs/bash-help.md` - shell batching help: a prompt block for every harness, the `studio-batch` script, Hermes's terminal line, switch per profile, A/B results.
 - `docs/ui-skills.md` - UI skills (bundled): design skills copied once into Hermes, Ekko and every coding agent; removal, edits, switch.
 - `docs/test-lab.md` - Test Lab: throwaway app containers, one agent test on a pinned, capped model, report and cleanup by label.
@@ -69,6 +70,7 @@ Empty suites are allowed during the reset; this does not waive new-feature tests
 - `packages/client/src` - Vue 3 client, stores, routes, i18n, API helpers.
 - `packages/server/src` - Koa API, Socket.IO, persistence, Hermes integration.
 - `packages/ekko-agent` - canonical Ekko runtime, profiles, providers, tools, memory, skills, and package docs.
+- `packages/studio-cli` - Studio-cli, the terminal agent (Go 1.24, its own module; not part of the npm build).
 - `packages/desktop` - Electron wrapper, bundled Python/Hermes runtime, release artifacts.
 - `packages/mcu` - ESP32-C3 and ESP32-S3 firmware, board projects, and release images.
 - `tests` - focused Vitest tests for new features, organized by area.
