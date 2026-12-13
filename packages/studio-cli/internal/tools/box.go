@@ -129,6 +129,19 @@ func (e *Env) Allowed(path string, write bool) error {
 	if e.Box == nil {
 		return nil
 	}
+	if !write {
+		// Skill folders live outside the shared folder; reading them is still fine.
+		for _, dir := range e.ReadAlso {
+			if r, err := filepath.Rel(dir, path); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+				if real, err := filepath.EvalSymlinks(path); err == nil {
+					root, _ := filepath.EvalSymlinks(dir)
+					if rr, err := filepath.Rel(root, real); err == nil && rr != ".." && !strings.HasPrefix(rr, ".."+string(filepath.Separator)) {
+						return nil
+					}
+				}
+			}
+		}
+	}
 	rel, err := filepath.Rel(e.Box.Dir, path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return fmt.Errorf("%s is outside the clean room's shared folder (%s). Inside the clean room, use bash for files elsewhere", path, e.Box.Dir)

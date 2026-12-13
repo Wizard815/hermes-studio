@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/skills"
 )
 
 const corePrompt = `You are Studio-cli, a command-line agent for coding and for running a homelab. You work in the user's terminal, on their machine, with their files.
@@ -33,12 +35,10 @@ Answers
 - If you could not do something, say so and say what would be needed.`
 
 // Skill is a SKILL.md the model can read when it needs it.
-type Skill struct {
-	Name, Description, Path string
-}
+type Skill = skills.Skill
 
-// FindSkills lists skills from Studio-cli's, the project's and Claude's folders.
-func FindSkills(home, cwd string) []Skill {
+// SkillDirs are the folders skills are looked for in, first wins.
+func SkillDirs(home, cwd string) []string {
 	var dirs []string
 	for _, d := range filepath.SplitList(os.Getenv("STUDIO_CLI_SKILLS")) {
 		if d != "" {
@@ -49,52 +49,11 @@ func FindSkills(home, cwd string) []Skill {
 	if h, err := os.UserHomeDir(); err == nil {
 		dirs = append(dirs, filepath.Join(h, ".claude", "skills"))
 	}
-	seen := map[string]bool{}
-	var out []Skill
-	for _, d := range dirs {
-		entries, err := os.ReadDir(d)
-		if err != nil {
-			continue
-		}
-		for _, e := range entries {
-			path := filepath.Join(d, e.Name(), "SKILL.md")
-			raw, err := os.ReadFile(path)
-			if err != nil {
-				continue
-			}
-			s := Skill{Name: e.Name(), Path: path}
-			if text := string(raw); strings.HasPrefix(text, "---") {
-				if head, _, ok := strings.Cut(text[3:], "\n---"); ok {
-					for _, line := range strings.Split(head, "\n") {
-						k, v, _ := strings.Cut(line, ":")
-						v = strings.Trim(strings.TrimSpace(v), `"'`)
-						switch strings.TrimSpace(k) {
-						case "name":
-							if v != "" {
-								s.Name = v
-							}
-						case "description":
-							s.Description = v
-						}
-					}
-				}
-			}
-			if seen[s.Name] {
-				continue
-			}
-			seen[s.Name] = true
-			if len(s.Description) > 220 {
-				s.Description = s.Description[:220] + "…"
-			}
-			out = append(out, s)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
-	if len(out) > 40 {
-		out = out[:40]
-	}
-	return out
+	return dirs
 }
+
+// FindSkills lists skills from Studio-cli's, the project's and Claude's folders, packs included.
+func FindSkills(home, cwd string) []Skill { return skills.Find(SkillDirs(home, cwd)) }
 
 // gitRoot is the top of the repository cwd is in, or "".
 func gitRoot(cwd string) string {
@@ -241,10 +200,7 @@ func SystemPrompt(in PromptInput) string {
 		}
 	}
 	if len(in.Skills) > 0 {
-		b.WriteString("\n# Skills\nHow-to notes for certain jobs. When one fits, read its file with bash (cat) before you start.\n")
-		for _, s := range in.Skills {
-			fmt.Fprintf(&b, "- %s: %s (%s)\n", s.Name, s.Description, s.Path)
-		}
+		b.WriteString("\n" + skills.Bootstrap(in.Skills, 6000) + "\n")
 	}
 	if !in.SubTask {
 		if p := ProjectInstructions(in.Home, in.Cwd); p != "" {

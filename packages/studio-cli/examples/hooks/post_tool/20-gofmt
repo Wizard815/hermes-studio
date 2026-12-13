@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# post_tool/20-gofmt: gofmt a .go file after edit_file or write_file.
+# Put it in hooks.d/post_tool/ and chmod 755 it. Needs jq and gofmt.
+in=$(cat)
+case "$(jq -r .tool <<<"$in")" in edit_file|write_file) ;; *) exit 0 ;; esac
+path=$(jq -r '.arguments.path // ""' <<<"$in")
+[[ "$path" == *.go ]] || exit 0
+[[ "$path" = /* ]] || path="$STUDIO_CLI_CWD/$path"
+if ! out=$(gofmt -l -w "$path" 2>&1); then
+  echo "gofmt failed on $path: $out" >&2
+  exit 2 # at post_tool, the reason goes to the model so it can fix it
+fi
+[ -n "$out" ] && echo "{\"note\":\"gofmt tidied $path\"}"
+exit 0

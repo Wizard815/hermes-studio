@@ -17,8 +17,11 @@ import (
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/guard"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/hooks"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/loopcut"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/mcp"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/meter"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/studio"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 )
@@ -77,6 +80,13 @@ type Agent struct {
 	sub      bool
 	extra    string
 	guardOff bool // the auditor failed once; said once
+
+	HookRunner *hooks.Runner     // the user's hooks.d programs
+	MCPFrom    map[string]string // server name -> "Studio" when it came through Studio's gateway
+	Cached     int               // prompt tokens the server read from its cache, this run
+	meter      meter.Tracker
+	started    time.Time
+	calls      loopcut.CallTracker
 }
 
 // Options start an agent.
@@ -110,7 +120,12 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 		Hooks:  o.Hooks,
 		MCP:    map[string]*mcp.Client{},
 		extra:  o.Extra,
+
+		MCPFrom: map[string]string{},
+		started: time.Now(),
 	}
+	a.meter.Levels, a.meter.Forget = meterLevels, cfg.Forget
+	a.HookRunner = &hooks.Runner{Dirs: []string{cfg.Home}, Env: cfg.HooksEnv}
 	if a.Model == "" {
 		return nil, fmt.Errorf("no model is picked. Set STUDIO_CLI_MODEL, pass --model, or run `studio-cli models` to see what the server has")
 	}
@@ -131,6 +146,7 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 			return nil, err
 		}
 		a.Env.Box = box
+		a.Env.ReadAlso = SkillDirs(cfg.Home, o.Cwd)
 	} else if cfg.Sandbox.Kind != "" {
 		return nil, fmt.Errorf("sandbox kind %q is not known. Use \"docker\"", cfg.Sandbox.Kind)
 	}
@@ -143,8 +159,16 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 			a.Shield.Key = os.Getenv(cfg.Guard.KeyEnv)
 		}
 	}
-	a.ConnectMCP(ctx, cfg.MCP)
+	first, backup, err := MCPSources(ctx, cfg)
+	if err != nil {
+		a.note("Studio's MCP servers are off: %v", err)
+	}
+	a.connectWithBackup(ctx, first, backup)
 	a.buildTools()
+	// What session_start hooks say goes into the system prompt, so it stays in the cached prefix.
+	if out := a.runHooks(ctx, hooks.SessionStart, hooks.SessionStartInput{Base: a.hookBase(), Source: "new"}); out.Context != "" {
+		a.extra = strings.TrimSpace(a.extra + "\n\n" + out.Context)
+	}
 	a.Messages = []llm.Message{{Role: "system", Content: a.systemPrompt()}}
 	return a, nil
 }
@@ -173,6 +197,9 @@ func (a *Agent) ConnectMCP(ctx context.Context, servers map[string]config.MCPSer
 			continue
 		}
 		a.MCP[name] = c
+		if s.From == "Studio" {
+			a.MCPFrom[name] = "Studio"
+		}
 	}
 }
 
@@ -227,6 +254,12 @@ func (a *Agent) buildTools() {
 	}
 	if a.Studio != nil {
 		list = append(list, a.studioTool())
+	}
+	if !a.sub && a.archivePath() != "" && a.fastCompact() {
+		list = append(list, a.recallTool())
+		if a.Cfg.Forget {
+			list = append(list, a.forgetTool())
+		}
 	}
 	if a.mcpCount() > 0 {
 		if a.mcpDirect() {
@@ -308,6 +341,7 @@ func (a *Agent) Reset() {
 	a.Meta = Meta{ID: NewID(), Cwd: a.Env.Cwd(), Model: a.Model, Created: time.Now()}
 	a.Messages = []llm.Message{{Role: "system", Content: a.systemPrompt()}}
 	a.last = 0
+	a.meter.Reset()
 }
 
 func (a *Agent) save() {
@@ -390,6 +424,42 @@ func UserMessage(text string, images []string) (llm.Message, error) {
 
 // Run sends one user message and works until the model answers. The answer is returned.
 func (a *Agent) Run(ctx context.Context, user llm.Message) (string, error) {
+	if out := a.runHooks(ctx, hooks.UserPrompt, hooks.UserPromptInput{Base: a.hookBase(), Prompt: user.Text()}); out.Ran > 0 {
+		verdict := out.Decision
+		if verdict == hooks.Ask {
+			// A hook wants the user's word on their own message: with a prompt they are asked, without one it is a no.
+			verdict = hooks.Deny
+			if a.Hooks.Ask != nil {
+				if ans := a.Hooks.Ask(ctx, Question{Tool: "your message", Kind: tools.KindSelf, Summary: tools.Clip(user.Text(), 200), Reason: "a hook asks: " + out.Reason}); ans.Allow {
+					verdict = hooks.None
+				}
+			}
+		}
+		if verdict == hooks.Deny {
+			return "", fmt.Errorf("a hook stopped this message: %s", out.Reason)
+		}
+		if out.Context != "" {
+			if len(user.Parts) > 0 {
+				user.Parts = append(user.Parts, llm.Part{Type: "text", Text: out.Context})
+			} else {
+				user.Content += "\n\n" + out.Context
+			}
+		}
+	}
+	a.calls.Reset()
+	before := a.Turns
+	answer, err := a.run(ctx, user)
+	if a.HookRunner != nil && a.HookRunner.Has(hooks.Stop) {
+		in := hooks.StopInput{Base: a.hookBase(), Answer: answer, Turns: a.Turns - before}
+		if err != nil {
+			in.Error = err.Error()
+		}
+		a.runHooks(context.WithoutCancel(ctx), hooks.Stop, in)
+	}
+	return answer, err
+}
+
+func (a *Agent) run(ctx context.Context, user llm.Message) (string, error) {
 	if a.Meta.Title == "" {
 		t := strings.Join(strings.Fields(user.Text()), " ")
 		if len(t) > 70 {
@@ -400,6 +470,7 @@ func (a *Agent) Run(ctx context.Context, user llm.Message) (string, error) {
 	a.Messages = append(a.Messages, user)
 	a.save()
 	nudged := false
+	loops := 0
 	for turn := 0; ; turn++ {
 		if turn >= a.Cfg.MaxTurns {
 			return "", fmt.Errorf("stopped after %d model turns without a final answer. Say \"continue\" to keep going, or raise max_turns", a.Cfg.MaxTurns)
@@ -412,10 +483,30 @@ func (a *Agent) Run(ctx context.Context, user llm.Message) (string, error) {
 		var msg llm.Message
 		var usage llm.Usage
 		var err error
+		var watch *loopWatch
 		for try := 0; ; try++ {
-			msg, usage, err = a.Client.Chat(ctx, llm.Request{Model: a.Model, Messages: a.Messages, Tools: a.defs(), MaxTokens: a.Cfg.MaxTokens, Effort: a.Effort},
-				llm.Events{Text: a.Hooks.Text, Reasoning: a.Hooks.Reasoning})
-			if err == nil || ctx.Err() != nil || try >= 2 || !transient(err) || msg.Content != "" {
+			cctx, stopStream := context.WithCancelCause(ctx)
+			ev := llm.Events{Text: a.Hooks.Text, Reasoning: a.Hooks.Reasoning}
+			if a.loopCut() {
+				// A small model can fall into repeating itself until the token limit: watch both streams and cut.
+				w := newLoopWatch(stopStream)
+				watch = w
+				ev.Text = func(s string) {
+					w.feed(s, false)
+					if a.Hooks.Text != nil && !w.hit {
+						a.Hooks.Text(s)
+					}
+				}
+				ev.Reasoning = func(s string) {
+					w.feed(s, true)
+					if a.Hooks.Reasoning != nil && !w.hit {
+						a.Hooks.Reasoning(s)
+					}
+				}
+			}
+			msg, usage, err = a.Client.Chat(cctx, llm.Request{Model: a.Model, Messages: a.Messages, Tools: a.defs(), MaxTokens: a.Cfg.MaxTokens, Effort: a.Effort}, ev)
+			stopStream(nil)
+			if err == nil || ctx.Err() != nil || try >= 2 || !transient(err) || msg.Content != "" || (watch != nil && watch.hit) {
 				break
 			}
 			a.note("%v. Trying again in %d s", err, 2<<try)
@@ -426,6 +517,27 @@ func (a *Agent) Run(ctx context.Context, user llm.Message) (string, error) {
 		}
 		if a.Hooks.TextDone != nil {
 			a.Hooks.TextDone()
+		}
+		if watch != nil && watch.hit && ctx.Err() == nil {
+			loops++
+			a.Turns++
+			a.last = 0
+			kept := watch.kept()
+			if kept == "" {
+				// Some chat templates refuse two user messages in a row, so the cut reply leaves a mark.
+				kept = "(My reply was cut here: I was repeating myself.)"
+			}
+			a.Messages = append(a.Messages, llm.Message{Role: "assistant", Content: kept})
+			if loops >= 2 {
+				end := loopcut.GiveUp(watch.verdict)
+				a.note("%s", end)
+				a.save()
+				return kept + "\n\n" + end, nil
+			}
+			a.note("Cut a reply that was repeating itself (%s). Asked the model to carry on.", watch.verdict.Why)
+			a.Messages = append(a.Messages, llm.Message{Role: "user", Content: loopcut.Nudge(watch.verdict, watch.thinking)})
+			a.save()
+			continue
 		}
 		if err != nil {
 			if ctx.Err() != nil {
@@ -443,6 +555,7 @@ func (a *Agent) Run(ctx context.Context, user llm.Message) (string, error) {
 		a.Total.Prompt += usage.Prompt
 		a.Total.Completion += usage.Completion
 		a.Total.Cost += usage.Cost
+		a.Cached += usage.Cached()
 		if usage.Prompt > 0 {
 			a.last = usage.Prompt + usage.Completion
 		} else {
@@ -477,6 +590,16 @@ func (a *Agent) Run(ctx context.Context, user llm.Message) (string, error) {
 			text := res.Text
 			if strings.TrimSpace(text) == "" {
 				text = "(no output)"
+			}
+			if a.loopCut() && a.calls.Add(call.Function.Name, call.Function.Arguments, text) {
+				text += "\n\n[You have made this exact call several times with the same result. Do something else, or give your answer.]"
+			}
+			if i == len(msg.ToolCalls)-1 {
+				// The meter speaks only when a level is crossed, and only at the end of the newest
+				// message: nothing earlier changes, so the server's prompt cache holds.
+				if line := a.meter.Line(a.stats(turn + 1)); line != "" {
+					text += "\n\n" + line
+				}
 			}
 			a.Messages = append(a.Messages, llm.Message{Role: "tool", ToolCallID: call.ID, Content: text})
 			for _, img := range res.Images {
@@ -517,6 +640,22 @@ func (a *Agent) call(ctx context.Context, call llm.ToolCall) tools.Result {
 			d = Decision{Verdict: Ask, Reason: "the auditor is unsure: " + why}
 		}
 	}
+	hookText := ""
+	if d.Verdict != Deny {
+		out := a.runHooks(ctx, hooks.PreTool, hooks.PreToolInput{Base: a.hookBase(), ID: call.ID, Tool: name, Kind: t.Kind, Arguments: args, Verdict: map[bool]string{true: "allow", false: "ask"}[d.Verdict == Allow]})
+		// A hook can only tighten: deny, or turn an allow into a question. It never allows.
+		switch out.Decision {
+		case hooks.Deny:
+			d = Decision{Verdict: Deny, Reason: "a hook blocked this: " + out.Reason}
+		case hooks.Ask:
+			if d.Verdict == Allow {
+				d = Decision{Verdict: Ask, Reason: "a hook asks: " + out.Reason}
+			} else if out.Reason != "" {
+				d.Reason = strings.TrimSpace(d.Reason + " (a hook adds: " + out.Reason + ")")
+			}
+		}
+		hookText = out.Context
+	}
 	if d.Verdict == Ask {
 		if a.Hooks.Ask == nil {
 			why := "it needs the user's Yes and nobody is here to give it (this run has no prompt). The user can run with --mode full or add an allow rule"
@@ -552,6 +691,13 @@ func (a *Agent) call(ctx context.Context, call llm.ToolCall) tools.Result {
 		res = tools.Errorf("Not run: %s.", d.Reason)
 	} else {
 		res = a.audit(ctx, t, args, t.Run(ctx, args))
+		out := a.runHooks(ctx, hooks.PostTool, hooks.PostToolInput{Base: a.hookBase(), ID: call.ID, Tool: name, Kind: t.Kind, Arguments: args, Result: res.Text, IsError: res.IsError, DurationMS: time.Since(start).Milliseconds()})
+		if out.Context != "" {
+			res.Text = strings.TrimSpace(res.Text + "\n\n" + out.Context)
+		}
+	}
+	if hookText != "" {
+		res.Text = strings.TrimSpace(hookText + "\n\n" + res.Text)
 	}
 	if a.Hooks.ToolEnd != nil {
 		a.Hooks.ToolEnd(call.ID, name, res, time.Since(start))
@@ -723,7 +869,19 @@ func (a *Agent) describe(ctx context.Context, dataURL, question string) (string,
 // Compact shortens the chat: first old tool output and pictures, then a summary of the older part.
 func (a *Agent) Compact(ctx context.Context, force bool) error {
 	budget := a.Cfg.ContextTokens
+	if out := a.runHooks(ctx, hooks.PreCompact, hooks.PreCompactInput{Base: a.hookBase(), Force: force, Messages: len(a.Messages), Tokens: a.ContextUsed()}); out.Decision == hooks.Deny && !force {
+		// A hook may hold compaction back, but not until the chat no longer fits.
+		if a.ContextUsed() < budget*95/100 {
+			a.note("A hook held back shortening the chat: %s", out.Reason)
+			return nil
+		}
+	}
+	fast := a.fastCompact()
 	keepFrom := len(a.Messages) - 8
+	if fast {
+		// The fast way folds whole turns and keeps them for recall, so old output is not clipped in place first.
+		keepFrom = 0
+	}
 	for i := 1; i < keepFrom; i++ {
 		m := &a.Messages[i]
 		if m.Role == "tool" && len(m.Content) > 1500 {
@@ -734,7 +892,7 @@ func (a *Agent) Compact(ctx context.Context, force bool) error {
 		}
 	}
 	a.last = 0
-	if !force && estimate(a.Messages) < budget*6/10 {
+	if !fast && !force && estimate(a.Messages) < budget*6/10 {
 		a.note("Shortened old tool output to make room.")
 		a.save()
 		return nil
@@ -760,6 +918,14 @@ func (a *Agent) Compact(ctx context.Context, force bool) error {
 		}
 	}
 	if cut < 2 {
+		return nil
+	}
+	if fast {
+		a.compactFast(cut)
+		a.last = 0
+		a.meter.Reset()
+		a.note("Folded the older part of the chat into a digest to make room. Nothing is lost: the model can look old turns up with recall.")
+		a.save()
 		return nil
 	}
 	var b strings.Builder
@@ -797,6 +963,7 @@ func (a *Agent) Compact(ctx context.Context, force bool) error {
 	tail := append([]llm.Message{}, a.Messages[cut:]...)
 	a.Messages = append([]llm.Message{a.Messages[0], summary}, tail...)
 	a.last = 0
+	a.meter.Reset()
 	a.save()
 	return nil
 }

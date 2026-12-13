@@ -64,6 +64,8 @@ type Env struct {
 	OnTodos func([]Todo)
 	// Box, when set, is the clean room bash runs in.
 	Box *Box
+	// ReadAlso lists folders the file tools may read even when a clean room confines them (skills).
+	ReadAlso []string
 }
 
 // NewEnv starts in dir.

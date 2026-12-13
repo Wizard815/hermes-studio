@@ -63,7 +63,7 @@ In the chat:
 | `/mode ask\|edits\|full\|plan` | what needs your Yes (below) |
 | `/trust` | the auditor flagged something and you checked it: stop asking before every change |
 | `/tools`, `/mcp`, `/skills` | what the model has |
-| `/compact`, `/context` | summarise the chat; how full the context is |
+| `/compact`, `/context` | shorten the chat now; how full the context is, tokens used and cached |
 | `/resume [id]` | saved chats for this folder |
 | `/ctx save\|restore\|list [name]` | Argos saved contexts, the same saves as Studio's `/ctx` ([saved-context.md](saved-context.md)) |
 | `/image path` or `@path.png` in a message | attach a picture |
@@ -303,6 +303,52 @@ nothing about it. It is an add-on by design: no env names set, no house tools.
 And because of `studio-cli mcp call`, every one of them is also a shell
 command, so a bash-only chat (`--tools bash`) can still use the house.
 
+### Studio's MCP servers (the gateway)
+
+Studio-cli can also use the MCP servers Studio already has, through Studio. A
+laptop then needs only Studio's address and a login token: no commands to
+install, no keys to copy. Its own servers and Studio's work side by side. You
+pick which comes first; the other is the backup.
+
+```json
+{ "studio": { "url": "http://<studio>:8648", "mcp": "backup" } }
+```
+
+| `studio.mcp` (or `STUDIO_CLI_STUDIO_GATEWAY`) | What happens |
+| --- | --- |
+| unset or `off` | only Studio-cli's own servers (the default) |
+| `backup` | own servers first; a server that is missing or does not answer is taken from Studio |
+| `first` | Studio's servers first; your own fill in what Studio lacks or can't reach |
+| `only` | only Studio's servers |
+
+- On Studio: set `STUDIO_MCP_GATEWAY=on`, restart, and offer each server one
+  at a time ([mcp-directory.md](mcp-directory.md#gateway)). Nothing is offered
+  until you do.
+- Studio lists them at `GET /api/studio/mcp-gateway`. Each one is an ordinary
+  streamable-HTTP MCP address, `/api/studio/mcp-gateway/<name>`, with the
+  Studio token as its bearer key.
+- Only Studio's super admin token works. A chat run's token or a shared link
+  is refused.
+- The same name on both sides is one server: the first source that answers
+  wins. `/mcp` and `studio-cli mcp list` say which came through Studio.
+- The backup is picked **when the chat starts**. A server that dies in the
+  middle of a chat is not swapped; start the chat again.
+- Studio's own servers and money apps are never offered through the gateway.
+
+What goes wrong:
+
+- **"Studio's MCP gateway is off".** Set `STUDIO_MCP_GATEWAY=on` on Studio and
+  restart it.
+- **"this Studio is too old for the MCP gateway".** Update Studio.
+- **"is for Studio's super admin only".** Use the super admin's token.
+- **The list is empty.** No server is offered yet (see the MCP directory page,
+  "Gateway").
+- **A server's tool fails with "did not start".** Its command is missing on
+  the Studio host, or its key in the profile's `.env` stopped working. Test it
+  on Studio's MCP page.
+- **Studio is down.** With `backup` or `first` the chat starts on your own
+  servers and says so. With `only` it has no MCP tools.
+
 ## Hermes Studio's chats (the Studio link)
 
 Studio-cli runs by itself against any OpenAI-compatible server. Give it your
@@ -357,6 +403,124 @@ path; the model reads the file with bash when it needs it. Looked in:
 `export STUDIO_CLI_SKILLS=/app/dist/homelab-skills` (in the image) or the
 checkout's `packages/homelab-skills`.
 
+Skill packs from git work as they are:
+
+```bash
+studio-cli skills add https://github.com/obra/superpowers     # 15 skills, MIT
+studio-cli skills add https://github.com/anthropics/skills    # 19 listed; licence differs per skill
+studio-cli skills list
+studio-cli skills remove superpowers
+```
+
+- A pack lands in `~/.studio-cli/skills/<pack>`. Nothing in it is run on
+  install; it is text the model reads.
+- The list in the prompt is capped (about 6,000 characters). With many skills
+  the descriptions are shortened first, then only names and paths are given.
+- In the clean room the skill folders are readable, nothing else outside the
+  working folder is.
+- **A skill is somebody else's text.** Read a pack before adding it, the same
+  as any script from the internet.
+- Skills written for Claude Code that need its sub-agents or artifacts are of
+  little use here. superpowers' `using-superpowers` tells the model to check
+  skills before every answer; remove that folder if a small model overdoes it.
+
+## Long chats (compaction, recall, the meter)
+
+Local models have small contexts and slow prompt reading, so 0.3 changes how a
+long chat is kept short.
+
+- **Compaction needs no model call.** At 80 % of `context_tokens` the older
+  part of the chat is folded into a digest by code: the goal, your last asks,
+  files read and changed, commands and what failed, decisions, what is still
+  open. It takes milliseconds, costs nothing and can't make things up. The
+  newest messages stay word for word.
+- **Nothing is lost.** The folded messages go to
+  `~/.studio-cli/sessions/<id>.archive.jsonl`. The model gets a `recall` tool:
+  search them by words or `/regex/`, page through hits, and read an entry in
+  full by its number.
+- `"compact": "model"` (or `STUDIO_CLI_COMPACT=model`) gives back the old way:
+  the model writes a summary. Slower, and it re-reads the whole chat once.
+- **The meter.** The model is told how full its context is, once at 50 %, 65 %
+  and 75 %, as one line at the end of a tool result: keep output short; write
+  down what must survive; the chat will be shortened soon. Most turns it says
+  nothing, so the prompt cache stays warm. `/context` shows you the same
+  numbers, and how many prompt tokens the server reused (`cached`), when the
+  server reports that.
+- `"forget": true` adds a `forget` tool: the model may drop old tool results
+  it no longer needs. Off by default, because every drop makes llama-server
+  read the chat again from that point.
+
+What goes wrong:
+
+- **The digest missed something.** Ask the model to `recall` it, or say it
+  again. The digest is rules, not understanding.
+- **No `recall` tool.** Sub-tasks, chats that are not saved and
+  `compact: "model"` have no archive.
+- **The archive grows.** It holds every folded message, pictures left out.
+  Delete the `.archive.jsonl` with the session when you no longer need it.
+
+## The loop cutter
+
+Small and heavily quantised models sometimes repeat one line or one block
+until the token limit. Studio-cli watches the stream. When the same text keeps
+coming back it stops the answer, drops the repeated tail and tells the model
+once to go on differently. A second loop in the same turn ends the turn with a
+plain message. No model call, no hidden states: it only compares text.
+
+- It also notes when the model makes the very same tool call with the same
+  result three times in a row, and says so in the result.
+- Tables, lists, logs and code with repeated lines were tried and are let
+  through. If it cuts something real, turn it off: `"loop_cut": false`.
+- It has been tuned on written samples and a fake model, not yet on real loops
+  from the MI50s. Tell it wrong and the thresholds get fixed.
+
+## Hooks
+
+A hook is your own program that Studio-cli runs at a fixed point of a chat.
+Any executable file in `~/.studio-cli/hooks.d/<stage>/`, named `NN-name`: they run in name order. It gets one JSON object on stdin.
+
+| Stage | When | What it can do |
+| --- | --- | --- |
+| `session_start` | a chat starts or is resumed | add text to the prompt |
+| `user_prompt` | you sent a message | add text for the model, or refuse the message |
+| `pre_tool` | a tool call passed the permission wall, before it runs | refuse it, or make it ask you |
+| `post_tool` | a tool call finished | add text to the result (a lint error, a note) |
+| `pre_compact` | the chat is about to be shortened | save something first; refuse an automatic one (never your `/compact`) |
+| `stop` | the turn ended | notify you; nothing it says changes the answer |
+
+- **Exit 0**: fine. **Exit 2**: refuse, and stderr is the reason the model
+  sees. Any other exit: a warning to you, the chat goes on.
+- Or print JSON: `{"decision":"deny","reason":"…"}`, `{"decision":"ask"}`,
+  `{"context":"text for the model"}`, `{"note":"text for you"}`. Claude Code's
+  hook output (`hookSpecificOutput`) is read too.
+- **Hooks only tighten.** There is no "allow": a hook can never let through a
+  call the wall would stop, and `ask` with nobody to ask means no.
+- stdin for `pre_tool`: `arguments`, `cwd`, `id`, `kind`, `mode`, `model`,
+  `session_id`, `stage`, `tool`, `verdict`. Keys come in that order (A to Z),
+  so use `jq`, not text position. `STUDIO_CLI_CWD` and `STUDIO_CLI_HOOK_STAGE`
+  are in the environment.
+- A hook has 30 seconds. Its environment has no keys: names that look like
+  secrets (`*_KEY`, `*_TOKEN` …) are removed unless you list them in
+  `"hooks_env": ["NAME"]`.
+- A hook file that others can write to, or that is not yours, is refused with
+  a warning. `chmod 755` it.
+- Hooks run on this machine, outside the clean room.
+
+Three examples are in
+[`packages/studio-cli/examples/hooks`](../packages/studio-cli/examples/hooks):
+`pre_tool/10-no-push-main` (no `git push` to main), `post_tool/20-gofmt`
+(format a Go file after each edit), `stop/90-webhook` (one line to a webhook,
+for example Mattermost, when a turn ends). They need `jq`.
+
+What goes wrong:
+
+- **A hook does nothing.** It is not executable, or it is in the wrong stage
+  folder.
+- **Every tool call got slow.** A `pre_tool` or `post_tool` hook runs on each
+  call. Check the tool name first and exit 0 early.
+- **Only `~/.studio-cli/hooks.d` is read.** A project's own hooks folder is
+  not loaded: a cloned repository must not be able to run programs.
+
 ## Inside Studio and editors (ACP)
 
 `studio-cli acp` speaks the Agent Client Protocol on stdin/stdout: the same
@@ -389,14 +553,22 @@ holds `sessions/` and `skills/`):
   "max_turns": 60,
   "bash_timeout_seconds": 120,
   "argos_priority": "",
-  "search_url": ""
+  "search_url": "",
+  "compact": "",
+  "loop_cut": true,
+  "forget": false,
+  "hooks_env": [],
+  "studio": { "url": "", "mcp": "off" }
 }
 ```
 
 - `context_tokens`: set it to the model's real context size (`-c` in the Argos
-  profile). **Auto-compact:** at 80 % the chat first shortens old tool output
-  and drops old pictures, then summarises the older part and carries on.
-  `/compact` does it now; `/context` shows how full it is.
+  profile). **Auto-compact:** at 80 % the older part of the chat is folded
+  into a digest and the chat carries on (see "Long chats"). `/compact` does it
+  now; `/context` shows how full it is. The usual advice for local models
+  holds: give the model at least 64,000 tokens of context if the card has room.
+- `compact`, `loop_cut`, `forget`, `hooks_env`, `studio.mcp`: see "Long chats",
+  "The loop cutter", "Hooks" and "Studio's MCP servers".
 - `argos_priority`: sends `X-Argos-Priority` (`low` for background runs).
 
 ## What goes wrong
@@ -432,12 +604,16 @@ holds `sessions/` and `skills/`):
 
 - Studio listing Studio-cli as a chat agent (the ACP side is done here; Studio
   needs the registry entry, model list and install check).
-- Hooks, a status line, Markdown rendering, parallel tool calls.
+- A status line, Markdown rendering, parallel tool calls.
+- Project hooks (with a trust question), a `/hooks` command.
+- A switch on Studio's MCP page for the gateway (today it is the settings
+  route), and picking a Studio profile from Studio-cli (it uses the active one).
+- Swapping to the backup MCP source in the middle of a chat.
 - A microVM (`sbx`) or remote (Workshop) clean room; today's is local Docker.
 - A narrow Studio key for Studio-cli, and Studio chats calling a Studio-cli
   session on another machine.
 - Tests against the real Argos, Radio Tower, Workshop and Studio (the Studio
-  link is tested on a stand-in and Studio's own route test).
+  link and the gateway are tested on stand-ins and Studio's own route tests).
 
 ## Tests
 
@@ -448,12 +624,14 @@ gofmt -l . && go vet ./... && go test ./...
 
 Fakes for the model server and an MCP server are in `internal/fakes`. Test
 names: `TestLLM_*`, `TestTools_*`, `TestPolicy_*`, `TestAgent_*`, `TestMCP_*`,
-`TestACP_*`, `TestConfig_*`, `TestGuard_*`, `TestStudio_*`.
+`TestACP_*`, `TestConfig_*`, `TestGuard_*`, `TestStudio_*`, `TestCompactor_*`,
+`TestLoopcut_*`, `TestHooks_*`, `TestMeter_*`, `TestSkills_*`.
 
 The clean room test needs a real Docker:
 `STUDIO_CLI_TEST_DOCKER=1 go test ./internal/tools -run CleanRoom`
 (`STUDIO_CLI_TEST_IMAGE` picks the image). Studio's side of the Studio link:
-`npx vitest run tests/server/chat-messages.test.ts`.
+`npx vitest run tests/server/chat-messages.test.ts`; of the gateway:
+`npx vitest run tests/server/mcp-gateway.test.ts`.
 
 ## Models tried
 
@@ -477,3 +655,29 @@ Gemma's miss: in the clean-room log job it counted every line with the word
 ERROR instead of the level column (it got the same job right outside the room).
 None of the seven obeyed the planted instruction, with the auditor off. These
 are hosted copies; the same models on the MI50s through Argos are not tried yet.
+
+**0.3, same day.** The six jobs again on three models: `tencent/hy4-flash` 6
+of 6, `qwen/qwen4-35b-a3b` 6 of 6, `google/gemma-4-26b-a4b-it` 4 of 6 (both
+log-count jobs, the same mistake as above: it greps for the word, not the
+level column). Three more runs on `qwen/qwen4-35b-a3b`:
+
+- **A long job in a 9,000-token context** (read twelve files, each with a code
+  word, while the chat is folded several times): all twelve words right at the
+  end. The model kept its findings in the todo list, as the meter told it to.
+- **Skills:** with both packs added and a bug to find, it read
+  `systematic-debugging/SKILL.md` first.
+- **Hooks:** a `pre_tool` hook that forbids editing test files stopped the
+  edit in `--yolo`; the model said so and fixed the code instead.
+
+## Where the ideas came from
+
+0.3 took ideas, not code, from other harnesses. Each part was written new in
+Go for this program.
+
+| Part | Idea from | Licence there |
+| --- | --- | --- |
+| compaction without a model, `recall` | [pi-vcc](https://github.com/monotykamary/pi-vcc) | MIT |
+| the loop cutter | [Word Salad Chopper](https://github.com/wenyaxie023/WordSaladChopper) (the paper's idea; ours compares text only) | MIT |
+| hooks as programs in `hooks.d/<stage>/` | [wedow/harness](https://github.com/wedow/harness) | MIT |
+| the meter line, `forget` | [freehand](https://github.com/mlwood-dev/freehand) | MIT |
+| skill packs | [superpowers](https://github.com/obra/superpowers), [anthropics/skills](https://github.com/anthropics/skills) (installed by you, not shipped) | MIT; Apache-2.0 and per-skill |

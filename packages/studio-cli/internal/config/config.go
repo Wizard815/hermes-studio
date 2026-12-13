@@ -38,6 +38,11 @@ type MCPServer struct {
 type StudioLink struct {
 	URL      string `json:"url,omitempty"`
 	TokenEnv string `json:"token_env,omitempty"` // default STUDIO_TOKEN, then HERMES_WEB_UI_TOKEN
+	// MCP: use the MCP servers Studio offers through its gateway.
+	// "" or "off": only this machine's own servers. "backup": own servers first,
+	// Studio's for names that are missing here or don't answer. "first":
+	// Studio's first, own as the backup. "only": Studio's and no own servers.
+	MCP string `json:"mcp,omitempty"`
 }
 
 // Token reads the Studio token from the environment.
@@ -123,6 +128,14 @@ type Config struct {
 	Studio       StudioLink  `json:"studio,omitempty"`
 	Guard        Guard       `json:"guard,omitempty"`
 	Sandbox      Sandbox     `json:"sandbox,omitempty"`
+	// Compact: "fast" (default: a digest built by code, no model call, old turns kept for recall) or "model" (the model writes a summary).
+	Compact string `json:"compact,omitempty"`
+	// LoopCut: false stops Studio-cli from cutting replies that repeat themselves.
+	LoopCut *bool `json:"loop_cut,omitempty"`
+	// Forget: true gives the model a forget tool to drop old tool results itself.
+	Forget bool `json:"forget,omitempty"`
+	// HooksEnv names secret-looking env vars that hooks may still see.
+	HooksEnv []string `json:"hooks_env,omitempty"`
 	// TrustedMCP lists project .mcp.json files the user said yes to.
 	TrustedMCP []string `json:"trusted_mcp,omitempty"`
 	Homelab    *bool    `json:"homelab,omitempty"` // false: don't add Studio, Radio Tower, Workshop from env
@@ -221,6 +234,12 @@ func (c *Config) env() {
 	}
 	if c.Studio.URL == "" {
 		c.Studio.URL = envOr("STUDIO_URL", os.Getenv("HERMES_WEB_UI_URL"))
+	}
+	if m := os.Getenv("STUDIO_CLI_STUDIO_GATEWAY"); m != "" {
+		c.Studio.MCP = m
+	}
+	if m := os.Getenv("STUDIO_CLI_COMPACT"); m != "" {
+		c.Compact = m
 	}
 	if u := os.Getenv("STUDIO_CLI_GUARD_URL"); u != "" {
 		c.Guard.URL = u

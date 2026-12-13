@@ -16,7 +16,8 @@ import (
 func testConfig(t *testing.T, modelURL string) *config.Config {
 	t.Helper()
 	t.Setenv("STUDIO_CLI_HOME", t.TempDir())
-	for _, k := range []string{"ARGOS_URL", "STUDIO_RADIO_URL", "STUDIO_WORKSHOP_URL", "HERMES_WEB_UI_URL", "STUDIO_CLI_MODE", "STUDIO_CLI_SEARCH_URL", "STUDIO_CLI_VISION_MODEL", "STUDIO_CLI_SKILLS", "STUDIO_URL", "STUDIO_TOKEN", "HERMES_WEB_UI_TOKEN", "STUDIO_CLI_GUARD_URL", "STUDIO_CLI_GUARD_COMMAND_MODEL"} {
+	t.Setenv("HOME", t.TempDir()) // the tester's own ~/.claude/skills must not leak in
+	for _, k := range []string{"ARGOS_URL", "STUDIO_RADIO_URL", "STUDIO_WORKSHOP_URL", "HERMES_WEB_UI_URL", "STUDIO_CLI_MODE", "STUDIO_CLI_SEARCH_URL", "STUDIO_CLI_VISION_MODEL", "STUDIO_CLI_SKILLS", "STUDIO_URL", "STUDIO_TOKEN", "HERMES_WEB_UI_TOKEN", "STUDIO_CLI_GUARD_URL", "STUDIO_CLI_GUARD_COMMAND_MODEL", "STUDIO_CLI_STUDIO_GATEWAY", "STUDIO_CLI_COMPACT"} {
 		t.Setenv(k, "")
 	}
 	t.Setenv("STUDIO_CLI_BASE_URL", modelURL+"/v1")
@@ -242,6 +243,7 @@ func TestAgent_CompactKeepsTheTailAndAValidHistory(t *testing.T) {
 	}
 	cfg := testConfig(t, m.URL)
 	cfg.ContextTokens = 4000
+	cfg.Compact = "model"
 	a, _ := newAgent(t, cfg, Hooks{})
 	big := strings.Repeat("line of tool output\n", 400)
 	for i := 0; i < 6; i++ {
@@ -386,6 +388,8 @@ func TestAgent_StopLeavesAHistoryTheModelAccepts(t *testing.T) {
 
 func TestAgent_SkillsAreListedByPath(t *testing.T) {
 	home := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("STUDIO_CLI_SKILLS", "")
 	os.MkdirAll(filepath.Join(home, "skills", "caveman"), 0o755)
 	os.WriteFile(filepath.Join(home, "skills", "caveman", "SKILL.md"), []byte("---\nname: caveman\ndescription: Short words only.\n---\nbody"), 0o644)
 	skills := FindSkills(home, t.TempDir())
@@ -393,7 +397,7 @@ func TestAgent_SkillsAreListedByPath(t *testing.T) {
 		t.Fatalf("got %+v", skills)
 	}
 	p := SystemPrompt(PromptInput{Home: home, Cwd: t.TempDir(), Skills: skills, Mode: ModePlan})
-	if !strings.Contains(p, "caveman: Short words only. ("+skills[0].Path+")") || !strings.Contains(p, "Mode: plan") {
+	if !strings.Contains(p, "caveman: Short words only.") || !strings.Contains(p, "skills/<name>/SKILL.md") || !strings.Contains(p, "Mode: plan") {
 		t.Fatal("the prompt doesn't list the skill or the mode")
 	}
 }

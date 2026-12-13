@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -26,12 +27,13 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/mcp"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/skills"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/studio"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.2.0"
+var version = "0.3.0"
 
 const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
 
@@ -46,6 +48,7 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
   studio-cli models               list the server's models
   studio-cli sessions             list saved chats
   studio-cli mcp list | tools <server> | call <server> <tool> '<json>'
+  studio-cli skills add <git-url|folder> | list | remove <pack>   skill packs (superpowers, Anthropic's skills …)
   studio-cli studio chats | read <chat> | ask <chat> "text" | start "text"   your Hermes Studio's chats
   studio-cli acp                  speak the Agent Client Protocol on stdin/stdout (Hermes Studio, Zed)
 
@@ -97,6 +100,9 @@ func main() {
 			return
 		case "studio":
 			studioCmd(args[1:])
+			return
+		case "skills":
+			skillsCmd(args[1:])
 			return
 		case "mcp":
 			mcpCommand(args[1:])
@@ -394,6 +400,59 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 	return 0
 }
 
+// skillsCmd installs, lists and removes skill packs. Nothing in a pack is ever run.
+func skillsCmd(args []string) {
+	home := config.Home()
+	if len(args) == 0 {
+		args = []string{"list"}
+	}
+	switch args[0] {
+	case "add", "install":
+		if len(args) < 2 {
+			fatal(errors.New("usage: studio-cli skills add <git-url|folder>"))
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		defer cancel()
+		pack, found, err := skills.Install(ctx, home, args[1])
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Installed the pack %q with %d skills into %s. Nothing in it was run.\n", pack, len(found), filepath.Join(home, "skills", pack))
+		for _, s := range found {
+			fmt.Printf("  %-34s %s\n", s.Name, tools.Clip(strings.ReplaceAll(s.Description, "\n", " "), 90))
+		}
+	case "list", "ls":
+		for _, p := range skills.Packs(home) {
+			fmt.Printf("pack %s: %d skills, from %s %s\n", p.Name, p.Skills, p.Source, p.Commit)
+		}
+		cwd, _ := os.Getwd()
+		found, skipped := skills.FindReport(agent.SkillDirs(home, cwd))
+		if len(found) == 0 {
+			fmt.Println("No skills. Add a pack: studio-cli skills add https://github.com/obra/superpowers")
+		}
+		for _, s := range found {
+			lic := s.License
+			if lic == "" {
+				lic = "licence not stated"
+			}
+			fmt.Printf("  %-34s [%s] %s\n", s.Name, lic, s.Path)
+		}
+		for _, s := range skipped {
+			fmt.Printf("  skipped %s: %s\n", s.Path, s.Reason)
+		}
+	case "remove", "rm":
+		if len(args) < 2 {
+			fatal(errors.New("usage: studio-cli skills remove <pack>"))
+		}
+		if err := skills.Remove(home, args[1]); err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Removed the pack %q.\n", args[1])
+	default:
+		fatal(errors.New("studio-cli skills: add, list or remove"))
+	}
+}
+
 // studioCmd reaches Hermes Studio's chats from a shell or a script.
 func studioCmd(args []string) {
 	cfg, err := config.Load()
@@ -665,6 +724,18 @@ func mcpCommand(args []string) {
 			}
 		}
 	}
+	// The same order a chat uses: own servers and Studio's gateway, one the backup of the other.
+	first, backup, gwErr := agent.MCPSources(context.Background(), cfg)
+	if gwErr != nil {
+		fmt.Fprintln(os.Stderr, "Studio's MCP servers are off:", gwErr)
+	}
+	cfg.MCP = map[string]config.MCPServer{}
+	for n, s := range backup {
+		cfg.MCP[n] = s
+	}
+	for n, s := range first {
+		cfg.MCP[n] = s
+	}
 	connect := func(name string) *mcp.Client {
 		s, ok := cfg.MCP[name]
 		if !ok {
@@ -677,6 +748,12 @@ func mcpCommand(args []string) {
 		}
 		c, err := mcp.Connect(context.Background(), agent.SpecOf(name, s))
 		if err != nil {
+			if alt, ok := backup[name]; ok && alt.URL+alt.Command != s.URL+s.Command {
+				fmt.Fprintf(os.Stderr, "%s did not answer (%v); using the backup.\n", name, err)
+				if c, err2 := mcp.Connect(context.Background(), agent.SpecOf(name, alt)); err2 == nil {
+					return c
+				}
+			}
 			fatal(err)
 		}
 		return c
@@ -693,7 +770,17 @@ func mcpCommand(args []string) {
 		}
 		for _, n := range names {
 			s := cfg.MCP[n]
-			fmt.Printf("%-12s %s  (%s)\n", n, strings.TrimSpace(s.URL+" "+s.Command), s.From)
+			where := strings.TrimSpace(s.URL + " " + s.Command)
+			if s.From == "Studio" {
+				where = "through Hermes Studio's gateway"
+			}
+			note := ""
+			if _, both := backup[n]; both {
+				if _, alsoFirst := first[n]; alsoFirst {
+					note = ", with a backup"
+				}
+			}
+			fmt.Printf("%-12s %s  (%s%s)\n", n, where, s.From, note)
 		}
 	case args[0] == "tools" && len(args) >= 2:
 		c := connect(args[1])

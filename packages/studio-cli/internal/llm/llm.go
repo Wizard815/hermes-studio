@@ -129,6 +129,18 @@ type Usage struct {
 	Prompt     int     `json:"prompt_tokens"`
 	Completion int     `json:"completion_tokens"`
 	Cost       float64 `json:"cost,omitempty"`
+	// Details carries the share of the prompt the server read from its cache.
+	Details *struct {
+		Cached int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details,omitempty"`
+}
+
+// Cached is how many prompt tokens came from the server's cache.
+func (u Usage) Cached() int {
+	if u.Details == nil {
+		return 0
+	}
+	return u.Details.Cached
 }
 
 // Client talks to one endpoint.

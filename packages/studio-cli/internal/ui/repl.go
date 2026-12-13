@@ -581,6 +581,16 @@ func (r *REPL) command(line string) (string, bool) {
 			break
 		}
 		say("%s", strings.TrimRight(agent.ListMCPTools(a.MCP, rest, "", false), "\n"))
+		var via []string
+		for name, from := range a.MCPFrom {
+			if from == "Studio" {
+				via = append(via, name)
+			}
+		}
+		if len(via) > 0 {
+			sort.Strings(via)
+			say("Through Hermes Studio's gateway: %s", strings.Join(via, ", "))
+		}
 	case "skills":
 		skills := agent.FindSkills(a.Cfg.Home, a.Env.Cwd())
 		if len(skills) == 0 {
@@ -597,10 +607,8 @@ func (r *REPL) command(line string) (string, bool) {
 		}
 		say("Context went from about %s to about %s tokens.", kilo(before), kilo(a.ContextUsed()))
 	case "context", "cost", "usage":
-		say("Context: about %s of %s tokens (%d messages). This run: %s in, %s out.", kilo(a.ContextUsed()), kilo(a.Cfg.ContextTokens), len(a.Messages), kilo(a.Total.Prompt), kilo(a.Total.Completion))
-		if a.Total.Cost > 0 {
-			say("Cost so far: $%.4f", a.Total.Cost)
-		}
+		say("%s", a.Meter())
+		say("%d messages in the chat.", len(a.Messages))
 	case "resume":
 		if rest == "" {
 			list := a.Store.List(a.Env.Cwd())
