@@ -20,9 +20,14 @@ stops it. Several open pages share one sample.
 
 ## Desktop app
 
-Linux only: the plugin reads `/proc`. On Windows and macOS the page says it
-works where Studio runs on Linux. Docker appears when Docker Engine is running
-(`/var/run/docker.sock` or a `unix://` `DOCKER_HOST`).
+Linux, Windows and macOS. On Linux the plugin reads `/proc`. On macOS it runs
+`ps`, `df`, `netstat -ibn`, `vm_stat` and `sysctl vm.swapusage`; on Windows one
+PowerShell call per sample (CIM processes, fixed disks, adapter counters, page
+file). Both use argument lists, never a shell string. Windows has no load
+average, so that line stays empty. If PowerShell or `ps` fails, the page shows
+the error. Docker appears when Docker Engine is running
+(`/var/run/docker.sock`, `~/.docker/run/docker.sock` on macOS Docker Desktop,
+or a `unix://` `DOCKER_HOST`; Windows named pipes are not read).
 
 ## Unraid / Docker
 

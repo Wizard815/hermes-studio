@@ -29,6 +29,11 @@ export interface WatcherDeps {
    * each one to paired phones.
    */
   blocked?: { mattermost(): boolean; notify(event: WatcherEvent, title: string): void }
+  /**
+   * Every event, whether or not Settings keeps its kind (repeats within a minute
+   * excepted): plugins get them as `watcher.alert` (Radio Tower alerts).
+   */
+  observe?: (event: WatcherEvent, title: string) => void
   /** A chat's title, agent and folder. */
   sessionInfo?: (sessionId: string) => { title?: string; agent?: string; folder?: string } | null
   /** A chat's own approval mode (`/yolo`, a task's mode), when it has one. */
@@ -69,7 +74,8 @@ export class WatcherService {
     const settings = this.settings()
     const wanted = settings.kinds[input.kind]
     const forward = input.severity === 'block' && input.kind !== 'approval_denied' ? this.deps.blocked : undefined
-    if (!wanted || (!wanted.alert && !wanted.mattermost && !forward)) return null
+    const keep = !!wanted && (wanted.alert || wanted.mattermost || !!forward)
+    if (!keep && !this.deps.observe) return null
     const now = this.now()
     const repeatKey = `${input.kind}|${input.sessionId || ''}|${input.taskId || ''}|${input.text}`
     const last = this.recent.get(repeatKey)
@@ -88,13 +94,19 @@ export class WatcherService {
       filled.trace = this.deps.extras.traceLink(settings, filled.sessionId) || undefined
     }
     const title = info?.title?.trim() || (input.sessionId ? `Chat ${input.sessionId.slice(0, 8)}` : '')
+    const unsaved = () => ({ ...filled, id: 0, time: now, read: false, sessionId: filled.sessionId || '', taskId: filled.taskId || '', agent: filled.agent || '', folder: filled.folder || '', link: filled.link || '' }) as WatcherEvent
+    if (!keep || !wanted) {
+      safeCall(() => this.deps.observe?.(unsaved(), title))
+      return null
+    }
     let event: WatcherEvent | null = null
     if (wanted.alert) {
       event = this.deps.store.add(filled, now)
       this.prune()
       this.deps.emit?.('watcher.event', { event, unread: this.deps.store.unreadCount() })
     }
-    const post = event || { ...filled, id: 0, time: now, read: false, sessionId: filled.sessionId || '', taskId: filled.taskId || '', agent: filled.agent || '', folder: filled.folder || '', link: filled.link || '' } as WatcherEvent
+    const post = event || unsaved()
+    safeCall(() => this.deps.observe?.(post, title))
     const extraMattermost = !!forward && !wanted.mattermost && !!safeCall(() => forward.mattermost())
     if ((wanted.mattermost || extraMattermost) && this.deps.mattermost) {
       void this.deps.mattermost(post, title).catch(error => this.fail('mattermost', error))

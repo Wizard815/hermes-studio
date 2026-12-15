@@ -1,5 +1,7 @@
 import { request } from 'node:http'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 
 /**
  * Docker Engine API over its local socket, for the System page: list, start/stop/restart,
@@ -17,7 +19,10 @@ export function dockerSocket(env = process.env, platform = process.platform) {
   if (host?.startsWith('npipe://')) return host.slice('npipe://'.length).replace(/\//g, '\\')
   if (host) return null // tcp:// engines need TLS settings Studio does not hold.
   if (platform === 'win32') return '\\\\.\\pipe\\docker_engine'
-  return existsSync('/var/run/docker.sock') ? '/var/run/docker.sock' : null
+  if (existsSync('/var/run/docker.sock')) return '/var/run/docker.sock'
+  // Docker Desktop on macOS without the "default socket" setting.
+  const desktop = join(homedir(), '.docker', 'run', 'docker.sock')
+  return platform === 'darwin' && existsSync(desktop) ? desktop : null
 }
 
 function call(socketPath, method, path, timeoutMs = 15_000) {

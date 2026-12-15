@@ -1,9 +1,10 @@
 import { readFile, readdir, statfs } from 'node:fs/promises'
 import { arch, hostname, release } from 'node:os'
+import { createPortableSampler } from './portable.mjs'
 
 /**
  * btop-style numbers for the System page, read straight from Linux's /proc (the plugin
- * can't bring an npm package with it). Rates (CPU %, network, a process's CPU) are the
+ * can't bring an npm package with it). Windows and macOS use portable.mjs instead. Rates (CPU %, network, a process's CPU) are the
  * change since the previous sample, so the first sample after start shows 0 for them.
  * `root` points tests at a fake /proc tree.
  */
@@ -57,12 +58,13 @@ export function parsePasswd(text) {
   return users
 }
 
-export function createMonitor({ root = '', now = Date.now, pid = process.pid, fsStat = statfs } = {}) {
+export function createMonitor({ root = '', now = Date.now, pid = process.pid, fsStat = statfs, platform = process.platform, portable } = {}) {
   const path = p => `${root}${p}`
   const read = p => readFile(path(p), 'utf8')
   let previous = null
   let cached = null
   let hostInfo = null
+  let portableSample = null
 
   async function host() {
     hostInfo ??= (async () => {
@@ -125,7 +127,11 @@ export function createMonitor({ root = '', now = Date.now, pid = process.pid, fs
   }
 
   async function collect() {
-    if (process.platform !== 'linux' && !root) throw Object.assign(new Error('The System page reads Linux\'s /proc, so it works where Studio runs on Linux (the Docker image, Unraid).'), { status: 501 })
+    if (platform !== 'linux' && !root) {
+      if (platform !== 'darwin' && platform !== 'win32') throw Object.assign(new Error(`The System page works on Linux, Windows and macOS, not ${platform}.`), { status: 501 })
+      portableSample ??= portable || createPortableSampler({ platform, now, pid })
+      return portableSample()
+    }
     const at = now()
     const [stat, meminfo, loadavg, uptime, netdev, passwd] = await Promise.all([
       read('/proc/stat'), read('/proc/meminfo'), read('/proc/loadavg').catch(() => ''), read('/proc/uptime').catch(() => '0'),

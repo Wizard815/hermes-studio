@@ -59,7 +59,8 @@ room and office). With `STUDIO_RADIO_URL` (for example
 posts the alerts you pick in its settings to the office
 (`STUDIO_RADIO_ROOM=server`, or the plugin's Room setting, for the server
 room) as one `news` line: "Studio: folder: what happened", with a link back
-when `HERMES_WEB_UI_PUBLIC_URL` is set. Only alerts the bell keeps can go.
+when `HERMES_WEB_UI_PUBLIC_URL` is set. It gets every event live, also kinds
+the bell doesn't keep, so **Bell** off and Radio Tower on works.
 
 On by default: run limits, loops, clean-room leaks, Agent work waiting or
 blocked, and failed plugin installs. Approvals asked are off (they are many).

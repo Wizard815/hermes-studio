@@ -9,6 +9,8 @@ import { PLUGIN_EVENT_TYPES } from '../../../../../../plugin-sdk/src'
 import { contextJson } from './context-json'
 
 export function canReceivePluginEvent(user: AuthenticatedUser, event: BusinessEvent): boolean {
+  // The Watcher's feed is a super admin page (GET /api/studio/watcher/events).
+  if (event.source === 'watcher') return event.type === 'watcher.alert' && user.role === 'super_admin'
   if (isPrivatePersonSession(event.subject.session_id) || event.source === 'person') return canReceiveAppEvent(user, event)
   if (event.source === 'group_chat') {
     // Interaction decisions retain the stricter ownership rules of the App.
@@ -27,7 +29,7 @@ export function canReceivePluginEvent(user: AuthenticatedUser, event: BusinessEv
 export function pluginEventData(event: BusinessEvent) {
   if (!(PLUGIN_EVENT_TYPES as readonly string[]).includes(event.type)) return null
   const envelope = appEventEnvelope(event)
-  const fields = Object.fromEntries(['state', 'delta', 'message_id', 'agent_id', 'agent_name', 'status', 'session']
+  const fields = Object.fromEntries(['state', 'delta', 'message_id', 'agent_id', 'agent_name', 'status', 'session', ...(event.type === 'watcher.alert' ? ['alert'] : [])]
     .filter(key => event.payload[key] !== undefined).map(key => [key, event.payload[key]]))
   return contextJson({ ...envelope, ...event.chat, ...fields,
     schema_version: 1, id: event.id, type: event.type, occurred_at: event.occurred_at,

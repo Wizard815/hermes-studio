@@ -11,6 +11,7 @@ import { getAgentWork } from '../modules/studio/services/agent-work'
 import { approvalAlertsWantMattermost, observeApprovalAlertBlocked } from '../modules/studio/services/approval-alerts'
 import { readProfileEnv } from '../modules/hermes/controllers/mattermost-setup'
 import { chatApprovalOverride, setChatApprovalOverride } from '../modules/coding-agents/services/approvals'
+import { publishWatcherAlert } from '../modules/studio/services/plugins/event-source'
 import { closeWatcher, configureWatcher, recordWatcherEvent, WatcherConfigFile, WatcherExtras, WatcherStore } from '../modules/studio/services/watcher'
 
 /**
@@ -63,6 +64,8 @@ export function startWatcher(): { close: () => void } {
         mattermost: () => approvalAlertsWantMattermost('blocked'),
         notify: (event, title) => observeApprovalAlertBlocked(event, title),
       },
+      // Every event, kept or not, to plugins as `watcher.alert` (the Radio Tower alerts plugin).
+      observe: (event, title) => publishWatcherAlert(event, title),
       onError: (what, error) => logger.warn({ err: error }, '[watcher] %s failed', what),
     })
     // InnerWarden switched on but not hooked into Hermes: say so once a day (the repeat window keeps it to one alert).

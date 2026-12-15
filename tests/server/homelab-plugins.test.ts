@@ -12,6 +12,7 @@ import * as directory from '../../plugins/builtin/mcp-directory/directory.mjs'
 import * as directoryServer from '../../plugins/builtin/mcp-directory/server.mjs'
 import * as directoryClient from '../../plugins/builtin/mcp-directory/client.mjs'
 import * as monitor from '../../plugins/builtin/system-monitor/monitor.mjs'
+import * as portable from '../../plugins/builtin/system-monitor/portable.mjs'
 import * as systemServer from '../../plugins/builtin/system-monitor/server.mjs'
 import * as systemClient from '../../plugins/builtin/system-monitor/client.mjs'
 import * as radio from '../../plugins/builtin/radio-tower/server.mjs'
@@ -28,7 +29,7 @@ async function temp(prefix: string) {
 
 /** A plugin context that records what apply registers. */
 function fakeContext(extra: Record<string, any> = {}) {
-  const rpc = new Map<string, any>(), tools = new Map<string, any>(), actions = new Map<string, any>(), timers: any[] = []
+  const rpc = new Map<string, any>(), tools = new Map<string, any>(), actions = new Map<string, any>(), timers: any[] = [], listeners: any[] = []
   const ctx = {
     paths: { dataDir: extra.dataDir || '/nonexistent' },
     config: extra.config || {},
@@ -39,8 +40,9 @@ function fakeContext(extra: Record<string, any> = {}) {
       actions: { register: (action: any) => actions.set(action.name, action) },
     },
     scheduler: { every: (...args: any[]) => { timers.push(args); return () => undefined } },
+    events: { on: (type: string, fn: any) => { listeners.push([type, fn]); return () => undefined } },
   }
-  return { ctx, rpc, tools, actions, timers }
+  return { ctx, rpc, tools, actions, timers, listeners }
 }
 
 describe('TestHomelabPlugins_builtin', () => {
@@ -235,6 +237,84 @@ describe('TestSystemPage_plugin', () => {
   })
 })
 
+const MAC = {
+  ps: '    1     0 root     Ss    0.0  12000 /sbin/launchd\n  812     1 wizard   R    33.2 2048000 /Applications/Plex Media Server.app/Contents/MacOS/Plex Media Server --x\n   77     1 wizard   S     2.5 300000 node studio\n',
+  df: 'Filesystem     1024-blocks      Used Available Capacity  Mounted on\n/dev/disk3s1s1   485000000  10000000 300000000     4%    /\n/dev/disk3s5     485000000 170000000 300000000    37%    /System/Volumes/Data\n/dev/disk3s6     485000000   1000000 300000000     1%    /System/Volumes/VM\ndevfs                  200       200         0   100%    /dev\n/dev/disk5s1      1000000    500000    500000    50%    /Volumes/USB Stick\n',
+  netstat: 'Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll\nlo0        16384 <Link#1>                        100     0      5000      100     0      5000     0\nen0        1500  <Link#11>   aa:bb:cc:dd:ee:ff   900     0    100000      500     0      40000     0\nen0        1500  192.168.1     192.168.1.5       900     -    100000      500     -      40000     -\n',
+  vm: 'Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                               1000.\nPages active:                              5000.\nPages inactive:                            2000.\nPages speculative:                          500.\nPages purgeable:                            500.\n',
+  swap: 'total = 2048.00M  used = 512.00M  free = 1536.00M  (encrypted)',
+}
+
+describe('TestSystemPage_portable', () => {
+  it('reads macOS ps, df, netstat, vm_stat and swap', () => {
+    const ps = portable.parsePs(MAC.ps)
+    expect(ps[1]).toMatchObject({ pid: 812, parentPid: 1, user: 'wizard', state: 'R', cpuPercent: 33.2, memRssBytes: 2048000 * 1024, name: 'Plex' })
+    expect(ps[1].command).toContain('Plex Media Server --x')
+    expect(portable.parseDf(MAC.df).map((disk: any) => disk.mount)).toEqual(['/', '/System/Volumes/Data', '/Volumes/USB Stick'])
+    expect(portable.parseNetstat(MAC.netstat)).toEqual([{ iface: 'en0', rx: 100000, tx: 40000 }])
+    expect(portable.parseVmStat(MAC.vm)).toBe(4000 * 16384)
+    expect(portable.parseSwapUsage(MAC.swap)).toEqual({ swapTotalBytes: 2048 * 1024 ** 2, swapUsedBytes: 512 * 1024 ** 2 })
+  })
+
+  it('reads the Windows PowerShell answer, one object or many', () => {
+    const one = portable.parseWindows({
+      processes: { ProcessId: 4242, ParentProcessId: 4, Name: 'plex.exe', CommandLine: null, WorkingSetSize: 1024, KernelModeTime: 10_000_000, UserModeTime: 20_000_000 },
+      disks: [{ DeviceID: 'C:', Size: 1000, FreeSpace: 250, FileSystem: 'NTFS' }, { DeviceID: 'D:', Size: 0, FreeSpace: 0 }],
+      network: { Name: 'Ethernet', ReceivedBytes: 10, SentBytes: 20 },
+      swap: [{ AllocatedBaseSize: 2048, CurrentUsage: 100 }],
+    })
+    expect(one.processes).toEqual([{ pid: 4242, parentPid: 4, name: 'plex', command: 'plex.exe', memRssBytes: 1024, cpuSeconds: 3 }])
+    expect(one.disks).toEqual([{ mount: 'C:', fs: 'C:', type: 'NTFS', sizeBytes: 1000, usedBytes: 750, percent: 75 }])
+    expect(one.network).toEqual([{ iface: 'Ethernet', rx: 10, tx: 20 }])
+    expect(one.swap).toEqual({ swapTotalBytes: 2048 * 1024 ** 2, swapUsedBytes: 100 * 1024 ** 2 })
+    expect(portable.WINDOWS_SCRIPT).not.toMatch(/Invoke-Expression|iex /)
+  })
+
+  function fakeOs(busy: number) {
+    const core = (user: number, idle: number) => ({ model: 'Test CPU', speed: 1, times: { user, nice: 0, sys: 0, irq: 0, idle } })
+    return { cpus: () => [core(100 + busy, 900), core(100, 900)], totalmem: () => 8 * 1024 ** 3, freemem: () => 1024 ** 3, loadavg: () => [1, 0.5, 0.25], uptime: () => 3600 }
+  }
+
+  it('samples macOS with argument arrays only and works out rates between samples', async () => {
+    let busy = 0, now = 1_000_000
+    const calls: Array<[string, string[]]> = []
+    const outputs: Record<string, string> = { ps: MAC.ps, df: MAC.df, netstat: MAC.netstat, vm_stat: MAC.vm, sysctl: MAC.swap }
+    const run = async (file: string, args: string[]) => { calls.push([file, args]); return outputs[file] }
+    const os = fakeOs(0)
+    const sample = portable.createPortableSampler({ platform: 'darwin', run, now: () => now, pid: 77, os: { ...os, cpus: () => fakeOs(busy).cpus() } })
+    const first = await sample()
+    expect(first.host).toMatchObject({ platform: 'darwin', distro: 'macOS', cpuModel: 'Test CPU', uptimeSeconds: 3600 })
+    expect(first.memory).toMatchObject({ totalBytes: 8 * 1024 ** 3, availableBytes: 4000 * 16384 })
+    expect(first.cpu).toMatchObject({ percent: 0, loadAverage: [1, 0.5, 0.25] })
+    expect(first.processes.list[0]).toMatchObject({ pid: 812, name: 'Plex' })
+    expect(first.network[0].rxBytesPerSec).toBeNull()
+    expect(calls.every(([file, args]) => !/[;&|]/.test(file) && Array.isArray(args))).toBe(true)
+    busy = 100; now += 2000
+    outputs.netstat = MAC.netstat.replace('100000      500', '102000      500')
+    const second = await sample()
+    expect(second.cpu.cores).toEqual([100, 0])
+    expect(second.network[0].rxBytesPerSec).toBe(1000)
+  })
+
+  it('samples Windows through one PowerShell call and gives each process its CPU since the last sample', async () => {
+    let now = 1_000_000, kernel = 0
+    const run = vi.fn(async () => JSON.stringify({ processes: [{ ProcessId: 4242, ParentProcessId: 4, Name: 'plex.exe', WorkingSetSize: 1024 ** 3, KernelModeTime: kernel, UserModeTime: 0 }], disks: [], network: [], swap: [] }))
+    const sample = portable.createPortableSampler({ platform: 'win32', run, now: () => now, pid: 1, os: fakeOs(0) })
+    expect((await sample()).processes.list[0].cpuPercent).toBe(0)
+    kernel = 10_000_000; now += 2000
+    const second = await sample()
+    expect(second.processes.list[0]).toMatchObject({ pid: 4242, name: 'plex', cpuPercent: 50, memPercent: 12.5 })
+    expect(second.cpu.loadAverage).toEqual([])
+    expect(run).toHaveBeenCalledWith('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', portable.WINDOWS_SCRIPT], 20_000)
+  })
+
+  it('the monitor uses the portable sampler on Windows and macOS', async () => {
+    const fake = vi.fn(async () => ({ host: { platform: 'win32' } }))
+    expect(await monitor.createMonitor({ platform: 'win32', portable: fake })()).toEqual({ host: { platform: 'win32' } })
+    await expect(monitor.createMonitor({ platform: 'aix' })()).rejects.toThrow(/Linux, Windows and macOS/)
+  })
+})
+
 describe('TestRadioTower_plugin', () => {
   const env = { STUDIO_RADIO_URL: 'http://radio:8170/', STUDIO_RADIO_KEY: 'k', HERMES_WEB_UI_PUBLIC_URL: 'https://studio.home' }
 
@@ -252,49 +332,49 @@ describe('TestRadioTower_plugin', () => {
     expect(radio.noMentions('@a @b')).not.toMatch(/@[a-z]/)
   })
 
-  function harness(events: any[], kinds = radio.DEFAULT_KINDS) {
+  function harness(kinds = radio.DEFAULT_KINDS) {
     const store = new Map<string, any>()
     const posts: any[] = []
     const fetch = vi.fn(async (_url: string, init: any) => { posts.push(JSON.parse(init.body)); return { status: 201, text: async () => '' } })
-    const request = vi.fn(async () => ({ events }))
     const state = { get: async (key: string) => store.get(key), set: async (key: string, value: any) => { store.set(key, value) } }
     const config = { ...radio.radioConfig(env, {}), kinds }
-    return { store, posts, fetch, request, state, config, poll: (now = Date.now) => radio.pollOnce({ request, state, config, fetch, now, log: { warn() {} } }) }
+    const seen = new Set<string>()
+    const post = (alert: any, eventId = `e${alert.id}`, now = Date.now) => radio.postAlert({ alert, eventId, seen, state, config, fetch, now, log: { warn() {} } })
+    return { store, posts, fetch, state, config, post }
   }
 
-  it('starts at the newest alert without posting old ones, then posts only new alerts of the picked kinds, oldest first', async () => {
-    const run = harness([{ id: 3, kind: 'loop', text: 'old' }])
-    await expect(run.poll()).resolves.toMatchObject({ posted: 0, started: 3 })
-    expect(run.posts).toEqual([])
-    run.request.mockResolvedValue({ events: [
-      { id: 6, kind: 'approval_asked', text: 'not picked' }, { id: 5, kind: 'run_limit', text: 'second' }, { id: 4, kind: 'loop', text: 'first' }, { id: 3, kind: 'loop', text: 'old' },
-    ] })
-    await expect(run.poll()).resolves.toEqual({ posted: 2 })
-    expect(run.posts.map(post => post.text)).toEqual(['Studio: first', 'Studio: second'])
-    expect(run.posts[0]).toMatchObject({ room: 'office', kind: 'news', ref: 'studio:loop' })
+  it('posts picked kinds once, even when Studio delivers the event to every super admin', async () => {
+    const run = harness()
+    await expect(run.post({ id: 0, kind: 'approval_asked', text: 'not picked' })).resolves.toEqual({ posted: 0 })
+    await expect(run.post({ id: 0, kind: 'loop', text: 'first' }, 'ev1')).resolves.toEqual({ posted: 1 })
+    await expect(run.post({ id: 0, kind: 'loop', text: 'first' }, 'ev1')).resolves.toMatchObject({ posted: 0, repeat: true })
+    expect(run.posts).toEqual([{ room: 'office', kind: 'news', text: 'Studio: first', ref: 'studio:loop' }])
     expect(run.fetch.mock.calls[0][0]).toBe('http://radio:8170/v1/posts')
     expect(run.fetch.mock.calls[0][1].headers.Authorization).toBe('Bearer k')
-    expect(run.request).toHaveBeenCalledWith('/api/studio/watcher/events', { query: { limit: '100' } })
-    await expect(run.poll()).resolves.toEqual({ posted: 0 })
   })
 
   it('stops at 20 posts an hour and keeps going when Radio Tower says no', async () => {
-    const run = harness([])
-    await run.poll()
-    run.request.mockResolvedValue({ events: Array.from({ length: 25 }, (_, i) => ({ id: 25 - i, kind: 'loop', text: `n${25 - i}` })) })
-    await expect(run.poll()).resolves.toEqual({ posted: 20 })
+    const run = harness()
+    for (let i = 0; i < 25; i++) await run.post({ id: i, kind: 'loop', text: `n${i}` })
+    expect(run.posts).toHaveLength(20)
     run.fetch.mockResolvedValueOnce({ status: 500, text: async () => 'down' })
-    run.request.mockResolvedValue({ events: [{ id: 27, kind: 'loop', text: 'b' }, { id: 26, kind: 'loop', text: 'a' }] })
-    await expect(run.poll(() => Date.now() + 3_700_000)).resolves.toEqual({ posted: 1 })
+    const later = () => Date.now() + 3_700_000
+    await expect(run.post({ id: 30, kind: 'loop', text: 'a' }, 'e30', later)).resolves.toMatchObject({ posted: 0, failed: true })
+    await expect(run.post({ id: 31, kind: 'loop', text: 'b' }, 'e31', later)).resolves.toEqual({ posted: 1 })
   })
 
-  it('schedules the poll only when Radio Tower is set up', () => {
+  it('listens for watcher.alert only when Radio Tower is set up', async () => {
     const on = fakeContext()
-    radio.apply(on.ctx, { env })
-    expect(on.timers).toEqual([['poll', radio.POLL_MS, 'poll']])
-    expect(on.actions.has('poll')).toBe(true)
+    const fetch = vi.fn(async () => ({ status: 201, text: async () => '' }))
+    radio.apply(on.ctx, { env, fetch })
+    expect(on.listeners.map(([type]: any) => type)).toEqual(['watcher.alert'])
+    expect(on.timers).toEqual([])
+    const store = new Map<string, any>()
+    const run = { config: {}, state: { plugin: { get: async (k: string) => store.get(k), set: async (k: string, v: any) => { store.set(k, v) } } } }
+    await on.listeners[0][1]({ id: 'x1', type: 'watcher.alert', data: { alert: { kind: 'cleanroom_leak', severity: 'block', text: 'leak' } } }, run)
+    expect(fetch).toHaveBeenCalledTimes(1)
     const off = fakeContext()
     radio.apply(off.ctx, { env: {} })
-    expect(off.timers).toEqual([])
+    expect(off.listeners).toEqual([])
   })
 })

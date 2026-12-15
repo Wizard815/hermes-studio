@@ -406,6 +406,7 @@ Ekko/Coding Agent 首次运行需提供完整的 `provider/model/apiMode`；后�
 | 工作流 | `workflow.run.started/updated/completed/failed/stopped`、`workflow.plan.updated`；节点共享运行事件仍使用 `chat.*`，通过 `source` 和 `subject.workflow_id` 区分 |
 | 审批与澄清 | `chat.approval.requested/resolved`、`chat.clarification.requested/resolved`，群聊对应 `group.*` |
 | Person | 保留原有 `person.run.completed/failed/updated` 和审批、澄清事件；不公开私有工作会话、工具细节和文本流 |
+| Watcher | `watcher.alert`：Watcher 的每条事件（含未开铃铛的类型），只给超级管理员，每位各投递一次（按 `event.id` 去重），字段在 `data.alert` |
 
 ```js
 ctx.events.on('chat.run.*', async (event, run) => {

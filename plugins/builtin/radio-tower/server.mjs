@@ -1,8 +1,9 @@
 /**
  * Radio Tower alerts (docs/homelab-plugins.md#radio-tower-alerts). Radio Tower
  * (Wizard815/radio-tower) is the house where the assistants post news in rooms; Studio sits
- * at the `hermes` desk. Every 30 s this reads the Watcher's feed (only kinds Settings ->
- * Watcher keeps as alerts are in it) and posts the kinds picked here as one line each.
+ * at the `hermes` desk. Studio hands every Watcher event to plugins as `watcher.alert` the
+ * moment it happens (also kinds Settings -> Watcher doesn't keep for the bell); this posts
+ * the kinds picked here as one line each.
  *
  * It only tells. Approvals are still answered in Studio, and an @ is broken up so a Studio
  * alert never turns into an ask for another assistant.
@@ -11,9 +12,9 @@
 export const DEFAULT_KINDS = ['run_limit', 'loop', 'cleanroom_leak', 'work_approval', 'work_blocked', 'plugin_failed']
 /** Studio's own brake, under Radio Tower's (30 posts per desk an hour). */
 export const RADIO_PER_HOUR = 20
-export const POLL_MS = 30_000
 const MAX_TEXT = 600
-const PAGE = 100
+/** Studio delivers an event once per super admin; the id keeps it to one post. */
+const SEEN_MAX = 500
 
 const httpUrl = value => /^https?:\/\/[^\s]+$/.test(value)
 
@@ -41,56 +42,46 @@ export function radioText(event, studioUrl) {
 }
 
 /**
- * One poll. `last` is the newest Watcher id already handled; the first poll only notes it,
- * so turning the plugin on never floods the room with old alerts.
+ * One Watcher event. `seen` drops the copies Studio delivers to each super admin; the
+ * hour brake (`sent`) lives in plugin state so a restart doesn't reset it.
  */
-export async function pollOnce({ request, state, config, fetch: doFetch = globalThis.fetch, now = Date.now, log }) {
+export async function postAlert({ alert, eventId, seen, state, config, fetch: doFetch = globalThis.fetch, now = Date.now, log }) {
   if (!config) return { posted: 0, off: true }
-  const feed = await request('/api/studio/watcher/events', { query: { limit: String(PAGE) } })
-  const events = Array.isArray(feed?.events) ? feed.events : []
-  const newest = events.reduce((max, event) => Math.max(max, Number(event.id) || 0), 0)
-  const stored = await state.get('last')
-  if (stored === undefined || stored === null) { await state.set('last', newest); return { posted: 0, started: newest } }
-  const last = Number(stored) || 0
-  if (newest <= last) return { posted: 0 }
-  const fresh = events.filter(event => Number(event.id) > last && config.kinds.includes(event.kind)).sort((a, b) => a.id - b.id)
-  let sent = (await state.get('sent') || []).filter(at => now() - at < 3600_000)
-  let posted = 0
-  for (const event of fresh) {
-    if (sent.length >= RADIO_PER_HOUR) { log?.warn('Radio Tower brake: 20 posts this hour, skipping the rest'); break }
-    sent.push(now())
-    try {
-      const reply = await doFetch(`${config.url}/v1/posts`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${config.key}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ room: config.room, kind: 'news', text: radioText(event, config.studioUrl), ref: `studio:${event.kind}` }),
-      })
-      if (reply.status >= 300) throw new Error(`Radio Tower answered ${reply.status}: ${String(await reply.text()).slice(0, 200)}`)
-      posted++
-    } catch (error) {
-      log?.warn('Radio Tower post failed', { error: String(error?.message || error) })
-    }
-  }
+  if (!alert || typeof alert !== 'object' || !config.kinds.includes(String(alert.kind))) return { posted: 0 }
+  const key = String(eventId || `${alert.kind}|${alert.time}|${alert.text}`)
+  if (seen.has(key)) return { posted: 0, repeat: true }
+  seen.add(key)
+  if (seen.size > SEEN_MAX) seen.delete(seen.values().next().value)
+  const sent = (await state.get('sent') || []).filter(at => now() - at < 3600_000)
+  if (sent.length >= RADIO_PER_HOUR) { log?.warn('Radio Tower brake: 20 posts this hour, skipping'); return { posted: 0, braked: true } }
+  sent.push(now())
   await state.set('sent', sent)
-  await state.set('last', newest)
-  return { posted }
+  try {
+    const reply = await doFetch(`${config.url}/v1/posts`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${config.key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ room: config.room, kind: 'news', text: radioText(alert, config.studioUrl), ref: `studio:${alert.kind}` }),
+    })
+    if (reply.status >= 300) throw new Error(`Radio Tower answered ${reply.status}: ${String(await reply.text()).slice(0, 200)}`)
+    return { posted: 1 }
+  } catch (error) {
+    log?.warn('Radio Tower post failed', { error: String(error?.message || error) })
+    return { posted: 0, failed: true }
+  }
 }
 
 export function apply(ctx, deps = {}) {
   const env = deps.env || process.env
-  ctx.extensions.actions.register({
-    name: 'poll',
-    description: 'Post new Watcher alerts to Radio Tower.',
-    inputSchema: { type: 'object', additionalProperties: false },
-    execute: (_input, run) => pollOnce({
-      request: (path, options) => run.host.request(path, options),
-      state: run.state.plugin,
-      config: radioConfig(env, run.config || ctx.config),
-      fetch: deps.fetch,
-      now: deps.now,
-      log: ctx.log,
-    }),
-  })
-  if (radioConfig(env, ctx.config)) ctx.scheduler.every('poll', POLL_MS, 'poll')
-  else ctx.log.info('Radio Tower alerts are off: set STUDIO_RADIO_URL and STUDIO_RADIO_KEY')
+  if (!radioConfig(env, ctx.config)) { ctx.log.info('Radio Tower alerts are off: set STUDIO_RADIO_URL and STUDIO_RADIO_KEY'); return }
+  const seen = new Set()
+  ctx.events.on('watcher.alert', (event, run) => postAlert({
+    alert: event?.data?.alert,
+    eventId: event?.id,
+    seen,
+    state: run.state.plugin,
+    config: radioConfig(env, run.config || ctx.config),
+    fetch: deps.fetch,
+    now: deps.now,
+    log: ctx.log,
+  }))
 }

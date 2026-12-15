@@ -23,9 +23,11 @@ export const PLUGIN_EVENT_TYPES = [
   'workflow.run.updated', 'workflow.run.started', 'workflow.run.completed', 'workflow.run.failed', 'workflow.run.stopped', 'workflow.plan.updated',
   'person.run.completed', 'person.run.failed', 'person.run.updated',
   'person.approval.requested', 'person.approval.resolved', 'person.clarification.requested', 'person.clarification.resolved',
+  /** Every Watcher event (super admins only), also kinds Settings -> Watcher doesn't keep: data.alert. */
+  'watcher.alert',
 ] as const
 export type PluginEventType = typeof PLUGIN_EVENT_TYPES[number]
-export type PluginEventPattern = PluginEventType | 'chat.*' | 'group.*' | 'workflow.*' | 'person.*' | '*' | (string & {})
+export type PluginEventPattern = PluginEventType | 'chat.*' | 'group.*' | 'workflow.*' | 'person.*' | 'watcher.*' | '*' | (string & {})
 export interface ToolResult { ok: boolean; content: string; data?: Json; error?: string }
 export interface RunContext {
   readonly identity: PluginIdentity
