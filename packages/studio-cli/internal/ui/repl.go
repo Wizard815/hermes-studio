@@ -47,6 +47,13 @@ type REPL struct {
 	started time.Time
 	pending []string // pictures for the next message
 	th      Theme
+	md      *mdStream // nil: replies are shown as written
+	busy    bool      // a turn is running
+	asking  bool      // a question is on the screen
+	doing   string    // what the turn is doing now, for the status line
+	since   time.Time // when the turn began
+	shown   bool      // the status line is on the screen
+	frame   int
 }
 
 // New makes the screen and wires the agent's hooks to it.
@@ -63,8 +70,51 @@ func New(a *agent.Agent) *REPL {
 	if r.think != "off" && r.think != "full" {
 		r.think = "lite"
 	}
+	r.setMarkdown(a.Cfg.MarkdownOn())
 	a.Hooks = r.Hooks()
 	return r
+}
+
+// setMarkdown turns the styled view of replies on or off. Without colours there is nothing to style with.
+func (r *REPL) setMarkdown(on bool) {
+	r.md = nil
+	if on && r.color {
+		r.md = newMD(mdStyle{Head: r.bold, Code: r.gold, Dim: r.dim}, r.width)
+	}
+}
+
+func (r *REPL) width() int {
+	if w, _, err := term.GetSize(r.fd); err == nil && w > 0 {
+		return w
+	}
+	return 80
+}
+
+var spin = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
+
+// status draws the one-line "still working" note. It only ever sits on an
+// empty line, and the next thing written wipes it first, so it can't end up
+// inside a reply. Call with r.mu held.
+func (r *REPL) status() {
+	if !r.tty || !r.busy || r.asking || r.col != 0 {
+		return
+	}
+	r.frame++
+	line := fmt.Sprintf("%s %s · %s · context %s of %s · Ctrl-C stops", spin[r.frame%len(spin)], r.doing,
+		time.Since(r.since).Round(time.Second), kilo(r.A.ContextUsed()), kilo(r.A.Cfg.ContextTokens))
+	if max := r.width() - 1; max > 10 && len([]rune(line)) > max {
+		line = string([]rune(line)[:max-1]) + "…"
+	}
+	fmt.Fprint(r.Out, "\r\x1b[2K"+r.dim(line))
+	r.shown = true
+}
+
+// unstatus takes the status line off the screen. Call with r.mu held.
+func (r *REPL) unstatus() {
+	if r.shown {
+		fmt.Fprint(r.Out, "\r\x1b[2K")
+		r.shown = false
+	}
 }
 
 func (r *REPL) c(code, s string) string {
@@ -83,7 +133,10 @@ func (r *REPL) write(s string) {
 	if s == "" {
 		return
 	}
+	r.unstatus()
 	fmt.Fprint(r.Out, s)
+	// Colour codes take no room on the line.
+	s = sgrAny.ReplaceAllString(s, "")
 	if i := strings.LastIndexByte(s, '\n'); i >= 0 {
 		r.col = len(s) - i - 1
 	} else {
@@ -140,11 +193,16 @@ func (r *REPL) Hooks() agent.Hooks {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			r.endThink()
+			r.doing = "writing"
+			if r.md != nil {
+				s = r.md.Feed(s)
+			}
 			r.write(s)
 		},
 		Reasoning: func(s string) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
+			r.doing = "thinking"
 			if !r.inThink {
 				r.inThink = true
 				r.freshLine()
@@ -164,7 +222,11 @@ func (r *REPL) Hooks() agent.Hooks {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			r.endThink()
+			if r.md != nil {
+				r.write(r.md.Flush())
+			}
 			r.freshLine()
+			r.doing = "waiting for the model"
 		},
 		ToolStart: func(id, name, kind, summary string, args json.RawMessage) {
 			r.mu.Lock()
@@ -175,6 +237,7 @@ func (r *REPL) Hooks() agent.Hooks {
 				first += r.dim(fmt.Sprintf(" … +%d lines", strings.Count(more, "\n")+1))
 			}
 			r.write(r.gold("● ") + r.bold(name) + "  " + clipLine(first, 160) + "\n")
+			r.doing = "running " + name
 		},
 		ToolEnd: func(id, name string, res tools.Result, took time.Duration) {
 			r.mu.Lock()
@@ -201,6 +264,7 @@ func (r *REPL) Hooks() agent.Hooks {
 			if len(res.Images) > 0 {
 				r.write(r.dim(fmt.Sprintf("  [%d picture(s) sent to the model]", len(res.Images))) + "\n")
 			}
+			r.doing = "waiting for the model"
 		},
 		Note: func(s string) {
 			r.mu.Lock()
@@ -257,8 +321,12 @@ func (r *REPL) ask(ctx context.Context, q agent.Question) agent.Answer {
 		opts = "  [y] yes   [a] always this chat (" + q.Rule + ")   [n] no"
 	}
 	r.write(r.dim(opts+"   or type what to do instead") + "\n")
+	r.asking = true
 	r.mu.Unlock()
 	line, err := r.readLine(r.gold("? "))
+	r.mu.Lock()
+	r.asking = false
+	r.mu.Unlock()
 	if err != nil {
 		return agent.Answer{Feedback: "the user cancelled"}
 	}
@@ -516,12 +584,34 @@ func (r *REPL) turn(msg llm.Message) {
 	start := time.Now()
 	tok0, time0 := r.A.GenTokens, r.A.GenTime
 	fmt.Fprintln(r.Out)
+	r.mu.Lock()
+	r.busy, r.since, r.doing = true, start, "waiting for the model"
+	r.mu.Unlock()
+	go func() {
+		tick := time.NewTicker(120 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-tick.C:
+				r.mu.Lock()
+				r.status()
+				r.mu.Unlock()
+			}
+		}
+	}()
 	_, err := r.A.Run(ctx, msg)
 	close(done)
 	signal.Stop(sig)
 	cancel()
 	r.mu.Lock()
+	r.busy = false
+	r.unstatus()
 	r.endThink()
+	if r.md != nil {
+		r.write(r.md.Flush())
+	}
 	r.freshLine()
 	r.mu.Unlock()
 	switch {
@@ -608,6 +698,7 @@ const helpText = `Commands
                       pictures, sound and video go to the model as they are; PDF, Office and HTML become Markdown
   /thinking [off|lite|full]   how much of the model's thinking you see
   /effort [off|low|medium|high|max …]   how hard the model thinks (reasoning_effort)
+  /markdown [on|off]  show replies styled (headings, bold, code, tables) or as written
   /theme [name]       colours: list the 12 themes, or pick one (forest, castle, light, dark …)
   /coordinator [on|off]   may chats on this PC read and ask each other (the chats tool, studio-cli coordinator)
   /cd path            change the working folder
@@ -796,6 +887,25 @@ func (r *REPL) command(line string) (string, bool) {
 			say("Thinking shown: full.")
 		default:
 			say("%s", r.red("Use /thinking off, lite or full."))
+		}
+	case "markdown":
+		switch rest {
+		case "":
+			say("Replies shown styled (headings, bold, code, tables): %s. /markdown on or off.", map[bool]string{true: "on", false: "off"}[r.md != nil])
+		case "on", "off":
+			on := rest == "on"
+			a.Cfg.Markdown = &on
+			r.setMarkdown(on)
+			if on && r.md == nil {
+				say("Saved, but this terminal shows no colours (NO_COLOR, or not a terminal), so replies stay as written.")
+			}
+			if err := a.Cfg.SetKey("markdown", on); err != nil {
+				say("%s", r.red("Set for this chat, but could not be saved: "+err.Error()))
+				break
+			}
+			say("Styled replies: %s.", rest)
+		default:
+			say("%s", r.red("Use /markdown on or off."))
 		}
 	case "coordinator":
 		switch rest {

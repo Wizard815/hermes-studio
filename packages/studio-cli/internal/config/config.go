@@ -158,6 +158,8 @@ type Config struct {
 	Sandbox Sandbox           `json:"sandbox,omitempty"`
 	// Compact: "fast" (default: a digest built by code, no model call, old turns kept for recall) or "model" (the model writes a summary).
 	Compact string `json:"compact,omitempty"`
+	// Markdown: false shows replies as the model wrote them, marks and all.
+	Markdown *bool `json:"markdown,omitempty"`
 	// LoopCut: false stops Studio-cli from cutting replies that repeat themselves.
 	LoopCut *bool `json:"loop_cut,omitempty"`
 	// Forget: true gives the model a forget tool to drop old tool results itself.
@@ -503,4 +505,12 @@ func ProjectMCP(dir string) (map[string]MCPServer, string) {
 		f.Servers[n] = s
 	}
 	return f.Servers, path
+}
+
+// MarkdownOn says whether replies are shown styled in a terminal.
+func (c *Config) MarkdownOn() bool {
+	if v := os.Getenv("STUDIO_CLI_MARKDOWN"); v != "" {
+		return v != "off" && v != "0" && v != "false"
+	}
+	return c.Markdown == nil || *c.Markdown
 }
