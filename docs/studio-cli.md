@@ -67,6 +67,7 @@ In the chat:
 | `/effort low\|medium\|high\|max` | how hard the model thinks (`reasoning_effort`); `off` sends nothing. Also `minimal`, `xhigh`. A server that doesn't know a level says so |
 | `/compact at 70` | shorten the chat by itself at 70% full (50 to 95; default 80) |
 | `/coordinator on\|off` | may chats on this PC read and ask each other |
+| `/markdown on\|off` | replies shown styled (headings, bold, code behind a gutter, tables lined up) or as the model wrote them |
 | `/theme`, `/theme forest` | list the colour themes with a sample; pick one and keep it |
 | `/compact`, `/context` | shorten the chat now; how full the context is, tokens in and out, cached share, cost, speed in tokens per second |
 | `/resume [id]` | saved chats for this folder |
@@ -77,6 +78,29 @@ In the chat:
 | `/name words` | your own commands: Markdown files in `.studio/commands/` or `~/.studio-cli/commands/` (`.claude/commands` is read too); `$ARGUMENTS` is filled in |
 | Ctrl-C | stop the reply; twice at the prompt leaves |
 | a line ending in `\` | carry on typing on the next line |
+| type a line and Enter while it works | the model gets it at its next step, between tool calls. No need to stop the reply |
+
+### While it works
+
+- **A status line** sits under the output while the model is quiet: what it is
+  doing (waiting, thinking, running bash), for how long, and how full the
+  context is. It is only ever drawn on an empty line and wiped before the next
+  output.
+- **Type while it works.** A line you type and send goes to the model at its
+  next step. What you type shows up wherever the cursor is, sometimes in the
+  middle of the output; the model still gets the whole line. `/commands` wait
+  until the reply is done. Not on Windows.
+- **Background jobs wake the model.** When a `bash` job started with
+  `background: true` ends by itself, the model is told (exit code, time, last
+  15 lines), in the middle of a reply or at a prompt you have not typed at.
+  If you have started typing, it waits and goes with your message. A job the
+  model watched end, or stopped itself, is not reported again. With `-p` the
+  run does not wait for jobs: they are stopped when it ends.
+- **Styled replies** need a colour terminal. Plain words appear as they are
+  written; from the first Markdown mark on a line, the rest of that line shows
+  when the line is complete. A table wider than the terminal is shown as
+  written. `"markdown": false` or `STUDIO_CLI_MARKDOWN=off` turns it off;
+  `-p` output is never styled.
 
 It reads `AGENTS.md`, `CLAUDE.md` and `STUDIO.md` from the repository top down
 to your folder (and `~/.studio-cli/AGENTS.md`), including `@file.md` lines, the

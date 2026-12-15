@@ -265,6 +265,24 @@ func TestTools_CleanRoomRunsBashInsideAndSharesOnlyTheFolder(t *testing.T) {
 	if out := run("(command -v getent >/dev/null && getent hosts example.com) || echo no-network"); !strings.Contains(out, "no-network") {
 		t.Fatalf("network off: %q", out)
 	}
+	// A background job in the box is "running" until it really ends, and its output is kept.
+	ended := make(chan string, 1)
+	env.OnJobEnd = func(id string) { ended <- id }
+	began := time.Now()
+	if out := bash.Run(context.Background(), json.RawMessage(`{"command":"sleep 3; echo late-word","background":true}`)).Text; !strings.Contains(out, "Started job1") {
+		t.Fatalf("background start: %q", out)
+	}
+	select {
+	case <-ended:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the job never ended")
+	}
+	if took := time.Since(began); took < 2500*time.Millisecond {
+		t.Fatalf("the job was called ended after %s while it still ran", took)
+	}
+	if news := env.JobNews("job1"); !strings.Contains(news, "late-word") || !strings.Contains(news, "exit 0") {
+		t.Fatalf("job news: %q", news)
+	}
 	env.Timeout = 2
 	start := time.Now()
 	if out := run("sleep 30"); time.Since(start) > 15*time.Second || !strings.Contains(strings.ToLower(out), "stopped") {

@@ -66,11 +66,13 @@ type job struct {
 	done    chan struct{}
 	exit    int
 	read    int    // bytes of output already shown
+	told    bool   // the model has been shown that it ended (or stopped it itself)
 	pidFile string // in a clean room: where the job's process id is kept
 }
 
 // stop ends a job and everything it started.
 func (e *Env) stop(j *job) {
+	e.tell(j)
 	if e.Box != nil && j.pidFile != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
@@ -271,7 +273,9 @@ func (e *Env) startJob(command string) Result {
 	if e.Box != nil {
 		// Its own session inside the container, so kill can reach all of it.
 		pidFile = fmt.Sprintf("/tmp/.studio-cli-job-%d", seq)
-		cmd = e.Box.exec(nil, e.Cwd(), "exec setsid bash -c 'echo $$ > "+pidFile+"; exec bash -c \"$1\"' _ "+shellQuote(command), 0)
+		// setsid starts a new process and leaves at once when it leads its group, which made a job look ended
+		// while it still ran, with its output lost. -w waits for it (util-linux); busybox's setsid has no -w and needs none.
+		cmd = e.Box.exec(nil, e.Cwd(), "w=; setsid -w true 2>/dev/null && w=-w; exec setsid $w bash -c 'echo $$ > "+pidFile+"; exec bash -c \"$1\"' _ "+shellQuote(command), 0)
 	} else {
 		cmd = exec.Command("bash", "-c", command)
 		cmd.Dir = e.Cwd()
@@ -297,14 +301,18 @@ func (e *Env) startJob(command string) Result {
 			j.exit = -1
 		}
 		close(j.done)
+		if e.OnJobEnd != nil {
+			e.OnJobEnd(j.id)
+		}
 	}()
 	// Catch a command that dies at once.
 	select {
 	case <-j.done:
+		e.tell(j)
 		return Result{Text: fmt.Sprintf("%s ended at once.\n%s\n[exit %d]", j.id, e.forModel(out.String(), 0), j.exit), IsError: j.exit != 0}
 	case <-time.After(400 * time.Millisecond):
 	}
-	return Result{Text: fmt.Sprintf("Started %s (pid %d). Check it with bash_job {\"id\":\"%s\"}; stop it with action \"kill\".", j.id, cmd.Process.Pid, j.id)}
+	return Result{Text: fmt.Sprintf("Started %s (pid %d). You are told when it ends, so carry on with other work or end your turn; don't sleep or poll for it. Look at it with bash_job {\"id\":\"%s\"}; stop it with action \"kill\".", j.id, cmd.Process.Pid, j.id)}
 }
 
 // KillJobs stops every background job (when the chat ends).
@@ -392,9 +400,49 @@ func BashJob(env *Env) *Tool {
 			if strings.TrimSpace(fresh) == "" {
 				fresh = "(no new output)"
 			}
+			select {
+			case <-j.done:
+				env.tell(j) // the model sees the end here: no wake-up for it
+			default:
+			}
 			return Result{Text: fmt.Sprintf("%s\n[%s · %s]", env.forModel(fresh, 0), a.ID, jobState(j))}
 		},
 	}
+}
+
+func (e *Env) tell(j *job) {
+	e.mu.Lock()
+	j.told = true
+	e.mu.Unlock()
+}
+
+// JobNews is what to tell the model about a background job that ended on
+// its own, or "" when the model already knows (it looked, or stopped it).
+// It is told once.
+func (e *Env) JobNews(id string) string {
+	e.mu.Lock()
+	j := e.jobs[id]
+	if j == nil || j.told {
+		e.mu.Unlock()
+		return ""
+	}
+	j.told = true
+	e.mu.Unlock()
+	select {
+	case <-j.done:
+	default:
+		return ""
+	}
+	all := j.out.String()
+	fresh := all[min(j.read, len(all)):]
+	j.read = len(all)
+	if lines := strings.Split(strings.TrimRight(fresh, "\n"), "\n"); len(lines) > 15 {
+		fresh = fmt.Sprintf("… %d earlier lines (bash_job shows nothing more; the command wrote them before)\n", len(lines)-15) + strings.Join(lines[len(lines)-15:], "\n")
+	}
+	if strings.TrimSpace(fresh) == "" {
+		fresh = "(no new output)"
+	}
+	return fmt.Sprintf("[Background %s ended on its own: exit %d after %s. Command: %s\nIts last output:\n%s]", id, j.exit, time.Since(j.started).Round(time.Second), Clip(j.command, 200), e.forModel(fresh, 0))
 }
 
 func jobState(j *job) string {

@@ -62,6 +62,8 @@ type Env struct {
 	outSeq  int
 	Todos   []Todo
 	OnTodos func([]Todo)
+	// OnJobEnd is called, from another goroutine, when a background job ends.
+	OnJobEnd func(id string)
 	// Box, when set, is the clean room bash runs in.
 	Box *Box
 	// ReadMax caps one read_file result in bytes. 0 means 120,000. The agent

@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
@@ -83,11 +84,15 @@ type Agent struct {
 	Turns     int // model calls this run
 	Studio    *studio.Client
 	Runs      map[string]*runs.App // the house apps' run gateways
-	Shield    *guard.Shield
-	last      int // tokens in the last prompt + answer
-	sub       bool
-	extra     string
-	guardOff  bool // the auditor failed once; said once
+	// Wake gets a value when something lands in the inbox (a background job ended, the person typed).
+	Wake     chan struct{}
+	inbox    []inboxItem
+	inboxMu  sync.Mutex
+	Shield   *guard.Shield
+	last     int // tokens in the last prompt + answer
+	sub      bool
+	extra    string
+	guardOff bool // the auditor failed once; said once
 
 	HookRunner *hooks.Runner     // the user's hooks.d programs
 	MCPFrom    map[string]string // server name -> "Studio" when it came through Studio's gateway
@@ -166,6 +171,8 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 		a.Studio = studio.New(cfg.Studio.URL, cfg.Studio.Token())
 	}
 	a.Runs = cfg.RunApps()
+	a.Wake = make(chan struct{}, 1)
+	a.Env.OnJobEnd = a.jobEnded
 	if cfg.Guard.URL != "" {
 		a.Shield = &guard.Shield{URL: cfg.Guard.URL, Threshold: cfg.Guard.Threshold}
 		if cfg.Guard.KeyEnv != "" {
@@ -581,6 +588,9 @@ func (a *Agent) run(ctx context.Context, user llm.Message) (string, error) {
 	nudged := false
 	loops := 0
 	for turn := 0; ; turn++ {
+		if turn > 0 && a.deliver() {
+			a.save()
+		}
 		if turn >= a.Cfg.MaxTurns {
 			// Out of turns. One last call without tools, so the work so far is not lost in silence.
 			sum := a.lastWords(ctx)
@@ -710,6 +720,11 @@ func (a *Agent) run(ctx context.Context, user llm.Message) (string, error) {
 			}
 			a.Messages = append(a.Messages, msg)
 			a.save()
+			if ctx.Err() == nil && turn+1 < a.Cfg.MaxTurns && a.deliver() {
+				// Something arrived while the answer was being written: the model gets it now, not next time.
+				a.save()
+				continue
+			}
 			return msg.Content, nil
 		}
 		a.Messages = append(a.Messages, msg)

@@ -54,6 +54,69 @@ type REPL struct {
 	since   time.Time // when the turn began
 	shown   bool      // the status line is on the screen
 	frame   int
+	inMu    sync.Mutex // who reads the keyboard: the prompt, or the watcher during a reply
+	typed   int        // keys read since the prompt came up
+}
+
+// errWake ends a prompt nobody has typed at, because something arrived for the model.
+var errWake = errors.New("wake")
+
+// keys is the keyboard for the prompt. At an untouched prompt it gives way
+// when a background job ends, so the model can be told without a key press.
+type keys struct{ r *REPL }
+
+func (k keys) Read(p []byte) (int, error) {
+	if !canPoll {
+		return os.Stdin.Read(p)
+	}
+	for {
+		if stdinReady(k.r.fd, 150) {
+			n, err := os.Stdin.Read(p)
+			k.r.typed += n
+			return n, err
+		}
+		if k.r.typed == 0 && !k.r.busy && k.r.A.HasInbox() {
+			return 0, errWake
+		}
+	}
+}
+
+// listen reads what the person types while a reply is being made. The
+// terminal is in its normal line mode then, so whole lines arrive, and each
+// goes to the model at its next step. It stops when done closes.
+func (r *REPL) listen(done <-chan struct{}) {
+	if !canPoll || !r.tty {
+		return
+	}
+	buf := make([]byte, 4096)
+	for {
+		select {
+		case <-done:
+			return
+		default:
+		}
+		r.inMu.Lock()
+		var line string
+		if stdinReady(r.fd, 150) {
+			// Not while a question is on the screen: its answer belongs to the prompt.
+			if n, _ := os.Stdin.Read(buf); n > 0 {
+				line = strings.TrimSpace(string(buf[:n]))
+			}
+		}
+		r.inMu.Unlock()
+		if line == "" {
+			continue
+		}
+		r.mu.Lock()
+		r.col = 0 // the terminal echoed the line and its Enter
+		if strings.HasPrefix(line, "/") || strings.HasPrefix(line, "!") {
+			r.write(r.dim("  ↳ commands wait until the reply is done. Ctrl-C stops it.") + "\n")
+		} else {
+			r.A.AddNote(line)
+			r.write(r.dim("  ↳ added; the model gets it at its next step") + "\n")
+		}
+		r.mu.Unlock()
+	}
 }
 
 // New makes the screen and wires the agent's hooks to it.
@@ -392,16 +455,19 @@ func (r *REPL) readLine(prompt string) (string, error) {
 			}
 		}
 	}
+	r.inMu.Lock()
+	defer r.inMu.Unlock()
 	old, err := term.MakeRaw(r.fd)
 	if err != nil {
 		return "", err
 	}
 	defer term.Restore(r.fd, old)
+	r.typed = 0
 	if r.term == nil {
 		r.term = term.NewTerminal(struct {
 			io.Reader
 			io.Writer
-		}{os.Stdin, os.Stdout}, "")
+		}{keys{r}, os.Stdout}, "")
 		r.term.SetBracketedPasteMode(true)
 	}
 	if w, h, err := term.GetSize(r.fd); err == nil && w > 0 && h > 0 {
@@ -460,6 +526,12 @@ func (r *REPL) Loop(first string, images []string) error {
 		} else {
 			var err error
 			line, err = r.readLine(r.cyan("› "))
+			if errors.Is(err, errWake) {
+				// A background job ended while the prompt sat untouched.
+				fmt.Fprint(r.Out, "\r\x1b[2K")
+				r.wakeTurn()
+				continue
+			}
 			if err != nil {
 				if leaving || !r.tty {
 					fmt.Fprintln(r.Out)
@@ -501,6 +573,24 @@ func (r *REPL) Loop(first string, images []string) error {
 			continue
 		}
 		r.turn(msg)
+		// What arrived too late for that reply (a job that ended, a line typed at the very end) gets its own.
+		r.wakeTurn()
+	}
+}
+
+// wakeTurn gives the model what is waiting in the inbox, if anything.
+func (r *REPL) wakeTurn() {
+	for n := 0; n < 5; n++ {
+		text, kinds := r.A.TakeInbox()
+		if text == "" {
+			return
+		}
+		what := "what you typed"
+		if len(kinds) > 0 && kinds[0] == "job" {
+			what = "a background job ended"
+		}
+		fmt.Fprintln(r.Out, r.dim("↳ "+what+": telling the model"))
+		r.turn(llm.Message{Role: "user", Content: text})
 	}
 }
 
@@ -601,6 +691,7 @@ func (r *REPL) turn(msg llm.Message) {
 			}
 		}
 	}()
+	go r.listen(done)
 	_, err := r.A.Run(ctx, msg)
 	close(done)
 	signal.Stop(sig)
