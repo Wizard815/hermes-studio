@@ -421,6 +421,47 @@ What goes wrong:
 - **Studio is down.** With `backup` or `first` the chat starts on your own
   servers and says so. With `only` it has no MCP tools.
 
+## The run gateway (A.U.T.O, T.I.T.A.N, Overseer, Workshop)
+
+Four house apps speak the same small API, `/v1/runs`: each hands out named
+ops from its own list (A.U.T.O: `fleet`, `problems`, `fix`; T.I.T.A.N:
+`board`, `service`, `fix`; Overseer: `status`, `search`; Workshop: `job`).
+Studio-cli gets a `runs` tool for it, and the same from the shell.
+
+```sh
+export STUDIO_CLI_RUNS_AUTO_URL=http://<auto>:8150
+export STUDIO_CLI_RUNS_AUTO_KEY=...        # A.U.T.O's AUTO_GATEWAY_KEY_STUDIO_CLI
+export STUDIO_CLI_RUNS_WORKSHOP_URL=http://<workshop>:8175
+export STUDIO_CLI_RUNS_WORKSHOP_KEY=...    # Workshop uses its caller key (WORKSHOP_KEY_<NAME>)
+
+studio-cli runs                            # every app's ops, and what your key may do
+studio-cli runs look auto fleet
+studio-cli runs start titan fix --note "plex is down" service=plex action=restart
+studio-cli runs get titan run_...          # state and output
+studio-cli runs list titan
+studio-cli runs stop titan run_...         # stop it, or take a waiting fix back
+```
+
+Any name works in place of `AUTO`: `STUDIO_CLI_RUNS_<NAME>_URL` and `_KEY`.
+Or in the settings file: `"runs": {"auto": {"url": "http://auto:8150", "key_env": "AUTO_KEY"}}`.
+The key is only ever named, never saved.
+
+| | |
+|---|---|
+| `ops`, `look`, `get`, `list` | free in every mode: they read |
+| `start`, `stop` | asked like an MCP call (rule subject `runs:start:<app>/<op>`); never in plan mode |
+| the app's Yes | **never Studio-cli's.** A fix is a proposal. The run says `waiting_for_approval` and where to answer; you answer on the app's page |
+
+- **`look` can't change anything.** The app marks each op as changing or not.
+  Studio-cli reads that fresh on every call and refuses a changing op as a look.
+- **Give Studio-cli's key `read,run`, never `approve`.** With `approve` a key
+  can answer the Yes; Studio-cli has no code that does, so the scope would
+  only be a risk if the key leaked.
+- **Runs are forgotten when the app restarts.** An old run id then answers
+  "not found"; the app's own records stay.
+- **"has no run gateway (404)"**: the app has no gateway key at all yet.
+- **Money apps have no run gateway** and should not get one.
+
 ## Hermes Studio's chats (the Studio link)
 
 Studio-cli runs by itself against any OpenAI-compatible server. Give it your

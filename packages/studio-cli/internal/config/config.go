@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/runs"
 )
 
 // Provider is one OpenAI-compatible endpoint.
@@ -19,6 +21,29 @@ type Provider struct {
 	KeyEnv  string            `json:"api_key_env,omitempty"`
 	Model   string            `json:"model,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
+}
+
+// RunApp is one app's run gateway.
+type RunApp struct {
+	URL    string `json:"url"`
+	KeyEnv string `json:"key_env,omitempty"` // the env var that holds the key
+}
+
+// RunApps is every run gateway Studio-cli knows: the settings file's, then
+// STUDIO_CLI_RUNS_<NAME>_URL and _KEY from the environment (they win).
+func (c *Config) RunApps() map[string]*runs.App {
+	out := map[string]*runs.App{}
+	for name, a := range c.Runs {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name == "" || strings.TrimSpace(a.URL) == "" {
+			continue
+		}
+		out[name] = &runs.App{Name: name, URL: strings.TrimRight(strings.TrimSpace(a.URL), "/"), Key: os.Getenv(a.KeyEnv), From: "settings"}
+	}
+	for name, a := range runs.FromEnv(os.Environ()) {
+		out[name] = a
+	}
+	return out
 }
 
 // MCPServer is one MCP server: a web address or a local command.
@@ -127,8 +152,10 @@ type Config struct {
 	Priority     string      `json:"argos_priority,omitempty"`
 	Permissions  Permissions `json:"permissions,omitempty"`
 	Studio       StudioLink  `json:"studio,omitempty"`
-	Guard        Guard       `json:"guard,omitempty"`
-	Sandbox      Sandbox     `json:"sandbox,omitempty"`
+	// Runs: apps with a run gateway (/v1/runs): A.U.T.O, T.I.T.A.N, Overseer, Workshop. The key is named, never saved.
+	Runs    map[string]RunApp `json:"runs,omitempty"`
+	Guard   Guard             `json:"guard,omitempty"`
+	Sandbox Sandbox           `json:"sandbox,omitempty"`
 	// Compact: "fast" (default: a digest built by code, no model call, old turns kept for recall) or "model" (the model writes a summary).
 	Compact string `json:"compact,omitempty"`
 	// LoopCut: false stops Studio-cli from cutting replies that repeat themselves.

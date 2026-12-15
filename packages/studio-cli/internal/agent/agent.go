@@ -22,6 +22,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/loopcut"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/mcp"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/meter"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/runs"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/studio"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 )
@@ -81,6 +82,7 @@ type Agent struct {
 	GenTime   time.Duration
 	Turns     int // model calls this run
 	Studio    *studio.Client
+	Runs      map[string]*runs.App // the house apps' run gateways
 	Shield    *guard.Shield
 	last      int // tokens in the last prompt + answer
 	sub       bool
@@ -163,6 +165,7 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 	if cfg.Studio.URL != "" && cfg.Studio.Token() != "" {
 		a.Studio = studio.New(cfg.Studio.URL, cfg.Studio.Token())
 	}
+	a.Runs = cfg.RunApps()
 	if cfg.Guard.URL != "" {
 		a.Shield = &guard.Shield{URL: cfg.Guard.URL, Threshold: cfg.Guard.Threshold}
 		if cfg.Guard.KeyEnv != "" {
@@ -273,6 +276,9 @@ func (a *Agent) buildTools() {
 	}
 	if a.chatsOn() {
 		list = append(list, a.chatsTool())
+	}
+	if len(a.Runs) > 0 {
+		list = append(list, a.runsTool())
 	}
 	if !a.sub && a.archivePath() != "" && a.fastCompact() {
 		list = append(list, a.recallTool())

@@ -106,6 +106,9 @@ func main() {
 		case "studio":
 			studioCmd(args[1:])
 			return
+		case "runs":
+			runsCmd(args[1:])
+			return
 		case "skills":
 			skillsCmd(args[1:])
 			return
@@ -943,4 +946,50 @@ func listedAs(ids []string, model string) string {
 		}
 	}
 	return found
+}
+
+// runsCmd is the house apps' run gateways from the shell:
+// studio-cli runs [ops [app] | look <app> <op> [k=v ...] | start <app> <op> --note "why" [k=v ...] | get <app> <run> | list <app> | stop <app> <run>].
+// The person typed it, so nothing is asked here; the app still asks its own Yes.
+func runsCmd(args []string) {
+	cfg, err := config.Load()
+	if err != nil {
+		fatal(err)
+	}
+	apps := cfg.RunApps()
+	if len(apps) == 0 {
+		fatal(fmt.Errorf("no app with a run gateway is set up. Set STUDIO_CLI_RUNS_<APP>_URL and STUDIO_CLI_RUNS_<APP>_KEY (for example STUDIO_CLI_RUNS_AUTO_URL=http://auto:8150), or \"runs\" in the settings file"))
+	}
+	action := "ops"
+	if len(args) > 0 {
+		action, args = args[0], args[1:]
+	}
+	var app, op, id, note string
+	kv := map[string]string{}
+	var words []string
+	for i := 0; i < len(args); i++ {
+		switch {
+		case args[i] == "--note" && i+1 < len(args):
+			note = args[i+1]
+			i++
+		case strings.Contains(args[i], "=") && len(words) >= 2:
+			k, v, _ := strings.Cut(args[i], "=")
+			kv[k] = v
+		default:
+			words = append(words, args[i])
+		}
+	}
+	if len(words) > 0 {
+		app = words[0]
+	}
+	if len(words) > 1 {
+		op, id = words[1], words[1]
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 11*time.Minute)
+	defer cancel()
+	out, err := agent.RunsDo(ctx, apps, action, app, op, kv, note, id, 0)
+	if err != nil {
+		fatal(err)
+	}
+	fmt.Println(out)
 }

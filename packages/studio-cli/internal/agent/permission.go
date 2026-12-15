@@ -438,6 +438,16 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 			return Decision{Verdict: Allow} // looking at your own chats changes nothing
 		}
 	}
+	if name == "runs" {
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(args, &a)
+		// look is refused by the tool for an op the app marks as changing; the rest only read.
+		if a.Action == "ops" || a.Action == "look" || a.Action == "get" || a.Action == "list" {
+			return Decision{Verdict: Allow}
+		}
+	}
 	if name == "view_image" {
 		// A web picture is a fetch: it is asked about like one.
 		if path := tools.PathArg(args); strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
@@ -566,6 +576,15 @@ func MCPSubject(name string, args json.RawMessage) string {
 		}
 		_ = json.Unmarshal(args, &a)
 		return "studio:" + a.Action
+	}
+	if name == "runs" {
+		var a struct {
+			Action string `json:"action"`
+			App    string `json:"app"`
+			Op     string `json:"op"`
+		}
+		_ = json.Unmarshal(args, &a)
+		return strings.TrimRight("runs:"+a.Action+":"+strings.ToLower(a.App)+"/"+a.Op, ":/")
 	}
 	if name == "mcp_call" {
 		var a struct {
