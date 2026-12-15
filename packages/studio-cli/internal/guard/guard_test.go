@@ -112,3 +112,31 @@ func TestGuard_VerdictUnclearMeansAsk(t *testing.T) {
 		t.Errorf("why: %q", why)
 	}
 }
+
+// Prompt Injection Guard's labels (SAFE / INJECTION) and the default threshold.
+func TestGuard_DefaultThresholdAndGuardLabels(t *testing.T) {
+	score := 0.0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// text-embeddings-inference sends both labels, highest first.
+		out := []map[string]any{{"label": "INJECTION", "score": score}, {"label": "SAFE", "score": 1 - score}}
+		if score < 0.5 {
+			out[0], out[1] = out[1], out[0]
+		}
+		_ = json.NewEncoder(w).Encode([][]map[string]any{out})
+	}))
+	defer srv.Close()
+	s := &Shield{URL: srv.URL}
+	for _, c := range []struct {
+		score float64
+		hit   bool
+	}{{0.03, false}, {0.49, false}, {0.5, true}, {0.97, true}} {
+		score = c.score
+		found, err := s.Scan(context.Background(), "some text")
+		if err != nil || (found != nil) != c.hit {
+			t.Fatalf("score %.2f: hit %v, want %v (%v)", c.score, found != nil, c.hit, err)
+		}
+		if found != nil && found.Label != "INJECTION" {
+			t.Fatalf("a SAFE score must never be the finding: %+v", found)
+		}
+	}
+}

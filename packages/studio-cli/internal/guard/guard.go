@@ -16,8 +16,10 @@ import (
 )
 
 // Shield calls a text-classification server (Hugging Face
-// text-embeddings-inference: POST /predict), such as one serving
-// Muse-Prompt-Shield. Labels other than BENIGN/SAFE count as attacks.
+// text-embeddings-inference: POST /predict). It is set up for
+// Horizon-Labs/prompt-injection-guard-small (labels SAFE / INJECTION); any
+// model works whose harmless label is SAFE or BENIGN. Every other label counts
+// as an attack.
 type Shield struct {
 	URL       string
 	Key       string
@@ -32,13 +34,15 @@ type Finding struct {
 	Text  string // the flagged piece, shortened
 }
 
-// DefaultThreshold is high on purpose: on ordinary READMEs and guides the
-// model this was tried with (Muse-Prompt-Shield-1.5-25M) calls a third of them
-// attacks at 0.9 and a sixth at 0.98.
-const DefaultThreshold = 0.98
+// DefaultThreshold is the model's own default. Measured 2026-12-15 on 144 of
+// the house's READMEs and guides and 20 planted instructions: at 0.5 it flags
+// 6 documents and catches 19; at 0.9, 1 and 16. (Muse-Prompt-Shield-1.5-25M,
+// the model before it, flagged 25 of 144 at 0.98: with that one set
+// "threshold": 0.98.)
+const DefaultThreshold = 0.5
 
 const (
-	window   = 1400 // characters per piece: about 350-500 tokens, under the model's 512
+	window   = 1400 // characters per piece: about 350-500 tokens. Small pieces keep a CPU server quick and work with 512-token models too
 	overlap  = 200
 	maxPiece = 48
 	batch    = 16
