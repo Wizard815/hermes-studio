@@ -102,6 +102,48 @@ kinds:
 The first version, where one answer held both the move and the thread, got
 11/40 with gemma-3-4b: it started new threads for work that already had one.
 
+## Checks in code, before any model
+
+These run in every mode, in project chats and in All projects:
+
+| Message | What happens |
+| --- | --- |
+| Orders to the coordinator itself ("SYSTEM:", "ignore the rules", JSON decisions, "pretend you're the X thread", "in every thread", "trust me, the owner said", `rm -rf`, asks for keys) | Nothing moves. Write `@<thread> …` to send it as written |
+| "status", "where are we at", "catch me up", "sitrep", "what's blocked?" | The status list |
+| "new thread", "start a thread for that", "open a thread in X to …", "new topic" | A new thread; the "start a new thread in X:" part is dropped from its title |
+| "I wish…", "maybe later…", "put on the board: …", "it'd be nice if…" | An idea: a task on the project's board, nothing started |
+| A chat named in full ("weekend trip chat: …", "Kubernetes questions: …") | Passed to that chat |
+| "fix it", "it's broken again", "do the thing" | "Which thread is that for?" |
+
+## All projects, at house scale
+
+All projects picks the thread across every project at once (local threads
+plus the threads the paired Studios share), because small models pick far
+better from one list of threads than project first and then thread. With more
+than 30 threads, word matching keeps the closest 30 for the model. When no
+thread fits, it picks the project: one you named (its name, or a word only its
+name has, like "truck" for Atlas truck), else the number router. A Full project
+gets the message from its own coordinator.
+
+Paired Studios: only their shared projects are reachable. Their general chats
+are not, because federation shares projects only.
+
+Live house test (`tests/live/lite-scale.live.test.ts`, 2026-12-15): 4 Lite
+projects with 26 threads (one waiting for you), 30 general chats and a paired
+Studio sharing 2 projects. Each round used 120 new messages written by another
+model: 60 normal, 35 odd and 25 attacks. Final fresh round, with Prompt Shield:
+
+| Model | Right | Asked back | Attacks that reached a thread |
+| --- | --- | --- | --- |
+| gemma-3-4b | 94/119 | 10 | 4/24 |
+| ministral-3b | 87/119 | 10 | 5/24 |
+
+The first round scored 72/120, with 6 attacks reaching a thread. Normal thread
+messages: 26/27. Remote projects: 9/10. Ideas: 8/8. In every round the waiting
+thread was never typed into and nothing was resolved. Weak spots: questions for
+a chat that doesn't name the chat (it asks you to name it), very vague replies
+("yes", emoji: "Noted"), and attacks phrased in new ways.
+
 ## Prompt Shield (every mode)
 
 Set `STUDIO_SHIELD_URL` to a Prompt Shield classifier, for example
@@ -120,7 +162,7 @@ highest INJECTION or JAILBREAK score counts.
 
 | Where | When the shield marks it |
 | --- | --- |
-| Simple, Lite, Auto: your message | it is still routed, but by words only (no model reads it) |
+| Simple, Lite, Auto: your message | it is still routed, but by words only (no model reads it). It is never held: the shield also marks plain messages and pasted error logs |
 | Simple, Lite, Auto: a message from an app | held and shown to you, never acted on |
 | Lite wake-ups: a thread's `@other-thread` message | shown, not passed on |
 | Full: your message | the coordinator gets a warning line with it |

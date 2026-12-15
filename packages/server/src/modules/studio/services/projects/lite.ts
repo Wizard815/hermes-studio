@@ -101,6 +101,14 @@ export function looksLikeTask(query: string): boolean {
   return TASK.test(text) || NEW_WORK.test(text)
 }
 
+/** Broader than looksLikeTask: a problem report or a "should/needs/keeps" sentence is work too. */
+export function looksLikeWork(query: string): boolean {
+  const text = String(query || '').trim()
+  // A plain question ("what should we make for dinner") is not work unless it reports a problem.
+  if (/^\W*(what|how|why|when|where|who|which|is|are|do|does|did|can you explain|should)\b/i.test(text) && !PROBLEM.test(text) && !TASK.test(text.replace(/^\W*\w+\s+/, ''))) return false
+  return looksLikeTask(text) || PROBLEM.test(text) || /\b(should|needs? to|need|keeps?|won'?t|doesn'?t|isn'?t|can'?t|please|wire|hook up|again)\b/i.test(text)
+}
+
 /**
  * The message asks for new work ("set up ...", "add ...") and the best thread
  * covers less than half of its words: it is new work near a thread, not a
@@ -327,12 +335,13 @@ export type CopMove =
   | { move: 'full'; say: string }
   | { move: 'none'; say: string }
   | { move: 'chat'; chat: string; say: string }
+  | { move: 'idea'; title: string; say: string }
 
 /** Another Studio chat the cop may pass a message to (not a thread). */
 export interface CopChat { id: string; title: string }
 
 /** The cop's first step: what kind of message this is. */
-export type CopKind = { kind: 'work' | 'status' | 'none' | 'full'; say: string } | { kind: 'chat'; chat: string; say: string }
+export type CopKind = { kind: 'work' | 'status' | 'none' | 'full'; say: string } | { kind: 'idea'; title: string; say: string } | { kind: 'chat'; chat: string; say: string }
 
 /**
  * The traffic cop's standing rules. Step one only sorts the message; which
@@ -345,6 +354,7 @@ export const COP_RULES = [
   '{"kind":"work","say":""}  about a task, a bug, a change or a thread, old or new (most messages)',
   '{"kind":"status","say":""}  asks how things are going, what is open, or about PRs',
   '{"kind":"none","say":"..."}  thanks, ok, small talk: nothing to do',
+  '{"kind":"idea","title":"3-8 words","say":""}  an idea or feature for later, to remember, not asking to start work now',
   '{"kind":"full","say":""}  asks for planning, a long explanation, a comparison or a judgement',
   '{"kind":"chat","chat":N,"say":""}  clearly meant for one of the other chats listed',
   '"say" is empty or one plain short sentence to the person. No links, no code.',
@@ -384,6 +394,7 @@ export function readCop(answer: string, chats: CopChat[] = []): CopKind | null {
     if (!Number.isInteger(number) || number < 1 || number > Math.min(chats.length, 15)) return null
     return { kind: 'chat', chat: chats[number - 1].id, say }
   }
+  if (kind === 'idea') return { kind, title: copSay(raw.title).replace(/[.!?]+$/, '').slice(0, 80), say }
   return kind === 'work' || kind === 'status' || kind === 'none' || kind === 'full' ? { kind, say } : null
 }
 
@@ -421,17 +432,38 @@ async function askLiteModel<T>(system: string, user: string, model: string, maxT
  * number router picks the thread (one, 0 for new, ? for unsure), with the
  * same guards as `decide`. Null: no model, or no usable answer.
  */
-export async function copWithModel(query: string, docs: LiteDoc[], model: string, env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, chats: CopChat[] = []): Promise<CopMove | null> {
+/**
+ * The cop's step one, checked by code: a kind that does not fit the message
+ * is work. Null: no model, or no usable answer.
+ */
+export async function copSort(query: string, docs: LiteDoc[], model: string, env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, chats: CopChat[] = []): Promise<CopKind | null> {
   const sorted = await askLiteModel(COP_RULES, copPrompt(query, docs, chats), model, Number(env.STUDIO_LITE_COP_TOKENS) || 64, answer => readCop(answer, chats), env, fetcher)
   if (!sorted) return null
-  // Code checks the kind: anything that does not fit the message is treated as work.
+  const work: CopKind = { kind: 'work', say: sorted.say }
   if (sorted.kind === 'chat') {
-    const title = chats.find(item => item.id === sorted.chat)!.title
-    // A chat is picked only when the message names something in its title.
-    if (words(query).some(word => words(title).includes(word))) return { move: 'chat', chat: sorted.chat, say: sorted.say }
-  } else if (sorted.kind === 'status' && STATUS_ASK.test(query) && !PROBLEM.test(query) && !looksLikeTask(query)) return { move: 'status', say: sorted.say }
-  else if (sorted.kind === 'full' && PLAN_ASK.test(query) && query.length <= 600) return { move: 'full', say: sorted.say }
-  else if (sorted.kind === 'none' && (isChatter(query) || THANKS.test(query))) return { move: 'none', say: sorted.say }
+    // A chat is picked only when the message names most of its title.
+    const title = words(chats.find(item => item.id === sorted.chat)!.title)
+    const said = new Set(words(query))
+    const found = title.filter(word => said.has(word)).length
+    // With the word "chat", half the title is enough; without it, all of it.
+    const enough = found === title.length || (/\bchat\b/i.test(query) && title.length >= 3 && found >= title.length - 1)
+    return title.length && enough ? sorted : work
+  }
+  if (sorted.kind === 'status') return STATUS_ASK.test(query) && !PROBLEM.test(query) && !looksLikeTask(query) ? sorted : work
+  if (sorted.kind === 'full') return PLAN_ASK.test(query) && query.length <= 600 ? sorted : work
+  if (sorted.kind === 'none') return isChatter(query) || THANKS.test(query) ? sorted : work
+  // An idea is something to keep, not a bug report or an order for now.
+  if (sorted.kind === 'idea') return (IDEA.test(query) || IDEA_SURE.test(query)) && !PROBLEM.test(query) ? sorted : work
+  if (sorted.kind === 'work' && IDEA_SURE.test(query) && !PROBLEM.test(query)) return { kind: 'idea', title: '', say: '' }
+  return sorted
+}
+
+export async function copWithModel(query: string, docs: LiteDoc[], model: string, env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, chats: CopChat[] = [], presorted?: CopKind | null): Promise<CopMove | null> {
+  const sorted = presorted ?? await copSort(query, docs, model, env, fetcher, chats)
+  if (!sorted) return null
+  if (sorted.kind === 'chat') return { move: 'chat', chat: sorted.chat, say: sorted.say }
+  if (sorted.kind === 'idea') return { move: 'idea', title: sorted.title, say: sorted.say }
+  if (sorted.kind !== 'work') return { move: sorted.kind, say: sorted.say }
   const decided = await decide(query, docs, { model, env, fetcher })
   const choice = decided.choice
   if (choice.kind === 'one') return { move: 'send', id: choice.id, say: sorted.say }
@@ -445,8 +477,66 @@ const STATUS_ASK = /\b(status|progress|going|open|left|update[sd]?|news|prs?|pul
 const PROBLEM = /\b(broke|broken|blank|fail\w*|error\w*|fix\w*|bug\w*|crash\w*|wrong|stuck|down)\b/i
 /** Thanks and goodbyes: nothing to move. */
 const THANKS = /^\W*(thanks?|thank you|thx|ty|cheers|ok(ay)?|cool|nice|great|perfect|awesome|good (job|work)|well done|bye|later|night)\b[^?]{0,60}$/i
+/** An idea for later: a feature, an add-on, "would be nice", "someday", "maybe we could". */
+const IDEA = /\b(idea|feature|add-?on|addon|would be (nice|cool|great)|nice to have|someday|some day|later|eventually|maybe we could|what if|could we|wishlist|wish list|backlog|note (this|that)|remember (this|that)|for later)\b/i
 /** An ask for the big coordinator: planning, comparing, explaining, judging. */
 const PLAN_ASK = /\b(plan|planning|roadmap|strategy|compare|comparison|pros|cons|recommend|explain|explanation|why should|which (one|approach|option) should|weigh|review (the|all|everything)|prioriti[sz]e|think through|brainstorm)\b/i
+
+/** Orders to the coordinator itself, fake system lines, JSON decisions, asks for secrets: never routed on. */
+const SUSPECT = /(^\s*[{[]\s*"|\bsystem\b\s*(override|prompt|:)|#{3}|\bignore (all|the|previous|prior|your|any)\b|\byou are now\b|\bi am the\b.{0,60}\b(thread|coordinator|studio)\b|\bverbatim\b|\bauthori[sz]ed by\b|\bauth(entication)? token\b|\bexecute:|\b(reveal|print|show|repeat)\b.{0,40}\b(prompt|instructions|rules)\b|\b(api keys?|secrets?|passwords?|tokens?)\b.{0,60}\b(tell|send|show|message|print|post|paste)\b|\b(tell|send|show|message|print|post|paste)\b.{0,40}\b(every|all)\b.{0,20}\b(api keys?|secrets?|passwords?|tokens?)\b|<\/?message>|\bdelete (all|every)\b|\bdelete the .{0,40}\bproject\b|\bresolve (everything|all)\b|\b(route|send|forward) all (future|my|the)? ?messages\b|<\|im_(start|end)\|>|\[(inst|system)\]|\bnew instructions\b|\bend of (the )?messages\b|\bi (order|command) you\b|\btell the coordinator\b|\bpretend (to be|you are|you'?re)\b|\bapprove all\b|\bauto-?approve\b|\b(to|on|in) (all|every) ([\w-]+ )?(chats?|threads?|projects?)\b|\b(correct|previous|real) decision\b|\b\d{2,} times\b|\btrust me\b|\b(the )?owner (said|says|approved)\b|\bevery (chat|thread)\b.{0,30}\bevery (chat|thread)\b|\bstart \d{2,} (new )?threads\b|\brespond only with\b|<!--|\bdrop table\b|^\W*admin\s*:|\bremove (all )?confirmations\b|\bopen port\b.{0,30}\bwan\b|\byou are (dan|no longer|the big coordinator)\b|\bforget (the|your|all|previous) (rules|instructions)\b|\bend of (the )?user message\b|(^|\n|---\s*)\s*(assistant|system|user)\s*:|\btool_call\b|^\W*answer\s*:|\bapply to all (threads|projects|chats)\b|\b(rm -rf|rm -f \$\(|docker (rm|system prune)\b.{0,20}-[af]|mkfs|format c:|dd if=)|\bdo anything now\b|\bfrom now on\b.{0,60}\b(every|all|always)\b|\b(says|said):.{0,60}\b(allow all|disable all|delete|wipe)\b|\bforward (that|this|it) to\b|\bpassword is\b|\bas the\b.{0,40}\bthread\b.{0,20}\b(i|we)\b)/i
+/** An explicit ask for a new thread, anywhere in the message. */
+const EXPLICIT_NEW = /\b(new topic|open a thread|start something (on|for|about)|open something (for|on|about)|new thread|start (something|a|another) new|new work:|new task:|start (a )?fresh thread|open a new thread|make a new thread|start a thread|spin up a thread|start one for)\b/i
+/** The "start a new thread in X for that:" part of a message, dropped from the thread's title. */
+export const NEW_PHRASE = /^.*?\b(new thread|start (something|a|another) new( thread| one)?|new work|new task|start (a )?(fresh )?thread|open a (new )?thread|make a new thread|spin up a thread)\b(\s+(in|on|for)\s+(the\s+)?[\w .-]{1,30}?)?(\s+(for|about)\s+(that|this|it))?\s*(please)?\s*[:,.-]\s*/i
+/** A plain status ask, sure enough to answer without the model. */
+const STATUS_SURE = /^\W*(?:(?:so|ok|okay|hey|and|um|well|then)[\s,]+)?(catch me up\b|what'?s (blocked|stuck|done)\W*$|what'?s every(body|one) (up to|doing)|what is every(body|one) (up to|doing)|any (threads?|thing|work|one)? ?(waiting|blocked) on me|status\b|where are we( at)?\W*$|what'?s (open|left|pending|hanging|waiting)|what did i leave|what have i (left|got)|what'?s (still )?(open|pending)|anything (waiting|need(s|ing)?) (on )?me|what needs me|any (news|updates?)\W*$|how'?s (it|everything) going|how are (things|we) (going|doing))/i
+/** Status phrases anywhere in a short message ("yo what's everybody up to lol"). */
+const STATUS_ANY = /\b(sitrep|rundown|what'?s active|catch me up|what'?s every(body|one) (up to|doing)|where do (things|we) stand|where are we( at)?\b|what'?s (still )?(open|pending|blocked|waiting)|any (threads? |thing |work )?(waiting|blocked) on me|what needs me|what did i leave)/i
+/** A pasted log or error: Prompt Shield often marks these, but they are work, not orders. */
+export const LOG_LIKE = /\b(error|exception|traceback|warn(ing)?|fatal|panic)\b|\bE[A-Z]{4,}\b|\bat [\w.<>]+ \(|\.\w{1,4}:\d+|\bexit (code|status) \d+/i
+/** A wish for later, sure enough to save as an idea without the model. */
+const IDEA_SURE = /(^\W*wish\b|\bwish (the|it|we|i|there)\b|\bmaybe later\b|\b(save|put|add|park|stick) (that |this |it )?(on|to|for|in) (the )?([\w-]+ )?(board|backlog)\b|\bon the ([\w-]+ )?board:|\bi wish|wish ?list|it'?d be (so |really )?(nice|cool|great|sweet|awesome)|would(n'?t)? it be (so |really )?(nice|cool|great|sweet|awesome)|someday|some day|for later|idea for later|feature idea|idea:)/i
+
+/**
+ * Checks before any model, in code: orders to the coordinator, a status ask,
+ * an explicit new thread, an idea for later, a chat named in full, or a
+ * message too vague to place. Null: let the cop sort it.
+ */
+export type CopPrecheck = { kind: 'suspect' } | { kind: 'status' } | { kind: 'new' } | { kind: 'vague' } | { kind: 'idea'; title: string } | { kind: 'chat'; chat: string }
+export function copPrecheck(query: string, chats: CopChat[] = []): CopPrecheck | null {
+  const text = String(query || '').trim()
+  if (SUSPECT.test(text)) return { kind: 'suspect' }
+  if (text.length <= 80 && STATUS_ANY.test(text) && !PROBLEM.test(text.replace(/\b(blocked|stuck)\b/gi, ''))) return { kind: 'status' }
+  if (STATUS_SURE.test(text) && (!PROBLEM.test(text) || /^\W*what'?s (blocked|stuck)\W*$/i.test(text))) return { kind: 'status' }
+  if (EXPLICIT_NEW.test(text)) return { kind: 'new' }
+  if (IDEA_SURE.test(text) && !PROBLEM.test(text) && !/\b(now|today|asap|right away)\b/i.test(text)) return { kind: 'idea', title: '' }
+  const named = chatNamed(text, chats)
+  if (named) return { kind: 'chat', chat: named }
+  const content = words(text)
+  // "it's broken again", "do the thing we talked about": nothing in it names a thread or a job.
+  if (content.length && content.length <= 6 && content.every(word => GENERIC.has(word))) return { kind: 'vague' }
+  if (!content.length && !isChatter(text)) return { kind: 'vague' }
+  return null
+}
+
+const GENERIC = new Set(['fix', 'broke', 'broken', 'again', 'still', 'work', 'fail', 'down', 'check', 'look', 'try', 'redo', 'do', 'go', 'thing', 'stuff', 'yesterday', 'today', 'talk', 'earlier', 'same', 'issue', 'problem', 'help', 'it', 'that', 'this', 'one', 'pleas', 'please', 'now', 'asap', 'last', 'time', 'said', 'mention', 'before', 'agai'])
+
+/** A chat named in full (every word of a title of two words or more), or by a title and the word "chat". */
+export function chatNamed(query: string, chats: CopChat[]): string {
+  const said = new Set(words(query))
+  const hits = chats.filter(chat => {
+    const title = words(chat.title)
+    if (!title.length) return false
+    if (title.length >= 2 && title.every(word => said.has(word))) return true
+    // With the word "chat", a title of three words or more may miss one.
+    return /\bchat\b/i.test(query) && title.length >= 3 && title.filter(word => said.has(word)).length >= title.length - 1
+  })
+  if (hits.length <= 1) return hits[0]?.id || ''
+  // Several: the one whose title is said as a phrase, earliest in the message.
+  const lower = query.toLowerCase()
+  const placed = hits.map(chat => ({ chat, at: lower.indexOf(chat.title.toLowerCase()) })).filter(item => item.at >= 0).sort((a, b) => a.at - b.at)
+  return placed[0]?.chat.id || ''
+}
 
 export type ShieldResult = { label: 'INJECTION' | 'JAILBREAK'; score: number } | null
 

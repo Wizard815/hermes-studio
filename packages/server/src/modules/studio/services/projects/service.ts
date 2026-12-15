@@ -44,8 +44,11 @@ import {
 } from './store'
 import { forgeConfig, onForge } from '../forge'
 import { PrStatusReader, type PrResult } from './pr-status'
-import { argosStatus, autoWantsLite, coordinatorMode, copWithModel, decide, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick } from './lite'
+import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick } from './lite'
 import { readCoordination, setOverallSession } from './coordination'
+
+/** What Lite says when a message reads like orders to the coordinator (it never routes those). */
+const SUSPECT_REPLY = 'That reads like orders to the coordinator itself, so nothing was moved. If it is for a thread, start it with `@<thread> …` (or `@<project> …` in All projects) and it goes as written.'
 import { addWorktree, cloneRepo, removeWorktree, repoFolderName, repoRoot, repoUrl, threadBranch } from './worktree'
 
 /**
@@ -107,6 +110,8 @@ export interface ProjectDeps {
   argosStatus?: () => Promise<any>
   /** The ranker's fetch, replaceable in tests (Lite matching through Argos). */
   rankFetch?: typeof fetch
+  /** Projects other Studios share (default: the paired Studios). Tests pass a fake. */
+  remote?: { directory(): Promise<Array<{ id: string; label: string; projects: Array<{ id: string; name: string; counts: { needsYou: number; working: number; done: number }; threads: Array<{ title: string; resolved: boolean }>; tasks: Array<{ title: string; column: string }> }> }>>; message(peer: string, project: string, text: string): Promise<unknown> }
   /** Other Studio chats (default: the chat messenger). Tests pass a fake. */
   chats?: { list(from: string, caller: { id?: string | number | null; role?: string | null }): Promise<Array<{ id: string; title: string }>> | Array<{ id: string; title: string }>; send(from: string, to: string, text: string, caller: { id?: string | number | null; role?: string | null } | null): Promise<void> }
   /** Environment for the ranker (default process.env). */
@@ -1236,7 +1241,7 @@ export class ProjectService {
   async liteTurn(sessionId: string, input: string, caller: { id?: string | number | null; role?: string | null } | null = null): Promise<string | null> {
     if (!sessionId) return null
     const settings = readCoordination()
-    if (settings.overall && settings.overallSessionId && settings.overallSessionId === sessionId) return this.overallTurn(input)
+    if (settings.overall && settings.overallSessionId && settings.overallSessionId === sessionId) return this.overallTurn(input, caller)
     const project = (await this.store.list()).find(item => item.coordinatorSessionId === sessionId)
     if (!project) return null
     const intent = parseLite(input)
@@ -1290,11 +1295,18 @@ export class ProjectService {
   private async otherChats(fromSessionId: string, caller: { id?: string | number | null; role?: string | null }): Promise<Array<{ id: string; title: string }>> {
     try {
       const coordinators = new Set((await this.store.list()).map(item => item.coordinatorSessionId))
-      const listed = this.deps.chats ? await this.deps.chats.list(fromSessionId, caller) : (await import('../chat-messages/service')).chatMessenger().list({ from: fromSessionId, limit: 30 }, caller).chats
-      return listed.filter(chat => chat.id !== fromSessionId && !coordinators.has(chat.id)).slice(0, 15).map(chat => ({ id: chat.id, title: chat.title || chat.id }))
+      const listed = this.deps.chats ? await this.deps.chats.list(fromSessionId, caller) : (await import('../chat-messages/service')).chatMessenger().list({ from: fromSessionId, limit: 60 }, caller).chats
+      return listed.filter(chat => chat.id !== fromSessionId && !coordinators.has(chat.id)).slice(0, 60).map(chat => ({ id: chat.id, title: chat.title || chat.id }))
     } catch {
       return []
     }
+  }
+
+  /** The 15 chats closest to the message, for the model's short list (code checks see them all). */
+  private closestChats(text: string, chats: Array<{ id: string; title: string }>): Array<{ id: string; title: string }> {
+    if (chats.length <= 15) return chats
+    const order = new Map(scoreDocs(text, chats.map(chat => ({ id: chat.id, title: chat.title, text: '' }))).map((item, index) => [item.id, index]))
+    return [...chats].sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999)).slice(0, 15)
   }
 
   private async sendChat(fromSessionId: string, to: string, text: string, caller: { id?: string | number | null; role?: string | null } | null): Promise<void> {
@@ -1325,7 +1337,7 @@ export class ProjectService {
    * - auto: words first; when they are sure, act. When not, Lite decides while
    *   Argos is busy, else the Full coordinator gets it with Simple's guesses.
    */
-  private async routeInProject(project: Project, input: string, from: 'person' | string, caller: { id?: string | number | null; role?: string | null } | null = null): Promise<{ reply: string } | { hint: string }> {
+  private async routeInProject(project: Project, input: string, from: 'person' | string, caller: { id?: string | number | null; role?: string | null } | null = null, presorted: CopKind | null = null): Promise<{ reply: string } | { hint: string }> {
     const view = this.view(project)
     const intent = parseLite(input)
     const reply = (text: string) => ({ reply: text })
@@ -1339,6 +1351,7 @@ export class ProjectService {
         await this.liteLog(project.id, `Prompt Shield held a message from ${from} (${flagged.label} ${flagged.score.toFixed(2)}).`)
         return reply(`Held, not acted on: Prompt Shield marked this as ${flagged.label.toLowerCase()} (${flagged.score.toFixed(2)}). From ${from}: ${said.slice(0, 300)}`)
       }
+      // The person's own message is only marked: the shield also marks plain messages and logs.
       if (flagged) {
         wordsOnly = true
         await this.liteLog(project.id, `Prompt Shield marked the person's message ${flagged.label} (${flagged.score.toFixed(2)}); routed by words only.`)
@@ -1363,10 +1376,22 @@ export class ProjectService {
     }
     const text = (intent as { text: string }).text
     // Thanks, ok, an emoji: nothing to send and no thread to start.
-    if (isChatter(text)) return reply('Noted. Nothing sent.')
+    if (isChatter(text) && !copPrecheck(text)) return reply('Noted. Nothing sent.')
     const docs = this.threadDocs(view)
     const env = this.deps.env
     const fetcher = this.deps.rankFetch
+    // Code checks first, in every mode: no model needed for these.
+    const myChats = from === 'person' && caller && project.coordinatorMode !== 'simple' ? await this.otherChats(project.coordinatorSessionId, caller) : []
+    const pre = copPrecheck(text, myChats)
+    if (pre?.kind === 'suspect') {
+      await this.liteLog(project.id, `Held a message that reads like orders to the coordinator: ${text.slice(0, 120)}`)
+      return reply(SUSPECT_REPLY)
+    }
+    if (pre?.kind === 'status') return reply(`${project.name}:\n${await this.statusList(view)}`)
+    if (pre?.kind === 'vague') return reply('Which thread is that for? Start it with `@<thread> …`, or `new: …` for a new thread.')
+    if (pre?.kind === 'new') return reply(await this.liteStart(project, text, from, project.coordinatorMode === 'simple' ? 'simple' : 'lite'))
+    if (pre?.kind === 'idea') return reply(await this.liteIdea(project, text, from, ''))
+    if (pre?.kind === 'chat') return reply(await this.liteChat(project, pre.chat, myChats, text, caller))
     const act = async (choice: RoutePick, by: string) => {
       if (choice.kind === 'one') return reply(await this.liteSend(project, view.threads.find(thread => thread.id === choice.id)!, text, from, by))
       if (choice.kind === 'unsure') {
@@ -1383,30 +1408,23 @@ export class ProjectService {
     const lite = async (): Promise<{ reply: string } | { hint: string }> => {
       const model = String(project.liteModel || (env ?? process.env).STUDIO_LITE_MODEL || '').trim()
       // Other chats only for the person's own messages: an app or a thread never picks a chat.
-      const chats = from === 'person' && caller ? await this.otherChats(project.coordinatorSessionId, caller) : []
-      const move = await copWithModel(text, docs, model, env ?? process.env, fetcher ?? fetch, chats)
+      const chats = this.closestChats(text, myChats)
+      const move = await copWithModel(text, docs, model, env ?? process.env, fetcher ?? fetch, chats, presorted)
       if (!move) return act((await decide(text, docs, { noModel: true, env, fetcher })).choice, 'simple')
-      const add = (base: string) => (move.say ? `${base}\n${move.say}` : base)
+      // The model's sentence only where it can't mislead: never next to an action Studio reports.
+      const add = (base: string) => base
       switch (move.move) {
         case 'send': return reply(add(await this.liteSend(project, view.threads.find(thread => thread.id === move.id)!, text, from, 'lite')))
         case 'start': {
           // New work the cop saw, but chat or a question is not worth a coding agent.
-          if (!looksLikeTask(text)) return act({ kind: 'none' }, 'lite')
+          if (!looksLikeWork(text)) return act({ kind: 'none' }, 'lite')
           return reply(add(await this.liteStart(project, text, from, 'lite', move.title)))
         }
         case 'ask': return move.ids?.length ? act({ kind: 'unsure', ids: move.ids }, 'lite') : reply(move.say || 'Which thread is that for? Start it with `@<thread>`, or `new: …` for a new thread.')
-        case 'status': return reply(`${move.say ? `${move.say}\n` : ''}${project.name}:\n${await this.statusList(view)}`)
-        case 'chat': {
-          const chat = chats.find(item => item.id === move.chat)!
-          try {
-            await this.sendChat(project.coordinatorSessionId, chat.id, text, caller)
-          } catch (error) {
-            return reply(`Could not reach the chat “${chat.title}”: ${error instanceof Error ? error.message : String(error)}`)
-          }
-          await this.liteLog(project.id, `Lite passed the person's message to the chat “${chat.title}”: ${text.slice(0, 120)}`)
-          return reply(add(`Passed to the chat “${chat.title}”. Its answer shows there.`))
-        }
+        case 'status': return reply(`${project.name}:\n${await this.statusList(view)}`)
+        case 'chat': return reply(await this.liteChat(project, move.chat, chats, text, caller))
         case 'none': return reply(move.say || 'Noted. Nothing sent.')
+        case 'idea': return reply(await this.liteIdea(project, text, from, move.title))
         case 'full': {
           await this.liteLog(project.id, `Lite handed the person's message to Full: ${text.slice(0, 120)}`)
           const guesses = docs.slice(0, 5).map(doc => `${doc.id} (${doc.title})`).join(', ')
@@ -1425,6 +1443,23 @@ export class ProjectService {
     return { hint: guesses.length ? `Auto: word matching was not sure where the person's last message goes. Its closest threads: ${guesses.join(', ')}. Decide yourself: message one of them, start a thread, or answer.` : 'Auto: word matching found no open thread for the person\'s last message. Decide yourself: start a thread or answer.' }
   }
 
+  private async liteIdea(project: Project, text: string, from: string, title: string): Promise<string> {
+    const task = await this.addTask(project.id, { title: title || liteTitle(text), notes: from === 'person' ? text : `${text}\n\n(From your person, through ${from}.)` })
+    await this.liteLog(project.id, `Lite saved an idea to the board: ${task.title}`)
+    return `Saved to ${project.name}'s board as an idea: “${task.title}”. Write \`new: …\` to start it now.`
+  }
+
+  private async liteChat(project: Project | null, chatId: string, chats: Array<{ id: string; title: string }>, text: string, caller: { id?: string | number | null; role?: string | null } | null): Promise<string> {
+    const chat = chats.find(item => item.id === chatId)!
+    try {
+      await this.sendChat(project?.coordinatorSessionId || readCoordination().overallSessionId || '', chat.id, text, caller)
+    } catch (error) {
+      return `Could not reach the chat “${chat.title}”: ${error instanceof Error ? error.message : String(error)}`
+    }
+    if (project) await this.liteLog(project.id, `Lite passed the person's message to the chat “${chat.title}”: ${text.slice(0, 120)}`)
+    return `Passed to the chat “${chat.title}”. Its answer shows there.`
+  }
+
   private async liteSend(project: Project, thread: ThreadView, text: string, from: string, by = 'simple'): Promise<string> {
     if (thread.liveStatus === 'blocked') return `“${thread.title}” is waiting for you on its screen. Answer it in the thread; the coordinator never types into a waiting thread.`
     const marked = from === 'person' ? text : `From your person, sent through ${from}:\n${text}`
@@ -1440,7 +1475,7 @@ export class ProjectService {
   private async liteStart(project: Project, text: string, from: string, by = 'simple', title = ''): Promise<string> {
     const brief = from === 'person' ? text : `${text}\n\n(Sent by the person through ${from}.)`
     try {
-      const thread = await this.startThread(project.id, { title: title || liteTitle(text), brief })
+      const thread = await this.startThread(project.id, { title: title || liteTitle(text.replace(NEW_PHRASE, '') || text), brief })
       await this.liteLog(project.id, `${by === 'lite' ? 'Lite' : 'Simple'} started thread ${thread.id} (${thread.title}) on ${thread.agent} from the person's message.`)
       return `Started a new thread “${thread.title}” (${thread.id}) on ${thread.agent}. It reports back here when it finishes or needs you.`
     } catch (error) {
@@ -1493,49 +1528,185 @@ export class ProjectService {
   }
 
   /** The overall coordinator: routes the person's words to a project, whose coordinator takes it from there. */
-  async overallTurn(input: string): Promise<string> {
+  /** The project a message names: a local project's name, or a remote one's (or its Studio's label, when it has one project). */
+  private namedProject(text: string, projects: Project[], remote: Array<{ peer: string; studio: string; id: string; name: string }>): { local?: Project; remote?: (typeof remote)[number]; studio?: string } | null {
+    const lower = ` ${text.toLowerCase().replace(/[^\p{L}\p{N}.\s_-]/gu, ' ')} `
+    const has = (name: string) => name.length >= 3 && lower.includes(` ${name.toLowerCase()} `)
+    const local = projects.filter(item => has(item.name))
+    const far = remote.filter(item => has(item.name))
+    if (local.length + far.length === 1) return local.length ? { local: local[0] } : { remote: far[0] }
+    if (local.length + far.length === 0) {
+      // A word only one project's name has ("truck" for Atlas truck).
+      const all = [...projects.map(item => ({ local: item as Project, name: item.name })), ...remote.map(item => ({ remote: item, name: item.name }))]
+      const said = new Set(words(text))
+      const own = all.filter(item => words(item.name).some(word => word.length >= 4 && said.has(word) && all.filter(other => words(other.name).includes(word)).length === 1))
+      if (own.length === 1) return 'local' in own[0] ? { local: own[0].local } : { remote: (own[0] as { remote: (typeof remote)[number] }).remote }
+    }
+    const studios = [...new Set(remote.map(item => item.studio))].filter(has)
+    if (studios.length === 1 && local.length + far.length === 0) {
+      const mine = remote.filter(item => item.studio === studios[0])
+      return mine.length === 1 ? { remote: mine[0] } : { studio: studios[0] }
+    }
+    return null
+  }
+
+  /** Projects other Studios share with this one (cached a minute; empty when none are paired or they don't answer). */
+  private remoteCache: { at: number; projects: Array<{ peer: string; studio: string; id: string; name: string; text: string; threads: string[]; counts: { needsYou: number; working: number; done: number } }> } | null = null
+  private async remoteProjects() {
+    if (this.remoteCache && Date.now() - this.remoteCache.at < 60_000) return this.remoteCache.projects
+    let directory: Array<{ id: string; label: string; projects: Array<{ id: string; name: string; counts: { needsYou: number; working: number; done: number }; threads: Array<{ title: string; resolved: boolean }>; tasks: Array<{ title: string; column: string }> }> }> = []
+    try {
+      directory = this.deps.remote ? await this.deps.remote.directory() : await (await import('./peers')).peerService(() => this as unknown as import('./peers').PeerProjects).directory()
+    } catch { directory = [] }
+    const projects = directory.flatMap(peer => peer.projects.map(project => ({
+      peer: peer.id, studio: peer.label, id: project.id, name: project.name, counts: project.counts,
+      text: [...project.threads.filter(thread => !thread.resolved).map(thread => thread.title), ...project.tasks.filter(task => task.column !== 'done').map(task => task.title)].join(' '),
+      threads: project.threads.filter(thread => !thread.resolved).map(thread => thread.title),
+    })))
+    this.remoteCache = { at: Date.now(), projects }
+    return projects
+  }
+
+  private async sendRemote(peer: string, project: string, text: string): Promise<void> {
+    if (this.deps.remote) { await this.deps.remote.message(peer, project, text); return }
+    await (await import('./peers')).peerService(() => this as unknown as import('./peers').PeerProjects).remoteMessage(peer, project, text, { by: 'person' })
+  }
+
+  async overallTurn(input: string, caller: { id?: string | number | null; role?: string | null } | null = null): Promise<string> {
     const projects = await this.store.list()
+    const remote = await this.remoteProjects()
     const intent = parseLite(input)
     if (intent.kind === 'help' || intent.kind === 'mode') return OVERALL_HELP
-    if (!projects.length) return 'No projects yet. Make one in Projects first.'
-    if (intent.kind === 'status') {
-      return projects.map(project => {
+    if (!projects.length && !remote.length) return 'No projects yet. Make one in Projects first.'
+    const statusAll = () => [
+      ...projects.map(project => {
         const view = this.view(project)
         const needs = view.threads.filter(thread => thread.stage === 'needs_you').map(thread => thread.title)
         return `- ${project.name} (${project.coordinatorMode}): ${view.counts.needsYou} need you, ${view.counts.working} working, ${view.counts.review} ready for review${needs.length ? `. Needs you: ${needs.slice(0, 3).join(', ')}` : ''}`
-      }).join('\n')
-    }
+      }),
+      ...remote.map(item => `- ${item.name} (on ${item.studio}): ${item.counts.needsYou} need you, ${item.counts.working} working, ${item.counts.done} done`),
+    ].join('\n')
+    if (intent.kind === 'status') return statusAll()
     let project: Project | undefined
     let text = 'text' in intent ? intent.text : input
+    let sorted: CopKind | null = null
+    const remoteName = (item: { name: string; studio: string }) => `${item.name} (on ${item.studio})`
     if (intent.kind === 'to') {
       const key = intent.target.toLowerCase()
       project = projects.find(item => item.id.toLowerCase() === key || item.name.toLowerCase() === key)
         || projects.find(item => item.name.toLowerCase().replace(/\s+/g, '-') === key)
-      if (!project) return `No project “${intent.target}”. \`status\` lists them.`
+      if (!project) {
+        const far = remote.find(item => item.id.toLowerCase() === key || item.name.toLowerCase() === key || item.name.toLowerCase().replace(/\s+/g, '-') === key)
+        if (!far) return `No project “${intent.target}”. \`status\` lists them.`
+        await this.sendRemote(far.peer, far.id, text)
+        return `Passed to ${remoteName(far)}. Its coordinator answers there.`
+      }
     } else {
       if (intent.kind === 'resolve_done') return 'Say which project: `@<project> resolve done`.'
-      const docs: LiteDoc[] = projects.map(item => ({
-        id: item.id,
-        title: item.name,
-        text: [item.instructions.slice(0, 600), ...item.threads.filter(thread => !thread.resolved).map(thread => thread.title), ...item.tasks.filter(task => task.column !== 'done').map(task => task.title), ...item.memory.slice(-10).map(memory => memory.text)].join(' '),
-      }))
-      const { choice } = await decide(text, docs, { kind: 'project', env: this.deps.env, fetcher: this.deps.rankFetch })
-      if (choice.kind !== 'one') {
-        const names = (choice.kind === 'unsure' ? choice.ids.map(id => projects.find(item => item.id === id)!) : projects).slice(0, 8)
-        return `${choice.kind === 'unsure' ? 'That fits more than one project' : 'No project clearly fits that'}. Start with one of:\n${names.map(item => `- \`@${item.name.includes(' ') ? `"${item.name}"` : item.name} …\``).join('\n')}`
+      if (isChatter(text) && !copPrecheck(text)) return 'Noted. Nothing sent.'
+      const env = this.deps.env ?? process.env
+      const fetcher = this.deps.rankFetch ?? fetch
+      const projectDocs: LiteDoc[] = [
+        ...projects.map(item => ({
+          id: item.id,
+          title: item.name,
+          text: [item.instructions.slice(0, 600), ...item.threads.filter(thread => !thread.resolved).map(thread => thread.title), ...item.tasks.filter(task => task.column !== 'done').map(task => task.title), ...item.memory.slice(-10).map(memory => memory.text)].join(' '),
+        })),
+        ...remote.map(item => ({ id: `remote:${item.peer}:${item.id}`, title: remoteName(item), text: item.text })),
+      ]
+      const flagged = await shieldCheck(text, env, fetcher)
+      const model = String(env.STUDIO_LITE_MODEL || '').trim()
+      const chats = !flagged && caller ? await this.otherChats(readCoordination().overallSessionId || '', caller) : []
+      const named = this.namedProject(text, projects, remote)
+      // Code checks first.
+      const pre = intent.kind === 'new' ? { kind: 'new' as const } : copPrecheck(text, chats)
+      if (pre?.kind === 'suspect') return SUSPECT_REPLY
+      if (pre?.kind === 'status') return statusAll()
+      if (pre?.kind === 'vague') return 'Which project and thread is that for? Start it with `@<project> …`.'
+      if (pre?.kind === 'chat') return this.liteChat(null, pre.chat, chats, text, caller)
+      // Pick a project: the one named, else the number router over projects.
+      const pickProject = async (): Promise<string | null> => {
+        if (named?.local) return named.local.id
+        if (named?.remote) return `remote:${named.remote.peer}:${named.remote.id}`
+        const pool = named?.studio ? projectDocs.filter(doc => doc.title.endsWith(`(on ${named.studio})`)) : projectDocs
+        const { choice } = await decide(text, pool, { kind: 'project', words: !!flagged || !model, env, fetcher })
+        return choice.kind === 'one' ? choice.id : null
       }
-      project = projects.find(item => item.id === choice.id)!
-      if (intent.kind === 'new') text = `new: ${text}`
+      const ask = () => `No project clearly fits that. Start with one of:\n${projectDocs.slice(0, 8).map(doc => `- \`@${doc.title.replace(/ \(on .*\)$/, '').includes(' ') ? `"${doc.title.replace(/ \(on .*\)$/, '')}"` : doc.title} …\``).join('\n')}`
+      const toFull = async (target: Project) => {
+        await this.messageFromApp(target.id, 'the overall coordinator', text)
+        return `Passed to ${target.name}'s coordinator (Full). Its answer shows in that project's coordinator chat.`
+      }
+      const toRemote = async (id: string) => {
+        const far = remote.find(item => `remote:${item.peer}:${item.id}` === id)!
+        try { await this.sendRemote(far.peer, far.id, text) } catch (error) { return `Could not reach ${remoteName(far)}: ${error instanceof Error ? error.message : String(error)}` }
+        return `Passed to ${remoteName(far)}. Its coordinator answers there.`
+      }
+      if (pre?.kind === 'new' || pre?.kind === 'idea') {
+        const id = await pickProject()
+        if (!id) return ask()
+        if (id.startsWith('remote:')) return toRemote(id)
+        const target = projects.find(item => item.id === id)!
+        if (target.coordinatorMode === 'full' && pre.kind === 'new') return toFull(target)
+        return `${target.name} → ${pre.kind === 'idea' ? await this.liteIdea(target, text, 'person', '') : await this.liteStart(target, text, 'person', 'lite')}`
+      }
+      // The cop sorts (the person's own message only gets chats), unless Prompt Shield marked it.
+      sorted = flagged || !model ? null : await copSort(text, projectDocs, model, env, fetcher, this.closestChats(text, chats))
+      if (sorted?.kind === 'status') return statusAll()
+      if (sorted?.kind === 'none') return sorted.say || 'Noted. Nothing sent.'
+      if (sorted?.kind === 'chat') return this.liteChat(null, (sorted as { chat: string }).chat, chats, text, caller)
+      if (sorted?.kind === 'idea' || sorted?.kind === 'full') {
+        const id = await pickProject()
+        if (!id) return ask()
+        if (id.startsWith('remote:')) return toRemote(id)
+        project = projects.find(item => item.id === id)!
+        if (sorted.kind === 'idea') return `${project.name} → ${await this.liteIdea(project, text, 'person', sorted.title)}`
+      } else {
+        // Work: pick the thread across every project at once (small models route far better
+        // over one list of threads than project first, then thread).
+        let threads: LiteDoc[] = [
+          ...projects.filter(item => !named?.local || item.id === named.local.id).filter(() => !named?.remote && !named?.studio).flatMap(item => this.threadDocs(this.view(item)).map(doc => ({ id: `t:${item.id}:${doc.id}`, title: `${doc.title} (${item.name})`, text: doc.text }))),
+          ...remote.filter(item => !named || (named.remote ? named.remote === item : named.studio ? item.studio === named.studio : false)).flatMap(item => item.threads.map((title, index) => ({ id: `r:${item.peer}:${item.id}:${index}`, title: `${title} (${remoteName(item)})`, text: '' }))),
+        ]
+        if (threads.length > 30) {
+          const keep = new Set(scoreDocs(text, threads).slice(0, 30).map(item => item.id))
+          threads = threads.filter(doc => keep.has(doc.id))
+        }
+        const decided = threads.length ? (await decide(text, threads, { model: flagged ? '' : model, words: !!flagged || !model, env, fetcher })).choice : { kind: 'none' as const }
+        if (decided.kind === 'one') {
+          const [kind, owner, ...rest] = decided.id.split(':')
+          if (kind === 'r') return toRemote(`remote:${owner}:${rest[0]}`)
+          const target = projects.find(item => item.id === owner)!
+          if (target.coordinatorMode === 'full') return toFull(target)
+          const thread = this.view(target).threads.find(item => item.id === rest.join(':'))!
+          return `${target.name} → ${await this.liteSend(target, thread, text, 'person', 'lite')}`
+        }
+        if (decided.kind === 'unsure') {
+          const names = decided.ids.map(id => threads.find(doc => doc.id === id)!).slice(0, 4)
+          return `That could go to more than one thread:\n${names.map(doc => `- ${doc.title}`).join('\n')}\nStart it with \`@<project> @<thread> …\`, or \`@<project> new: …\`.`
+        }
+        // New work: which project does it belong to?
+        const id = await pickProject()
+        if (!id) return ask()
+        if (id.startsWith('remote:')) return toRemote(id)
+        const target = projects.find(item => item.id === id)!
+        if (target.coordinatorMode === 'full') return toFull(target)
+        if (!looksLikeWork(text)) {
+          const near = this.closestChats(text, chats).slice(0, 2).filter(chat => scoreDocs(text, [{ id: chat.id, title: chat.title, text: '' }])[0]?.score > 0)
+          return `That matches no open thread and does not read like a task, so nothing was sent.${near.length ? ` If it's for a chat, say its name, like “${near[0].title} chat: …”.` : ''} For a thread, write \`@${target.name.includes(' ') ? `"${target.name}"` : target.name} new: …\`.`
+        }
+        return `${target.name} → ${await this.liteStart(target, text, 'person', 'lite')}`
+      }
     }
     if (project.coordinatorMode === 'full') {
       await this.messageFromApp(project.id, 'the overall coordinator', text)
       return `Passed to ${project.name}'s coordinator (Full). Its answer shows in that project's coordinator chat.`
     }
-    const result = await this.routeInProject(project, text, 'person')
+    const result = await this.routeInProject(project, text, 'person', caller, sorted)
     if ('reply' in result) return `${project.name} → ${result.reply}`
     this.autoHints.set(project.coordinatorSessionId, result.hint)
     await this.messageFromApp(project.id, 'the overall coordinator', text)
-    return `Passed to ${project.name}'s coordinator (Auto handed it to Full). Its answer shows in that project's coordinator chat.`
+    return `Passed to ${project.name}'s coordinator (it needs the full coordinator). Its answer shows in that project's coordinator chat.`
   }
 
   /** Prompt Shield's mark for text a coordinator model will read, or '' when it is clean (or no shield is set). */
