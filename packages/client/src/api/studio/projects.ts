@@ -72,6 +72,10 @@ export interface Project {
   defaultModel?: string
   worktrees: boolean
   wakeCoordinator: boolean
+  /** full: a model coordinates; lite: word logic, no model; auto: Lite while Argos is busy (docs/lite-coordinators.md). */
+  coordinatorMode?: CoordinatorMode
+  /** Lite's small decision model, '' for Studio's default. */
+  liteModel?: string
   threads: ProjectThread[]
   tasks: ProjectTask[]
   memory?: ProjectMemory[]
@@ -95,7 +99,22 @@ export interface ProjectInput {
   worktrees?: boolean
   wakeCoordinator?: boolean
   autoResolveDays?: number
+  coordinatorMode?: CoordinatorMode
+  liteModel?: string
 }
+
+export type CoordinatorMode = 'full' | 'lite' | 'simple' | 'auto'
+
+/** Switches for the extras beyond project coordinators: the overall Lite coordinator and chat Boards. */
+export interface CoordinationSettings { overall: boolean; boards: boolean; overallSessionId: string }
+
+export const getCoordination = async () => (await request<{ settings: CoordinationSettings }>('/api/studio/coordination')).settings
+
+export const saveCoordination = async (change: Partial<Pick<CoordinationSettings, 'overall' | 'boards'>>) =>
+  (await request<{ settings: CoordinationSettings }>('/api/studio/coordination', { method: 'PUT', body: JSON.stringify(change) })).settings
+
+/** The overall Lite coordinator's chat (made on first use). */
+export const openOverallCoordinator = async () => (await request<{ sessionId: string }>('/api/studio/projects/overall', { method: 'POST', body: '{}' })).sessionId
 
 const base = '/api/studio/projects'
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) })

@@ -34,12 +34,22 @@ const board = computed(() => selected.value.startsWith('board:') ? boards.value.
 /** All chats: every chat on none of the person's boards, minus the ones taken off. */
 const isAll = computed(() => board.value?.kind === 'all')
 
+/** Chat boards can be switched off (Projects → Coordination); project boards stay. */
+const boardsOff = ref(false)
+
 async function loadLists() {
   try {
-    const [list, found] = await Promise.all([fetchChatBoards(), listProjects().catch(() => [] as Project[])])
+    const [list, found] = await Promise.all([
+      fetchChatBoards().then(result => { boardsOff.value = false; return result }).catch((error: any) => {
+        if (/switched off/i.test(String(error?.message || ''))) { boardsOff.value = true; return { boards: [] as typeof boards.value } }
+        throw error
+      }),
+      listProjects().catch(() => [] as Project[]),
+    ])
     boards.value = list.boards
     projects.value = found
     if (!selected.value && list.boards[0]) selected.value = `board:${list.boards[0].id}`
+    if (!selected.value && boardsOff.value && found[0]) selected.value = `project:${found[0].id}`
   } catch (error: any) {
     toast.error(error?.message || t('chatBoard.loadFailed'))
   }
@@ -144,9 +154,10 @@ async function removeBoard() {
     <aside class="boards-card boards-list" data-theme-surface="card">
       <div class="boards-list__head">
         <h2>{{ t('chatBoard.yourBoards') }}</h2>
-        <NButton size="small" data-testid="board-new" @click="openForm('new')">{{ t('chatBoard.newBoard') }}</NButton>
+        <NButton v-if="!boardsOff" size="small" data-testid="board-new" @click="openForm('new')">{{ t('chatBoard.newBoard') }}</NButton>
       </div>
-      <p v-if="!boards.length" class="boards-muted">{{ t('chatBoard.noBoards') }}</p>
+      <p v-if="boardsOff" class="boards-muted" role="status" data-testid="boards-off">{{ t('liteCoordinators.boardsOff') }}</p>
+      <p v-else-if="!boards.length" class="boards-muted">{{ t('chatBoard.noBoards') }}</p>
       <button
         v-for="item in boards"
         :key="item.id"

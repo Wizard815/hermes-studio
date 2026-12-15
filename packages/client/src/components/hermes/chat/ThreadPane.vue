@@ -383,6 +383,8 @@ onUnmounted(() => {
         <dd>{{ project.defaultAgent }}</dd>
         <dt>{{ t('projects.context.worktrees') }}</dt>
         <dd>{{ t(project.worktrees !== false ? 'projects.context.on' : 'projects.context.off') }}</dd>
+        <dt>{{ t('liteCoordinators.modeLabel') }}</dt>
+        <dd data-testid="thread-pane-mode">{{ t(`liteCoordinators.mode.${project.coordinatorMode || 'full'}`) }}</dd>
         <dt>{{ t('projects.context.wake') }}</dt>
         <dd>{{ t(project.wakeCoordinator !== false ? 'projects.context.on' : 'projects.context.off') }}</dd>
         <dt>{{ t('projectStages.autoResolveContext') }}</dt>

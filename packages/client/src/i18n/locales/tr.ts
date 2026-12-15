@@ -20,6 +20,7 @@ import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
 import { chatNotesMessages } from '../chat-notes-messages'
 import { chatBoardMessages } from '../chat-board-messages'
+import { liteCoordinatorMessages } from '../lite-coordinators-messages'
 import { watcherMessages } from '../watcher-messages'
 import { androidMessages } from '../android-messages'
 import { orbMessages } from '../orb-messages'
@@ -96,6 +97,7 @@ export default {
   ...runLimitsMessages['tr'],
   ...chatNotesMessages['tr'],
   ...chatBoardMessages['tr'],
+  ...liteCoordinatorMessages['tr'],
   ...watcherMessages['tr'],
   ...vscodeMessages['tr'],
   ...screenMessages['tr'],
