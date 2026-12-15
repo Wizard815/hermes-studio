@@ -13,6 +13,8 @@
 !packages/client/src/**
 !packages/server/tsconfig.json
 !packages/server/src/**
+# The Studio browser (screen-browser) shares these with the desktop app.
+!packages/desktop/src/main/browser/**
 !packages/shared/**
 !packages/ekko-agent/package.json
 !packages/ekko-agent/tsconfig.json
