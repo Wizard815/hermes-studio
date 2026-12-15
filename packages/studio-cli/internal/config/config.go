@@ -114,7 +114,7 @@ func (g Guard) Scans(kind string) bool {
 
 // Sandbox runs the model's bash in a throwaway Docker container.
 type Sandbox struct {
-	Kind    string `json:"kind,omitempty"`    // "" (this machine) or "docker"
+	Kind    string `json:"kind,omitempty"`    // "" (this machine), "docker" or "workshop" (a workspace on Workshop: STUDIO_WORKSHOP_URL and _KEY)
 	Image   string `json:"image,omitempty"`   // default ubuntu:24.04
 	Network string `json:"network,omitempty"` // "on" (default) or "off"
 	Mount   string `json:"mount,omitempty"`   // "rw" (default) or "ro": how the working folder is shared

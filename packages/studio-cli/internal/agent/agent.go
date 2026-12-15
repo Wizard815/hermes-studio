@@ -164,8 +164,17 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 		}
 		a.Env.Box = box
 		a.Env.ReadAlso = SkillDirs(cfg.Home, o.Cwd)
+	} else if cfg.Sandbox.Kind == "workshop" {
+		host, _ := os.Hostname()
+		box, err := tools.StartWorkshopBox(ctx, tools.WorkshopOptions{URL: os.Getenv("STUDIO_WORKSHOP_URL"), Key: os.Getenv("STUDIO_WORKSHOP_KEY"),
+			Dir: o.Cwd, Image: cfg.Sandbox.Image, Network: cfg.Sandbox.Network == "on", Session: "studio-cli-" + host + "-" + a.Meta.ID})
+		if err != nil {
+			return nil, err
+		}
+		a.Env.Box = box
+		a.Env.ReadAlso = SkillDirs(cfg.Home, o.Cwd)
 	} else if cfg.Sandbox.Kind != "" {
-		return nil, fmt.Errorf("sandbox kind %q is not known. Use \"docker\"", cfg.Sandbox.Kind)
+		return nil, fmt.Errorf("sandbox kind %q is not known. Use \"docker\" or \"workshop\"", cfg.Sandbox.Kind)
 	}
 	if cfg.Studio.URL != "" && cfg.Studio.Token() != "" {
 		a.Studio = studio.New(cfg.Studio.URL, cfg.Studio.Token())
@@ -505,6 +514,14 @@ func (a *Agent) Attach(ctx context.Context, text string, files []string) (msg ll
 				dir = filepath.Join(a.Env.Cwd(), ".studio-cli-files") // the clean room sees only this folder
 			}
 			copy, err := tools.MarkdownCopy(ctx, path, dir)
+			if err == nil && a.Env.Box.Remote() {
+				// The room has its own copy of the folder: the Markdown file goes there too.
+				if data, rerr := os.ReadFile(copy); rerr == nil {
+					if rel, rerr := filepath.Rel(a.Env.Box.Dir, copy); rerr == nil {
+						err = a.Env.Box.Put(ctx, rel, data)
+					}
+				}
+			}
 			if err != nil {
 				notes = append(notes, err.Error()+". The model gets the file's path only.")
 				lines = append(lines, fmt.Sprintf("[Attached: %s. No Markdown copy could be made (%v); read it with whatever the shell has, such as pdftotext.]", path, err))

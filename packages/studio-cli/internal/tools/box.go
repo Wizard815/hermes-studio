@@ -32,7 +32,10 @@ type Box struct {
 	Dir      string
 	Network  bool
 	ReadOnly bool
-	docker   string
+	// Copied: files copied into a Workshop room at the start (0 for Docker, which shares the folder).
+	Copied int
+	docker string
+	ws     *wsRoom // set for a room on Workshop
 }
 
 // StartBox starts the container. The image must have bash.
@@ -92,6 +95,10 @@ func lastLine(out string, err error) string {
 
 // Close removes the container and everything in it.
 func (b *Box) Close() {
+	if b.ws != nil {
+		b.wsClose()
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	_ = exec.CommandContext(ctx, b.docker, "rm", "-f", b.Name).Run()
@@ -99,6 +106,9 @@ func (b *Box) Close() {
 
 // exec builds a docker exec for a script.
 func (b *Box) exec(ctx context.Context, cwd, script string, timeout time.Duration) *exec.Cmd {
+	if b.ws != nil {
+		return b.wsCommand(ctx, cwd, script, timeout)
+	}
 	args := []string{"exec", "-i", "-w", cwd, b.Name}
 	if timeout > 0 {
 		// Stopping docker's client does not stop the program inside, so it carries its own limit.
@@ -116,6 +126,9 @@ func (b *Box) Describe() string {
 	net := "no network"
 	if b.Network {
 		net = "network on"
+	}
+	if b.ws != nil {
+		return fmt.Sprintf("Clean room: bash runs in a throwaway Workshop workspace on another machine (%s, %s). The working folder %s was COPIED there when the chat began and has the same path inside; nothing is shared. Work on files with bash only (cat, sed, tee, patch, heredocs): the file tools can't reach the room. What you change stays in the room until the person brings it back with /pull, so say which files you changed. A background job is followed for at most an hour.", b.Image, net, b.Dir)
 	}
 	share := "shared with the user's machine"
 	if b.ReadOnly {
@@ -141,6 +154,9 @@ func (e *Env) Allowed(path string, write bool) error {
 				}
 			}
 		}
+	}
+	if e.Box.Remote() {
+		return fmt.Errorf("the working folder lives in the Workshop clean room, which the file tools can't reach. Use bash for %s (cat, sed, tee, a heredoc)", path)
 	}
 	rel, err := filepath.Rel(e.Box.Dir, path)
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {

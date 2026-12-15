@@ -67,6 +67,7 @@ In the chat:
 | `/effort low\|medium\|high\|max` | how hard the model thinks (`reasoning_effort`); `off` sends nothing. Also `minimal`, `xhigh`. A server that doesn't know a level says so |
 | `/compact at 70` | shorten the chat by itself at 70% full (50 to 95; default 80) |
 | `/coordinator on\|off` | may chats on this PC read and ask each other |
+| `/pull` | Workshop clean room: bring changed files into this folder (below) |
 | `/markdown on\|off` | replies shown styled (headings, bold, code behind a gutter, tables lined up) or as the model wrote them |
 | `/theme`, `/theme forest` | list the colour themes with a sample; pick one and keep it |
 | `/compact`, `/context` | shorten the chat now; how full the context is, tokens in and out, cached share, cost, speed in tokens per second |
@@ -339,9 +340,8 @@ What it is not:
 - **Not a VM.** It is a container on this machine's Docker, as safe as that
   Docker. On a machine with Docker Sandboxes (`sbx`, Ubuntu with KVM) a microVM
   would be stronger; that backend is not built.
-- **Not remote.** For a room on another machine use Workshop (the `workshop`
-  MCP server: jobs and workspaces on its own Docker, network off by default) or
-  a Studio sandbox through the Studio link below.
+- **Not remote.** For a room on another machine use `--sandbox workshop`
+  (next section).
 - MCP servers, `web_fetch` and `web_search` still run on your machine, not in
   the room. `--no-network` cuts the room's network, not theirs: add `--no-mcp`
   and deny rules for `web_fetch` if the model must not reach anything.
@@ -350,6 +350,49 @@ What it is not:
   `docker rm -f $(docker ps -q --filter label=studio-cli=1)`.
 - The image needs `bash` (and `timeout`, which coreutils has). Without Docker
   the chat does not start, and says so.
+
+### A room on Workshop (`--sandbox workshop`)
+
+The same idea on another machine: bash runs in a
+[Workshop](https://github.com/Wizard815/workshop) workspace, a throwaway
+container on Workshop's own Docker. Nothing on your machine runs the model's
+commands.
+
+```bash
+export STUDIO_WORKSHOP_URL=http://<workshop>:8175
+export STUDIO_WORKSHOP_KEY=...            # this caller's WORKSHOP_KEY_<NAME>; its limits need workspaces=1 or more
+studio-cli --sandbox workshop --yolo
+studio-cli --sandbox workshop --sandbox-image golang:1.24 --network
+studio-cli --sandbox workshop --pull -p "fix the failing test"
+```
+
+| | Docker room | Workshop room |
+|---|---|---|
+| Where bash runs | a container on this machine | a workspace on the Workshop machine |
+| The working folder | shared, changes land at once | **copied in** when the chat starts; same path inside |
+| Getting changes back | nothing to do | `/pull` lists the changed files and asks; `--pull` with `-p` |
+| Network | on unless `--no-network` | **off** unless `--network` (and the caller's limits allow it) |
+| File tools | work on the shared folder | refused: the model uses bash for files |
+| Size and limits | 4 GB, 2 CPUs | Workshop's worker size and the caller's limits |
+
+- **Nothing comes back by itself.** `/pull` shows the files that are new or
+  changed in the room and copies them here after your yes. Leaving the chat
+  asks once more, because the room is closed then. With `-p` and no `--pull`
+  the changes are dropped, and the run says which files.
+- **What may come back:** plain files inside the folder. Links, paths that
+  lead out of the folder and files that would land behind a link here are
+  skipped. Files deleted in the room are not deleted here. `.git` is copied in
+  but not brought back, so commit here.
+- **The folder must pack under 48 MB** (links are left out). A bigger folder is
+  refused before anything starts; use a smaller folder or the Docker room.
+- **A background job is followed for an hour** at most; Workshop stops waiting
+  after that.
+- **One command's output is cut at 256 KB** by Workshop.
+- **The image needs `bash`, `tar` and `timeout`.** Workshop's default
+  (`debian:bookworm-slim`) has them.
+- **The workspace is closed when the chat ends.** If Studio-cli is killed hard
+  it stays until Workshop's own idle limit; close it on Workshop's page.
+- MCP servers and `web_fetch` still run on your machine, as with Docker.
 
 ## The house (MCP)
 
@@ -902,16 +945,20 @@ holds `sessions/` and `skills/`):
 
 - Studio listing Studio-cli as a chat agent (the ACP side is done here; Studio
   needs the registry entry, model list and install check).
-- A status line, Markdown rendering, parallel tool calls.
+- Parallel tool calls. A split screen, so what you type while it works
+  doesn't land in the middle of the output.
 - Project hooks (with a trust question), a `/hooks` command.
 - A switch on Studio's MCP page for the gateway (today it is the settings
   route), and picking a Studio profile from Studio-cli (it uses the active one).
 - Swapping to the backup MCP source in the middle of a chat.
-- A microVM (`sbx`) or remote (Workshop) clean room; today's is local Docker.
+- A microVM (`sbx`) clean room. File tools inside a Workshop room.
 - A narrow Studio key for Studio-cli, and Studio chats calling a Studio-cli
   session on another machine.
-- Tests against the real Argos, Radio Tower, Workshop and Studio (the Studio
-  link and the gateway are tested on stand-ins and Studio's own route tests).
+- Tests on the MI50s, on a real phone, and of a project coordinator answering
+  a note (the note reaches its queue; Hermes was not installed where it was
+  tried). The rest was run against the real apps on 2026-12-15: Studio (chat
+  link, gateway), Argos and its MCP gateway, Workshop, Radio Tower, A.U.T.O's
+  run gateway, B.M.O's tool list.
 
 ## Tests
 

@@ -517,6 +517,7 @@ func (r *REPL) Banner() {
 // Loop runs the chat until the user leaves. first, when set, is sent at once.
 func (r *REPL) Loop(first string, images []string) error {
 	r.Banner()
+	defer r.leaveRoom()
 	leaving := false
 	for {
 		var line string
@@ -575,6 +576,60 @@ func (r *REPL) Loop(first string, images []string) error {
 		r.turn(msg)
 		// What arrived too late for that reply (a job that ended, a line typed at the very end) gets its own.
 		r.wakeTurn()
+	}
+}
+
+// pull shows what changed in a Workshop clean room and, after a Yes, copies it into the folder here.
+func (r *REPL) pull(leaving bool) {
+	box := r.A.Env.Box
+	if !box.Remote() {
+		if !leaving {
+			fmt.Fprintln(r.Out, r.dim("  /pull is for the Workshop clean room (--sandbox workshop). Here the folder is already the real one."))
+		}
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	defer cancel()
+	changed, err := box.Changed(ctx)
+	if err != nil {
+		fmt.Fprintln(r.Out, r.red("Couldn't list what changed in the room: "+err.Error()))
+		return
+	}
+	if len(changed) == 0 {
+		if !leaving {
+			fmt.Fprintln(r.Out, r.dim("  Nothing changed in the room since the folder was copied in."))
+		}
+		return
+	}
+	fmt.Fprintf(r.Out, "%s\n", r.bold(fmt.Sprintf("%d file(s) changed in the Workshop room:", len(changed))))
+	for i, f := range changed {
+		if i == 30 {
+			fmt.Fprintln(r.Out, r.dim(fmt.Sprintf("    … and %d more", len(changed)-30)))
+			break
+		}
+		fmt.Fprintln(r.Out, "    "+f)
+	}
+	note := "They overwrite the same files here. Files deleted in the room are not deleted here."
+	if leaving {
+		note += " The room is closed when you leave: without a yes they are gone."
+	}
+	fmt.Fprintln(r.Out, r.dim("  "+note))
+	line, err := r.readLine(r.gold("? ") + "Bring them into " + box.Dir + "? [y/n] ")
+	if err != nil || !strings.HasPrefix(strings.ToLower(strings.TrimSpace(line)), "y") {
+		fmt.Fprintln(r.Out, r.dim("  Left in the room."))
+		return
+	}
+	n, err := box.Pull(ctx, changed)
+	if err != nil {
+		fmt.Fprintln(r.Out, r.red(fmt.Sprintf("Stopped after %d file(s): %v", n, err)))
+		return
+	}
+	fmt.Fprintln(r.Out, r.dim(fmt.Sprintf("  Brought %d file(s) back.", n)))
+}
+
+func (r *REPL) leaveRoom() {
+	if r.tty {
+		r.pull(true)
 	}
 }
 
@@ -789,6 +844,7 @@ const helpText = `Commands
                       pictures, sound and video go to the model as they are; PDF, Office and HTML become Markdown
   /thinking [off|lite|full]   how much of the model's thinking you see
   /effort [off|low|medium|high|max …]   how hard the model thinks (reasoning_effort)
+  /pull               Workshop clean room: list the files changed there and bring them into this folder
   /markdown [on|off]  show replies styled (headings, bold, code, tables) or as written
   /theme [name]       colours: list the 12 themes, or pick one (forest, castle, light, dark …)
   /coordinator [on|off]   may chats on this PC read and ask each other (the chats tool, studio-cli coordinator)
@@ -979,6 +1035,8 @@ func (r *REPL) command(line string) (string, bool) {
 		default:
 			say("%s", r.red("Use /thinking off, lite or full."))
 		}
+	case "pull":
+		r.pull(false)
 	case "markdown":
 		switch rest {
 		case "":

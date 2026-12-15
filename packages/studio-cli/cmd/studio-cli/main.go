@@ -59,6 +59,8 @@ Flags
   --lite, --yolo-lite same as --mode lite: runs what stays in this folder or /tmp, asks for the rest
   --full, --yolo      same as --mode full     --file FILE    attach a picture, sound, video or document (may repeat; --image too)
   --sandbox docker    run bash in a clean-room container that sees only this folder
+  --sandbox workshop  run bash in a Workshop workspace on another machine: the folder is copied in,
+                      nothing is shared, no network unless --network; /pull (or --pull with -p) brings changes back
   --sandbox-image IMG its image               --no-network   the clean room gets no network
   --tools bash        bash and view_image only (default: standard)
   --cwd DIR           work in DIR             --max-turns N
@@ -109,6 +111,8 @@ func main() {
 		case "runs":
 			runsCmd(args[1:])
 			return
+		case "workshop-exec":
+			os.Exit(tools.WorkshopExec(args[1:], os.Stdout))
 		case "skills":
 			skillsCmd(args[1:])
 			return
@@ -132,7 +136,7 @@ func main() {
 		print, cont, full, noMCP, projectMCP    bool
 		resume, model, mode, format, cwd, extra string
 		toolset, sandbox, sandboxImage          string
-		noNetwork, yolo, lite                   bool
+		noNetwork, yolo, lite, network, pull    bool
 		maxTurns                                int
 		images                                  multi
 	)
@@ -151,6 +155,8 @@ func main() {
 	fs.BoolVar(&lite, "yolo-lite", false, "")
 	fs.StringVar(&sandbox, "sandbox", "", "")
 	fs.StringVar(&sandboxImage, "sandbox-image", "", "")
+	fs.BoolVar(&network, "network", false, "")
+	fs.BoolVar(&pull, "pull", false, "")
 	fs.BoolVar(&noNetwork, "no-network", false, "")
 	fs.StringVar(&format, "output-format", "text", "")
 	fs.StringVar(&cwd, "cwd", "", "")
@@ -224,9 +230,18 @@ func main() {
 		cfg.Sandbox.Kind = ""
 	case "docker":
 		cfg.Sandbox.Kind = "docker"
+	case "workshop":
+		cfg.Sandbox.Kind = "workshop"
+		if cfg.Sandbox.Network == "" {
+			cfg.Sandbox.Network = "off" // Workshop's rule: no network unless asked
+		}
 	default:
-		fatal(errors.New("--sandbox is docker or off"))
+		fatal(errors.New("--sandbox is docker, workshop or off"))
 	}
+	if network {
+		cfg.Sandbox.Network = "on"
+	}
+	pullBack = pull
 	if sandboxImage != "" {
 		cfg.Sandbox.Image = sandboxImage
 	}
@@ -426,6 +441,9 @@ func readPiped(optional bool) string {
 }
 
 // runOnce is -p: one prompt, one answer, no questions.
+// pullBack: with -p, bring changed files back from a Workshop room when the run ends.
+var pullBack bool
+
 func runOnce(a *agent.Agent, prompt string, images []string, format string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -480,6 +498,27 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 	result := map[string]any{"type": "result", "result": answer, "session_id": a.Meta.ID, "is_error": err != nil,
 		"turns": a.Turns,
 		"usage": map[string]any{"input_tokens": a.Total.Prompt, "output_tokens": a.Total.Completion, "cost": a.Total.Cost}}
+	if a.Env.Box.Remote() {
+		// The room is closed when this run ends: what it changed comes back now (--pull) or is gone.
+		pctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+		changed, cerr := a.Env.Box.Changed(pctx)
+		room := map[string]any{"changed": changed, "pulled": 0}
+		switch {
+		case cerr != nil:
+			fmt.Fprintln(os.Stderr, "studio-cli: couldn't list what changed in the Workshop room: "+cerr.Error())
+		case len(changed) > 0 && pullBack:
+			n, perr := a.Env.Box.Pull(pctx, changed)
+			room["pulled"] = n
+			if perr != nil {
+				fmt.Fprintln(os.Stderr, "studio-cli: bringing files back stopped: "+perr.Error())
+			}
+			fmt.Fprintf(os.Stderr, "studio-cli: brought %d changed file(s) back from the Workshop room\n", n)
+		case len(changed) > 0:
+			fmt.Fprintf(os.Stderr, "studio-cli: %d file(s) changed in the Workshop room and were NOT brought back (run with --pull to keep them): %s\n", len(changed), strings.Join(changed[:min(len(changed), 20)], ", "))
+		}
+		cancel()
+		result["room"] = room
+	}
 	if err != nil {
 		result["error"] = err.Error()
 		if ctx.Err() != nil {
