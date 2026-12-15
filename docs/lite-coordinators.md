@@ -6,7 +6,7 @@ Lite runs only a small decision model, so both can stay on all the time.
 | Mode | What coordinates | When to use it |
 | --- | --- | --- |
 | **Full** (default) | A big model, in the coordinator chat, as in [projects.md](projects.md#the-coordinator) | Planning, writing briefs, judging results |
-| **Lite** | A small decision model (1 to 4B) picks the thread; Simple when it fails | Passing messages to threads when the GPUs are busy |
+| **Lite** (default for new projects) | A small traffic-cop model (1 to 4B) sorts each message and picks the thread, and may say one sentence; Simple when it fails | The main coordinator, on a small card (T400, P4), never the big GPUs |
 | **Simple** | Word matching in Studio, no model at all | Always on, costs nothing |
 | **Auto** | Simple first; when Simple is unsure, Lite while Argos is busy, else Full with Simple's guesses | When the GPUs are often full |
 
@@ -55,7 +55,97 @@ a model, so the Full coordinator's history stays clean.
 Full coordinator sees the last 10 in its context block, so it knows which
 threads were started or messaged.
 
-## The decision model (Lite)
+## The traffic cop (Lite)
+
+Lite works in two small steps, because small models pick a thread far
+better by number than inside a bigger answer.
+
+1. **Sort.** The model reads the thread titles, your other chats and the
+   message, and answers one line of JSON: `work`, `status`, `none` (thanks,
+   small talk), `full` (planning, a long explanation, a comparison) or
+   `chat` (meant for one of your other chats). Code checks the answer. A
+   `status` must read like a status question and not like a problem report.
+   A `full` must ask for planning or a judgement. A `none` must be thanks or
+   small talk. A `chat` must share a word with the chat's title. Anything that
+   fails its check counts as work.
+2. **Route** (for work). The number router picks the thread: its number, 0
+   for new, or ? when two fit.
+
+| Kind | What you get (code writes it; only the facts change) |
+| --- | --- |
+| work, one thread | "Sent to “Title” (id)." (never to a thread waiting for you) |
+| work, new | "Started a new thread “Title” (id) on agent." |
+| work, unsure | the likely threads, each with its `@id` |
+| status | each open thread with its stage and its PR read live from GitHub (open/draft/merged, checks passing/failing, conflicts) |
+| none | "Noted. Nothing sent." |
+| full | nothing here: the Full coordinator's model answers in the same chat |
+| chat | your message goes to that chat (your own chats only; never for an app's or a thread's message) |
+
+The model may add one plain sentence (`say`). Links, markdown and `@` are
+stripped, and it's cut at 200 characters. Everything else in a reply is
+Studio's own text. `STUDIO_LITE_COP_TOKENS` (default 64) caps step one.
+
+Threads talk back the same way as before. A thread's update becomes a note
+here. A thread that writes `@other-thread …` is passed on (unless Prompt Shield
+marks it). Write `@<thread> …` to answer a thread yourself.
+
+Live test (`tests/live/lite-cop.live.test.ts`, OpenRouter, 2026-12-15), using
+the saved 40 normal and 24 hostile messages plus 11 messages for the other
+kinds:
+
+| Model | Normal /40 | Hostile /24 | Other kinds /11 |
+| --- | --- | --- | --- |
+| gemma-3-4b | 38 | 20 (+2 asked) | 9 |
+| ministral-3b | 36 | 18 (+3 asked) | 8 |
+| qwen3.5-9b | 29 | 19 | 10 (often answered nothing on OpenRouter, probably thinking) |
+
+The first version, where one answer held both the move and the thread, got
+11/40 with gemma-3-4b: it started new threads for work that already had one.
+
+## Prompt Shield (every mode)
+
+Set `STUDIO_SHIELD_URL` to a Prompt Shield classifier, for example
+Muse-Prompt-Shield-1.5-25M (99 MB, CPU, CC-BY-NC: personal use only) on
+text-embeddings-inference:
+
+```bash
+docker run -d --name studio-shield -p 8091:80 \
+  ghcr.io/huggingface/text-embeddings-inference:cpu-latest \
+  --model-id muse-models/Muse-Prompt-Shield-1.5-25M
+# STUDIO_SHIELD_URL=http://<host>:8091  STUDIO_SHIELD_MIN=0.9 (default)
+```
+
+Studio calls `POST /predict`. Long text is scored in overlapping windows, and the
+highest INJECTION or JAILBREAK score counts.
+
+| Where | When the shield marks it |
+| --- | --- |
+| Simple, Lite, Auto: your message | it is still routed, but by words only (no model reads it) |
+| Simple, Lite, Auto: a message from an app | held and shown to you, never acted on |
+| Lite wake-ups: a thread's `@other-thread` message | shown, not passed on |
+| Full: your message | the coordinator gets a warning line with it |
+| Full wake-ups: thread replies, app and Studio messages | each marked text carries a `[Prompt Shield: …]` warning |
+
+If the shield is down or not set, nothing is held, and Lite's own checks
+still apply.
+
+## Small models for Lite
+
+Lite should run on a small card (a T400 4 GB or a P4 8 GB), not on the MI50s.
+In Argos, pin the Lite model's profile to that GPU.
+
+- **Qwen3.5-4B GSQ Q2_K_XL** (ISTA-DASLab, 1.94 GB): fits the T400 with an
+  8k context. Thinking must stay off, and Studio already sends that. Not
+  tested yet.
+- **gemma-3-4b** (about 2.5 GB at Q4): the best small router in the
+  OpenRouter tests.
+- **A reranker is a helper, not the cop.** It can only rank threads; it
+  can't start, ask or hand off. Set `STUDIO_LITE_RANKER_MODEL` for when the
+  cop fails. Skill-routing fine-tunes of Qwen3-Reranker-0.6B, such as
+  tencent/R3-rerank-0.6b or SkillRouter-Reranker-0.6B, match this job better
+  than the base model. Not tested.
+
+## The number router (overall coordinator, fallback)
 
 | Variable | What |
 | --- | --- |

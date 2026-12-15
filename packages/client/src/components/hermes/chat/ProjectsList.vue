@@ -107,7 +107,7 @@ const forgeOptions = computed(() => [
   { label: t('projects.forge.github'), value: 'github' },
   { label: t('projects.forge.home'), value: 'forge' },
 ])
-const projectForm = reactive({ show: false, editing: '' as string, name: '', folder: '', instructions: '', forge: '' as '' | 'github' | 'forge', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3 as number | null, coordinatorMode: 'full' as CoordinatorMode, liteModel: '', saving: false })
+const projectForm = reactive({ show: false, editing: '' as string, name: '', folder: '', instructions: '', forge: '' as '' | 'github' | 'forge', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3 as number | null, coordinatorMode: 'lite' as CoordinatorMode, liteModel: '', saving: false })
 const modeOptions = computed(() => (['full', 'lite', 'simple', 'auto'] as const).map(value => ({ label: t(`liteCoordinators.mode.${value}`), value })))
 
 // --- Lite coordinators: the overall chat and the switches (docs/lite-coordinators.md) ---
@@ -131,7 +131,7 @@ async function openOverall() {
 }
 
 function openNewProject() {
-  Object.assign(projectForm, { show: true, editing: '', name: '', folder: '', instructions: '', forge: '', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3, coordinatorMode: 'full', liteModel: '', saving: false })
+  Object.assign(projectForm, { show: true, editing: '', name: '', folder: '', instructions: '', forge: '', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3, coordinatorMode: 'lite', liteModel: '', saving: false })
 }
 
 function openEditProject(project: Project) {

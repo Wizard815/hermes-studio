@@ -3566,7 +3566,8 @@ export class ChatRunSocket {
   private async liteCoordinatorTurn(socket: Socket, sessionId: string, input: string, queueId?: string): Promise<boolean> {
     let reply: string | null = null
     try {
-      reply = await projectService().liteTurn(sessionId, input)
+      const user = socket.data.user as { id?: string | number | null; role?: string | null } | undefined
+      reply = await projectService().liteTurn(sessionId, input, user ? { id: user.id ?? null, role: user.role ?? null } : null)
     } catch (error) {
       reply = `Lite coordinator: ${error instanceof Error ? error.message : String(error)}`
     }
