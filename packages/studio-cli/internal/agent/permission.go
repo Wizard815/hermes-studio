@@ -424,7 +424,7 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 			Action string `json:"action"`
 		}
 		_ = json.Unmarshal(args, &a)
-		if a.Action == "chats" || a.Action == "read" {
+		if a.Action == "chats" || a.Action == "read" || a.Action == "projects" {
 			return Decision{Verdict: Allow} // looking at your own chats changes nothing
 		}
 	}

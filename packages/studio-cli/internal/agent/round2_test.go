@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/fakes"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
@@ -213,6 +214,12 @@ func fakeStudio(t *testing.T, seen *[]string) *httptest.Server {
 			fmt.Fprint(w, `{"chat":{"id":"c1","title":"Fix the fan curve"},"messages":[{"role":"assistant","text":"The curve is in fans.yaml."}]}`)
 		case "/api/studio/chats/messages/ask":
 			fmt.Fprint(w, `{"ok":true,"title":"Fix the fan curve","reply":"Fans are at 40%."}`)
+		case "/api/studio/projects":
+			fmt.Fprint(w, `{"projects":[{"id":"p1","name":"Homelab","coordinatorSessionId":"s1"}]}`)
+		case "/api/studio/peers":
+			fmt.Fprint(w, `{"peers":[]}`)
+		case "/api/studio/projects/Homelab/message":
+			fmt.Fprint(w, `{"queued":true}`)
 		case "/api/studio/orb/work":
 			fmt.Fprint(w, `{"work":{"sessionId":"c9","title":"Check the NAS","status":"running"}}`)
 		default:
@@ -282,5 +289,81 @@ func TestAgent_NoStudioNoTool(t *testing.T) {
 	a, _ := newAgent(t, testConfig(t, m.URL), Hooks{})
 	if a.tool("studio") != nil {
 		t.Fatal("no Studio address, no studio tool")
+	}
+}
+
+func TestAgent_StudioProjectsAreFreeToListButTellingACoordinatorAsks(t *testing.T) {
+	var seen []string
+	srv := fakeStudio(t, &seen)
+	calls := fakes.Reply{Calls: []fakes.Call{{Name: "studio", Args: `{"action":"projects"}`}, {Name: "studio", Args: `{"action":"tell","project":"Homelab","text":"the fan test passed"}`}}}
+	m := fakes.NewModel(calls, fakes.Reply{Text: "Done."})
+	defer m.Close()
+	cfg := testConfig(t, m.URL)
+	t.Setenv("STUDIO_TOKEN", "studio-secret")
+	cfg.Studio.URL = srv.URL
+	a, _ := newAgent(t, cfg, Hooks{})
+	if _, err := a.Run(context.Background(), llm.Message{Role: "user", Content: "tell the homelab coordinator"}); err != nil {
+		t.Fatal(err)
+	}
+	res := toolResults(a.Messages)
+	if !strings.Contains(res[0], "p1  Homelab  [coordinator]") {
+		t.Fatalf("projects: %q", res[0])
+	}
+	if !strings.Contains(res[1], "Not run") || strings.Contains(strings.Join(seen, "\n"), "/message") {
+		t.Fatalf("a note to a coordinator wakes a model on Studio, so it needs a Yes: %q %v", res[1], seen)
+	}
+
+	m2 := fakes.NewModel(calls, fakes.Reply{Text: "Done."})
+	defer m2.Close()
+	cfg2 := testConfig(t, m2.URL)
+	t.Setenv("STUDIO_TOKEN", "studio-secret")
+	cfg2.Studio.URL = srv.URL
+	b, _ := newAgent(t, cfg2, Hooks{Ask: func(ctx context.Context, q Question) Answer { return Answer{Allow: true} }})
+	if _, err := b.Run(context.Background(), llm.Message{Role: "user", Content: "tell the homelab coordinator"}); err != nil {
+		t.Fatal(err)
+	}
+	if res := toolResults(b.Messages); !strings.Contains(res[1], "Left for the coordinator of Homelab") {
+		t.Fatalf("tell: %q", res[1])
+	}
+	if last := seen[len(seen)-1]; !strings.Contains(last, "/api/studio/projects/Homelab/message") || !strings.Contains(last, "the fan test passed") || !strings.Contains(last, "Studio-cli (") {
+		t.Fatalf("sent: %s", last)
+	}
+}
+
+func TestAgent_EffortAndCompactLevelComeFromSettings(t *testing.T) {
+	m := fakes.NewModel(fakes.Reply{Text: "hi"}, fakes.Reply{Text: "hi"}, fakes.Reply{Text: "hi"})
+	defer m.Close()
+	cfg := testConfig(t, m.URL)
+	cfg.Effort = "low"
+	a, _ := newAgent(t, cfg, Hooks{})
+	say := func() any {
+		if _, err := a.Run(context.Background(), llm.Message{Role: "user", Content: "hello"}); err != nil {
+			t.Fatal(err)
+		}
+		reqs := m.Seen()
+		return reqs[len(reqs)-1]["reasoning_effort"]
+	}
+	if got := say(); got != "low" {
+		t.Errorf("config effort: %v", got)
+	}
+	a.Effort = "high"
+	if got := say(); got != "high" {
+		t.Errorf("chat effort: %v", got)
+	}
+	a.Effort = "off"
+	if got := say(); got != nil {
+		t.Errorf("off should send nothing: %v", got)
+	}
+	for in, want := range map[int]int{0: 80, 10: 50, 70: 70, 99: 95} {
+		cfg.CompactAt = in
+		if got := cfg.CompactPercent(); got != want {
+			t.Errorf("compact_at %d: %d, want %d", in, got, want)
+		}
+	}
+	if !strings.Contains(a.Meter(), "shorten  at 95% full") {
+		t.Errorf("meter: %s", a.Meter())
+	}
+	if Speed(3, time.Second) != "" || Speed(120, 2*time.Second) != "60 tok/s" || Speed(15, 2*time.Second) != "7.5 tok/s" {
+		t.Errorf("speed: %q %q", Speed(120, 2*time.Second), Speed(15, 2*time.Second))
 	}
 }

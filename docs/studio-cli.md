@@ -63,11 +63,14 @@ In the chat:
 | `/mode ask\|edits\|full\|plan` | what needs your Yes (below) |
 | `/trust` | the auditor flagged something and you checked it: stop asking before every change |
 | `/tools`, `/mcp`, `/skills` | what the model has |
+| `/thinking off\|lite\|full` | how much of the model's thinking you see: none, the first lines (default), all of it |
+| `/effort low\|medium\|high\|max` | how hard the model thinks (`reasoning_effort`); `off` sends nothing. Also `minimal`, `xhigh`. A server that doesn't know a level says so |
+| `/compact at 70` | shorten the chat by itself at 70% full (50 to 95; default 80) |
 | `/theme`, `/theme forest` | list the colour themes with a sample; pick one and keep it |
-| `/compact`, `/context` | shorten the chat now; how full the context is, tokens used and cached |
+| `/compact`, `/context` | shorten the chat now; how full the context is, tokens in and out, cached share, cost, speed in tokens per second |
 | `/resume [id]` | saved chats for this folder |
 | `/ctx save\|restore\|list [name]` | Argos saved contexts, the same saves as Studio's `/ctx` ([saved-context.md](saved-context.md)) |
-| `/image path` or `@path.png` in a message | attach a picture |
+| `/image path`, `@path.png` in a message, or drop the file on the terminal | attach a picture (png, jpg, gif, webp, bmp). Other dropped files stay as a path the model can open with its tools |
 | `/init` | have the model write `AGENTS.md` for the folder |
 | `!command` | run a command yourself; the model sees the output |
 | `/name words` | your own commands: Markdown files in `.studio/commands/` or `~/.studio-cli/commands/` (`.claude/commands` is read too); `$ARGUMENTS` is filled in |
@@ -393,7 +396,25 @@ studio-cli studio chats
 studio-cli studio read <chat-id>
 studio-cli studio ask <chat-id> "what did you change in fans.yaml?"
 studio-cli studio start "rebuild the studio image and tell me the tag" "Rebuild"
+studio-cli studio projects
+studio-cli studio tell Homelab "the fan test passed on codebox"
+studio-cli studio tell q9@Codebox "rerun last night's Argos tests"
 ```
+
+**Projects and coordinators.** `projects` lists the projects on your Studio
+and the ones paired Studios share with it (written `id@studio`). `tell` leaves
+a note for a project's coordinator: here by id or name, on a paired Studio as
+`id@studio`. The model has both as actions of the `studio` tool; `tell` needs
+your Yes like `ask` does, because it wakes a model on Studio.
+
+- A note is queued, not answered. The coordinator reads it when it next wakes
+  and acts in its own project. Read that chat later to see what it did.
+- Projects are for super admins: another token gets "this token isn't one".
+- A project with no coordinator chat refuses the note (409).
+- A paired Studio only takes notes for projects it shares, and it must be
+  approved on your Studio first.
+- 4000 characters at most. Put more in a file and name the file.
+
 
 - The chat on Studio sees the message as coming from
   `studio-cli@<this machine> (outside Studio)` and treats it as data, like a
@@ -570,6 +591,9 @@ holds `sessions/` and `skills/`):
   "argos_priority": "",
   "search_url": "",
   "compact": "",
+  "effort": "",
+  "thinking": "lite",
+  "compact_at": 80,
   "theme": "forest",
   "colors": { "accent": "#7fa650" },
   "loop_cut": true,
@@ -584,6 +608,12 @@ holds `sessions/` and `skills/`):
   into a digest and the chat carries on (see "Long chats"). `/compact` does it
   now; `/context` shows how full it is. The usual advice for local models
   holds: give the model at least 64,000 tokens of context if the card has room.
+- `effort`: the thinking level sent to the model server (`minimal`, `low`,
+  `medium`, `high`, `xhigh`, `max`); empty sends nothing. `/effort` changes it
+  for one chat, `STUDIO_CLI_EFFORT` for one run.
+- `thinking`: `off`, `lite` or `full`: how much thinking the screen shows.
+- `compact_at`: how full the context gets, in percent, before the chat is
+  shortened (50 to 95).
 - `theme`: one of twelve. `default` (your terminal's own colours), `light`
   (for a pale terminal), `dark`, `forest`, `meadow`, `autumn`, `ocean`, `frost`,
   `desert`, `castle`, `dungeon`, `tavern`. `/theme` shows them; `STUDIO_CLI_THEME` sets one for

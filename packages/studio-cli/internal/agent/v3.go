@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -64,7 +65,36 @@ func (a *Agent) stats(turn int) meter.Stats {
 }
 
 // Meter is the full meter, for /context.
-func (a *Agent) Meter() string { return meter.Full(a.stats(a.Turns)) }
+func (a *Agent) Meter() string {
+	s := meter.Full(a.stats(a.Turns))
+	if v := Speed(a.GenTokens, a.GenTime); v != "" {
+		s += "\nspeed    " + v
+	}
+	return s + fmt.Sprintf("\nshorten  at %d%% full", a.Cfg.CompactPercent())
+}
+
+// EffortNow is the thinking level sent with a request: this chat's, else the config's.
+func (a *Agent) EffortNow() string {
+	if a.Effort != "" {
+		if a.Effort == "off" {
+			return ""
+		}
+		return a.Effort
+	}
+	return a.Cfg.Effort
+}
+
+// Speed writes tokens over time as "42 tok/s", or "" when there is too little to say.
+func Speed(tokens int, d time.Duration) string {
+	if tokens < 5 || d < 200*time.Millisecond {
+		return ""
+	}
+	v := float64(tokens) / d.Seconds()
+	if v < 10 {
+		return fmt.Sprintf("%.1f tok/s", v)
+	}
+	return fmt.Sprintf("%.0f tok/s", v)
+}
 
 // compactFast folds a.Messages[1:cut] into a digest built by code. The
 // folded turns go to the archive first, so recall can still read them.
@@ -326,7 +356,7 @@ func (a *Agent) lastWords(ctx context.Context) string {
 	msgs := append(append([]llm.Message{}, a.Messages...), ask)
 	cctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
-	msg, usage, err := a.Client.Chat(cctx, llm.Request{Model: a.Model, Messages: msgs, MaxTokens: 600, Effort: a.Effort}, llm.Events{Text: a.Hooks.Text})
+	msg, usage, err := a.Client.Chat(cctx, llm.Request{Model: a.Model, Messages: msgs, MaxTokens: 600, Effort: a.EffortNow()}, llm.Events{Text: a.Hooks.Text})
 	a.Total.Prompt += usage.Prompt
 	a.Total.Completion += usage.Completion
 	a.Total.Cost += usage.Cost

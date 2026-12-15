@@ -2,6 +2,11 @@ package ui
 
 import (
 	"bytes"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/agent"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
+	"os"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -57,4 +62,67 @@ func TestUI_NoColourMeansNoCodes(t *testing.T) {
 	if got := r.gold("x"); got != "\x1b[38;5;178mx\x1b[0m" {
 		t.Errorf("got %q", got)
 	}
+}
+
+func TestUI_LiteThinkingShowsTheStartOnly(t *testing.T) {
+	out := &bytes.Buffer{}
+	r := &REPL{Out: out, think: "lite"}
+	h := r.Hooks()
+	h.Reasoning("\n\nThe user wants the tests fixed.\n")
+	h.Reasoning("First I read the file.\nThen I run them.\nThen more.\nAnd more.")
+	h.Reasoning(strings.Repeat("x", 2000))
+	h.Text("Done.")
+	got := out.String()
+	if !strings.HasPrefix(got, "✻ The user wants the tests fixed.\nFirst I read the file.\nThen I run them. …\n") || !strings.HasSuffix(got, "Done.") || strings.Contains(got, "xxx") {
+		t.Errorf("lite: %q", got)
+	}
+
+	out.Reset()
+	r = &REPL{Out: out, think: "lite"}
+	r.Hooks().Reasoning(strings.Repeat("y", 1000))
+	if n := strings.Count(out.String(), "y"); n != liteChars {
+		t.Errorf("one long line: %d characters shown", n)
+	}
+
+	out.Reset()
+	r = &REPL{Out: out, think: "off"}
+	r.Hooks().Reasoning("secret plan")
+	r.Hooks().Text("Hi.")
+	if out.String() != "Hi." {
+		t.Errorf("off: %q", out.String())
+	}
+
+	out.Reset()
+	r = &REPL{Out: out, think: "full"}
+	r.Hooks().Reasoning("all of it\nevery line\nto the end\nreally")
+	if !strings.Contains(out.String(), "really") {
+		t.Errorf("full: %q", out.String())
+	}
+}
+
+func TestUI_DroppedPicturesAreAttached(t *testing.T) {
+	if got, want := dropWords(`look 'at this/my shot.png' and "b c.jpg" plus d\ e.png @f.png`), []string{"look", "at this/my shot.png", "and", "b c.jpg", "plus", "d e.png", "@f.png"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("words: %q", got)
+	}
+	dir := t.TempDir()
+	spaced := filepath.Join(dir, "my shot.png")
+	plain := filepath.Join(dir, "plain.png")
+	notes := filepath.Join(dir, "notes.txt")
+	for _, p := range []string{spaced, plain, notes} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := replIn(t, dir)
+	line := "what is this '" + spaced + "' and file://" + plain + " and " + notes + " and plain.png and @plain.png"
+	_, got := r.attachments(line)
+	// A bare word is not a path (it needs a slash or an @), and a text file is no picture.
+	if want := []string{spaced, plain}; !reflect.DeepEqual(got, want) {
+		t.Errorf("attached %q, want %q", got, want)
+	}
+}
+
+func replIn(t *testing.T, dir string) *REPL {
+	t.Helper()
+	return &REPL{Out: &bytes.Buffer{}, A: &agent.Agent{Env: tools.NewEnv(dir, dir, 10)}}
 }

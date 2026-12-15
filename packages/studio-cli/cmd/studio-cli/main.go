@@ -33,7 +33,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.3.2"
+var version = "0.3.3"
 
 const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
 
@@ -50,6 +50,7 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
   studio-cli mcp list | tools <server> | call <server> <tool> '<json>'
   studio-cli skills add <git-url|folder> | list | remove <pack>   skill packs (superpowers, Anthropic's skills …)
   studio-cli studio chats | read <chat> | ask <chat> "text" | start "text"   your Hermes Studio's chats
+  studio-cli studio projects | tell <project>[@<studio>] "text"   its projects; a note for a project's coordinator
   studio-cli acp                  speak the Agent Client Protocol on stdin/stdout (Hermes Studio, Zed)
 
 Flags
@@ -518,7 +519,7 @@ func studioCmd(args []string) {
 		}
 	}
 	var out string
-	need(1, `chats | read <chat> | ask <chat> "text" | start "text" [title]`)
+	need(1, `chats | read <chat> | ask <chat> "text" | start "text" [title] | projects | tell <project>[@<studio>] "text"`)
 	switch args[0] {
 	case "chats":
 		folder := ""
@@ -539,8 +540,13 @@ func studioCmd(args []string) {
 			title = args[2]
 		}
 		out, err = c.Start(ctx, title, args[1], "", "", "")
+	case "projects":
+		out, err = c.Projects(ctx)
+	case "tell":
+		need(3, `tell <project>[@<studio>] "text"`)
+		out, err = c.Tell(ctx, args[1], strings.Join(args[2:], " "))
 	default:
-		fatal(errors.New(`studio-cli studio: chats, read, ask or start`))
+		fatal(errors.New(`studio-cli studio: chats, read, ask, start, projects or tell`))
 	}
 	if err != nil {
 		fatal(err)

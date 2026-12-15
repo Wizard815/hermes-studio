@@ -73,13 +73,16 @@ type Agent struct {
 	Tools    []*tools.Tool
 	MCP      map[string]*mcp.Client
 	Total    llm.Usage
-	Turns    int // model calls this run
-	Studio   *studio.Client
-	Shield   *guard.Shield
-	last     int // tokens in the last prompt + answer
-	sub      bool
-	extra    string
-	guardOff bool // the auditor failed once; said once
+	// GenTokens and GenTime are what the model wrote and how long the writing took, for tokens per second.
+	GenTokens int
+	GenTime   time.Duration
+	Turns     int // model calls this run
+	Studio    *studio.Client
+	Shield    *guard.Shield
+	last      int // tokens in the last prompt + answer
+	sub       bool
+	extra     string
+	guardOff  bool // the auditor failed once; said once
 
 	HookRunner *hooks.Runner     // the user's hooks.d programs
 	MCPFrom    map[string]string // server name -> "Studio" when it came through Studio's gateway
@@ -482,7 +485,7 @@ func (a *Agent) run(ctx context.Context, user llm.Message) (string, error) {
 			sum := a.lastWords(ctx)
 			return sum, fmt.Errorf("stopped after %d model turns without a final answer. Say \"continue\" to keep going, or raise max_turns", a.Cfg.MaxTurns)
 		}
-		if a.ContextUsed() > a.Cfg.ContextTokens*8/10 {
+		if a.ContextUsed() > a.Cfg.ContextTokens*a.Cfg.CompactPercent()/100 {
 			if err := a.Compact(ctx, false); err != nil && ctx.Err() == nil {
 				a.note("couldn't shorten the chat: %v", err)
 			}
@@ -511,8 +514,34 @@ func (a *Agent) run(ctx context.Context, user llm.Message) (string, error) {
 					}
 				}
 			}
-			msg, usage, err = a.Client.Chat(cctx, llm.Request{Model: a.Model, Messages: a.Messages, Tools: a.defs(), MaxTokens: a.Cfg.MaxTokens, Effort: a.Effort}, ev)
+			began, first := time.Now(), time.Time{}
+			text, think := ev.Text, ev.Reasoning
+			ev.Text = func(s string) {
+				if first.IsZero() {
+					first = time.Now()
+				}
+				if text != nil {
+					text(s)
+				}
+			}
+			ev.Reasoning = func(s string) {
+				if first.IsZero() {
+					first = time.Now()
+				}
+				if think != nil {
+					think(s)
+				}
+			}
+			msg, usage, err = a.Client.Chat(cctx, llm.Request{Model: a.Model, Messages: a.Messages, Tools: a.defs(), MaxTokens: a.Cfg.MaxTokens, Effort: a.EffortNow()}, ev)
 			stopStream(nil)
+			if err == nil && usage.Completion > 0 {
+				// Speed is counted from the first word the model sent, so reading the prompt is left out when the server streams.
+				if first.IsZero() {
+					first = began
+				}
+				a.GenTokens += usage.Completion
+				a.GenTime += time.Since(first)
+			}
 			if err == nil || ctx.Err() != nil || try >= 2 || !transient(err) || msg.Content != "" || (watch != nil && watch.hit) {
 				break
 			}
@@ -812,6 +841,7 @@ func (a *Agent) studioTool() *tools.Tool {
 	type in struct {
 		Action    string `json:"action"`
 		Chat      string `json:"chat"`
+		Project   string `json:"project"`
 		Text      string `json:"text"`
 		Title     string `json:"title"`
 		Folder    string `json:"folder"`
@@ -824,12 +854,12 @@ func (a *Agent) studioTool() *tools.Tool {
 	return &tools.Tool{
 		Kind: tools.KindMCP,
 		Def: llm.ToolDef{Name: "studio",
-			Description: "The user's Hermes Studio (it may be on another machine). action \"chats\": list their chats (optional folder). \"read\": a chat's latest messages and notes, nothing runs (chat = id, last = how many). \"ask\": send text to a chat and wait for that chat's own agent to answer, on the Studio machine (use it to get work done or looked up there). \"start\": open a new chat there with text as its first message (optional title, agent, workspace folder on the Studio machine, profile); read it later for the result.",
-			Schema:      json.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["chats","read","ask","start"]},"chat":{"type":"string"},"text":{"type":"string"},"title":{"type":"string"},"folder":{"type":"string"},"agent":{"type":"string"},"workspace":{"type":"string"},"profile":{"type":"string"},"last":{"type":"integer"},"timeout_s":{"type":"integer"}},"required":["action"]}`)},
+			Description: "The user's Hermes Studio (it may be on another machine). action \"chats\": list their chats (optional folder). \"read\": a chat's latest messages and notes, nothing runs (chat = id, last = how many). \"ask\": send text to a chat and wait for that chat's own agent to answer, on the Studio machine (use it to get work done or looked up there). \"start\": open a new chat there with text as its first message (optional title, agent, workspace folder on the Studio machine, profile); read it later for the result. \"projects\": list Studio's projects, and the projects paired Studios share (written id@studio). \"tell\": leave text for a project's coordinator (project = id, name or id@studio); it is queued, the coordinator answers in its own project and not here, so use it to report or hand over, not to ask and wait.",
+			Schema:      json.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["chats","read","ask","start","projects","tell"]},"chat":{"type":"string"},"project":{"type":"string"},"text":{"type":"string"},"title":{"type":"string"},"folder":{"type":"string"},"agent":{"type":"string"},"workspace":{"type":"string"},"profile":{"type":"string"},"last":{"type":"integer"},"timeout_s":{"type":"integer"}},"required":["action"]}`)},
 		Summary: func(args json.RawMessage) string {
 			var x in
 			_ = json.Unmarshal(args, &x)
-			return strings.TrimSpace(x.Action + " " + x.Chat + " " + tools.Clip(x.Text, 120))
+			return strings.TrimSpace(x.Action + " " + x.Chat + x.Project + " " + tools.Clip(x.Text, 120))
 		},
 		Run: func(ctx context.Context, args json.RawMessage) tools.Result {
 			var x in
@@ -853,8 +883,12 @@ func (a *Agent) studioTool() *tools.Tool {
 					return tools.Errorf("start needs text: the new chat's first message")
 				}
 				out, err = a.Studio.Start(ctx, x.Title, x.Text, x.Agent, x.Workspace, x.Profile)
+			case "projects":
+				out, err = a.Studio.Projects(ctx)
+			case "tell":
+				out, err = a.Studio.Tell(ctx, x.Project, x.Text)
 			default:
-				return tools.Errorf("action is chats, read, ask or start")
+				return tools.Errorf("action is chats, read, ask, start, projects or tell")
 			}
 			if err != nil {
 				return tools.Errorf("%v", err)
@@ -1004,7 +1038,7 @@ func (a *Agent) taskTool() *tools.Tool {
 			if err := json.Unmarshal(args, &x); err != nil || strings.TrimSpace(x.Prompt) == "" {
 				return tools.Errorf("prompt is empty")
 			}
-			sub := &Agent{Cfg: a.Cfg, Client: a.Client, Model: a.Model, Policy: a.Policy, MCP: a.MCP, sub: true, Effort: a.Effort}
+			sub := &Agent{Cfg: a.Cfg, Client: a.Client, Model: a.Model, Policy: a.Policy, MCP: a.MCP, sub: true, Effort: a.EffortNow()}
 			sub.Env = tools.NewEnv(a.Env.Cwd(), a.Env.TmpDir, a.Cfg.BashTimeout)
 			sub.Env.Box, sub.Studio, sub.Shield = a.Env.Box, a.Studio, a.Shield
 			sub.Hooks = Hooks{Ask: a.Hooks.Ask, Note: a.Hooks.Note,

@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
@@ -21,6 +22,7 @@ import (
 	"golang.org/x/term"
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/agent"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 )
@@ -30,19 +32,21 @@ var Version = "dev"
 
 // REPL is one interactive chat.
 type REPL struct {
-	A        *agent.Agent
-	Out      io.Writer
-	color    bool
-	tty      bool
-	fd       int
-	term     *term.Terminal
-	thinking bool // show the model's thinking in full
-	mu       sync.Mutex
-	col      int  // 0 when the cursor is at the start of a line
-	inThink  bool // a thinking block is open
-	started  time.Time
-	pending  []string // pictures for the next message
-	th       Theme
+	A       *agent.Agent
+	Out     io.Writer
+	color   bool
+	tty     bool
+	fd      int
+	term    *term.Terminal
+	think   string // how much thinking to show: off, lite, full
+	thinkN  int    // lite: characters of this thinking block shown so far
+	thinkNL int    // lite: lines of it shown so far
+	mu      sync.Mutex
+	col     int  // 0 when the cursor is at the start of a line
+	inThink bool // a thinking block is open
+	started time.Time
+	pending []string // pictures for the next message
+	th      Theme
 }
 
 // New makes the screen and wires the agent's hooks to it.
@@ -55,6 +59,10 @@ func New(a *agent.Agent) *REPL {
 		fmt.Fprintln(os.Stderr, "theme: "+err.Error()+". Using the default.")
 	}
 	r.th = th
+	r.think = a.Cfg.Thinking
+	if r.think != "off" && r.think != "full" {
+		r.think = "lite"
+	}
 	a.Hooks = r.Hooks()
 	return r
 }
@@ -92,10 +100,37 @@ func (r *REPL) freshLine() {
 func (r *REPL) endThink() {
 	if r.inThink {
 		r.inThink = false
-		if r.thinking {
+		if r.think != "off" {
 			r.freshLine()
 		}
 	}
+}
+
+// Lite thinking shows this much of each thinking block, then "…".
+const liteChars, liteLines = 320, 3
+
+// liteThink returns the part of s that still fits in the lite view.
+func (r *REPL) liteThink(s string) string {
+	if r.thinkN < 0 {
+		return ""
+	}
+	var b strings.Builder
+	for _, c := range s {
+		if c == '\n' && (r.thinkN == 0 || r.col == 0 && b.Len() == 0) {
+			continue // no blank lines at the start
+		}
+		if c == '\n' {
+			r.thinkNL++
+		}
+		if r.thinkN >= liteChars || r.thinkNL >= liteLines {
+			b.WriteString(" …")
+			r.thinkN = -1
+			break
+		}
+		b.WriteRune(c)
+		r.thinkN++
+	}
+	return b.String()
 }
 
 // Hooks are the agent callbacks that draw on this screen.
@@ -113,12 +148,16 @@ func (r *REPL) Hooks() agent.Hooks {
 			if !r.inThink {
 				r.inThink = true
 				r.freshLine()
-				if !r.thinking {
-					r.write(r.dim("✻ thinking…") + "\n")
+				r.thinkN, r.thinkNL = 0, 0
+				if r.think != "off" {
+					r.write(r.dim("✻ "))
 				}
 			}
-			if r.thinking {
+			switch r.think {
+			case "full":
 				r.write(r.dim(s))
+			case "lite":
+				r.write(r.dim(r.liteThink(s)))
 			}
 		},
 		TextDone: func() {
@@ -394,15 +433,64 @@ func (r *REPL) Loop(first string, images []string) error {
 	}
 }
 
-// attachments pulls @picture paths out of a line.
+// dropWords splits a line the way a shell would, enough for what terminals
+// paste when a file is dropped on them: 'quoted paths', "quoted paths" and
+// escaped\ spaces.
+func dropWords(line string) []string {
+	var out []string
+	var b strings.Builder
+	quote, esc, has := rune(0), false, false
+	for _, c := range line {
+		switch {
+		case esc:
+			b.WriteRune(c)
+			esc = false
+		case c == '\\' && quote != '\'':
+			esc, has = true, true
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			} else {
+				b.WriteRune(c)
+			}
+		case c == '\'' || c == '"':
+			quote, has = c, true
+		case c == ' ' || c == '\t' || c == '\n':
+			if has {
+				out = append(out, b.String())
+				b.Reset()
+				has = false
+			}
+		default:
+			b.WriteRune(c)
+			has = true
+		}
+	}
+	if has {
+		out = append(out, b.String())
+	}
+	return out
+}
+
+// attachments finds pictures in a line: @picture paths, and paths a terminal pasted when a file was dropped on it.
 func (r *REPL) attachments(line string) (string, []string) {
 	var images []string
-	for _, f := range strings.Fields(line) {
-		if !strings.HasPrefix(f, "@") || len(f) < 2 {
+	seen := map[string]bool{}
+	for _, f := range dropWords(line) {
+		at := strings.HasPrefix(f, "@")
+		f = strings.TrimPrefix(strings.TrimPrefix(f, "@"), "file://")
+		// Without the @, only something that is clearly a path counts: a file dropped on the terminal.
+		if len(f) < 2 || (!at && !strings.ContainsAny(f, "/\\")) {
 			continue
 		}
-		p := r.A.Env.Abs(strings.TrimRight(f[1:], ",.;:"))
-		if st, err := os.Stat(p); err == nil && !st.IsDir() && tools.IsImagePath(p) {
+		if strings.HasPrefix(f, "~/") {
+			if home, err := os.UserHomeDir(); err == nil {
+				f = filepath.Join(home, f[2:])
+			}
+		}
+		p := r.A.Env.Abs(strings.TrimRight(f, ",.;:"))
+		if st, err := os.Stat(p); err == nil && !st.IsDir() && tools.IsImagePath(p) && !seen[p] {
+			seen[p] = true
 			images = append(images, p)
 		}
 	}
@@ -423,6 +511,7 @@ func (r *REPL) turn(msg llm.Message) {
 		}
 	}()
 	start := time.Now()
+	tok0, time0 := r.A.GenTokens, r.A.GenTime
 	fmt.Fprintln(r.Out)
 	_, err := r.A.Run(ctx, msg)
 	close(done)
@@ -439,6 +528,9 @@ func (r *REPL) turn(msg llm.Message) {
 		fmt.Fprintln(r.Out, r.red(err.Error()))
 	}
 	status := fmt.Sprintf("%s · context %s of %s · %s", r.A.Model, kilo(r.A.ContextUsed()), kilo(r.A.Cfg.ContextTokens), time.Since(start).Round(100*time.Millisecond))
+	if v := agent.Speed(r.A.GenTokens-tok0, r.A.GenTime-time0); v != "" {
+		status += " · " + v
+	}
 	if r.A.Total.Cost > 0 {
 		status += " · " + meter.Money(r.A.Total.Cost)
 	}
@@ -505,12 +597,13 @@ const helpText = `Commands
   /trust              the auditor flagged something and you checked it: stop asking before every change
   /tools              the model's tools           /mcp     the house's MCP servers
   /skills             skills the model can read
-  /compact            summarise the chat to free room
-  /context            how full the context is
+  /compact            shorten the chat now to free room   /compact at 70   shorten by itself at 70% full
+  /context            how full the context is, tokens in and out, cost, speed
   /resume [id]        list saved chats here, or open one
   /ctx save|restore|list [name]   Argos saved contexts (prompt cache by name)
-  /image path         attach a picture to your next message (or write @path in it)
-  /thinking           show or hide the model's thinking
+  /image path         attach a picture to your next message (or write @path, or drop the file on the terminal)
+  /thinking [off|lite|full]   how much of the model's thinking you see
+  /effort [off|low|medium|high|max …]   how hard the model thinks (reasoning_effort)
   /theme [name]       colours: list the 12 themes, or pick one (forest, castle, light, dark …)
   /cd path            change the working folder
   /init               have the model write AGENTS.md for this folder
@@ -637,6 +730,20 @@ func (r *REPL) command(line string) (string, bool) {
 			say("  %-22s %s", s.Name, r.dim(clipLine(s.Description, 100)))
 		}
 	case "compact":
+		if at, ok := strings.CutPrefix(rest, "at"); ok {
+			n, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(at), "%"))
+			if err != nil || n < 50 || n > 95 {
+				say("%s", r.red("Use /compact at 50 to 95: how full the context gets, in percent, before the chat is shortened. Now "+strconv.Itoa(a.Cfg.CompactPercent())+"."))
+				break
+			}
+			a.Cfg.CompactAt = n
+			if err := a.Cfg.SetKey("compact_at", n); err != nil {
+				say("%s", r.red("On for this chat, but could not be saved: "+err.Error()))
+				break
+			}
+			say("The chat is now shortened when the context is %d%% full.", n)
+			break
+		}
 		before := a.ContextUsed()
 		if err := a.Compact(context.Background(), true); err != nil {
 			say("%s", r.red(err.Error()))
@@ -668,8 +775,40 @@ func (r *REPL) command(line string) (string, bool) {
 	case "ctx":
 		r.savedContext(rest)
 	case "thinking":
-		r.thinking = !r.thinking
-		say("Thinking is %s.", map[bool]string{true: "shown", false: "hidden"}[r.thinking])
+		switch rest {
+		case "":
+			say("Thinking shown: %s  (off: none · lite: the first lines · full: all of it). Thinking level sent to the model: /effort.", r.think)
+		case "off", "lite", "full":
+			r.think = rest
+			a.Cfg.Thinking = rest
+			if err := a.Cfg.SetKey("thinking", rest); err != nil {
+				say("%s", r.red("On for this chat, but could not be saved: "+err.Error()))
+				break
+			}
+			say("Thinking shown: %s.", rest)
+		case "on", "normal":
+			r.think = "full"
+			say("Thinking shown: full.")
+		default:
+			say("%s", r.red("Use /thinking off, lite or full."))
+		}
+	case "effort":
+		switch {
+		case rest == "":
+			now := a.EffortNow()
+			if now == "" {
+				now = "the model's own (nothing sent)"
+			}
+			say("Thinking level: %s. Levels: off, %s. Not every model takes every level; a server that refuses one says so.", now, strings.Join(config.Efforts, ", "))
+		case rest == "off":
+			a.Effort = "off"
+			say("Thinking level: nothing sent; the model uses its own.")
+		case config.ValidEffort(rest):
+			a.Effort = rest
+			say("Thinking level is now %s for this chat. Keep it: \"effort\": \"%s\" in %s.", rest, rest, a.Cfg.Path)
+		default:
+			say("%s", r.red("Levels are off, "+strings.Join(config.Efforts, ", ")+"."))
+		}
 	case "cd":
 		dir := a.Env.Abs(rest)
 		if st, err := os.Stat(dir); err != nil || !st.IsDir() {

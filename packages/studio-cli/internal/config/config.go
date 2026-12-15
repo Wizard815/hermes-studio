@@ -142,8 +142,14 @@ type Config struct {
 	Homelab    *bool    `json:"homelab,omitempty"` // false: don't add Studio, Radio Tower, Workshop from env
 	// Theme: one of ui.Themes (default, light, dark, forest, castle …). Colors overrides parts of it
 	// (title, accent, prompt, warn, dim) with "#rrggbb" or a 0-255 colour number.
-	Theme  string            `json:"theme,omitempty"`
-	Colors map[string]string `json:"colors,omitempty"`
+	// Effort is sent to the model server as reasoning_effort: minimal, low, medium, high, xhigh or max. Empty sends nothing.
+	Effort string `json:"effort,omitempty"`
+	// Thinking: how much of the model's thinking the screen shows: off, lite (the first lines, default) or full.
+	Thinking string `json:"thinking,omitempty"`
+	// CompactAt: the chat is shortened when the context is this full, in percent (50 to 95, default 80).
+	CompactAt int               `json:"compact_at,omitempty"`
+	Theme     string            `json:"theme,omitempty"`
+	Colors    map[string]string `json:"colors,omitempty"`
 
 	Home string `json:"-"`
 	Path string `json:"-"`
@@ -228,6 +234,9 @@ func (c *Config) env() {
 	}
 	if m := os.Getenv("STUDIO_CLI_MODE"); m != "" {
 		c.Mode = m
+	}
+	if e := os.Getenv("STUDIO_CLI_EFFORT"); e != "" {
+		c.Effort = e
 	}
 	if t := os.Getenv("STUDIO_CLI_THEME"); t != "" {
 		c.Theme = t
@@ -378,6 +387,35 @@ func (c *Config) Save() error {
 		return err
 	}
 	return os.WriteFile(c.Path, append(raw, '\n'), 0o600)
+}
+
+// Efforts are the thinking levels a model server may take as reasoning_effort.
+var Efforts = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
+
+// ValidEffort reports whether e is a level (or empty: send nothing).
+func ValidEffort(e string) bool {
+	if e == "" {
+		return true
+	}
+	for _, x := range Efforts {
+		if x == e {
+			return true
+		}
+	}
+	return false
+}
+
+// CompactPercent is where the chat gets shortened: compact_at kept within 50 to 95, 80 when unset.
+func (c *Config) CompactPercent() int {
+	switch {
+	case c.CompactAt == 0:
+		return 80
+	case c.CompactAt < 50:
+		return 50
+	case c.CompactAt > 95:
+		return 95
+	}
+	return c.CompactAt
 }
 
 // SetKey changes one top-level setting in the config file and leaves the rest
