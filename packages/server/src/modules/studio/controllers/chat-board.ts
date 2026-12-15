@@ -1,10 +1,13 @@
 import type { Context } from 'koa'
 import { chatBoard } from '../services/chat-board/service'
+import { requireBoards } from '../services/projects/coordination'
 
 /** The chat board (docs/chat-board.md): boards you make and put chats on; one lane per chat. */
 function respond(ctx: Context, work: () => unknown) {
   try {
     if (ctx.state.sessionShare) ctx.throw(403, 'Studio login required')
+    // Boards can be switched off as a whole (docs/lite-coordinators.md#switches); project boards are separate.
+    requireBoards()
     ctx.body = work()
   } catch (error) {
     const status = Number((error as { status?: number })?.status)

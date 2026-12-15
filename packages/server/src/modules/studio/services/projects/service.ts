@@ -36,6 +36,7 @@ import {
   type ProjectMemory,
   type ProjectTask,
   type ProjectTaskColumn,
+  LITE_LOG_MAX,
   type ProjectThread,
   type ProjectThreadStatus,
   projectForge,
@@ -43,6 +44,8 @@ import {
 } from './store'
 import { forgeConfig, onForge } from '../forge'
 import { PrStatusReader, type PrResult } from './pr-status'
+import { argosStatus, autoWantsLite, coordinatorMode, liteTitle, LITE_HELP, OVERALL_HELP, parseLite, pick, rank, type CoordinatorMode, type LiteDoc } from './lite'
+import { readCoordination, setOverallSession } from './coordination'
 import { addWorktree, cloneRepo, removeWorktree, repoFolderName, repoRoot, repoUrl, threadBranch } from './worktree'
 
 /**
@@ -79,6 +82,8 @@ export interface ProjectRuntime {
 export interface CoordinatorWaker {
   busy(sessionId: string): boolean
   run(input: { sessionId: string; profile: string; input: string; display: string }): Promise<void>
+  /** Show a Studio note in the chat (never sent to a model): how a Lite coordinator speaks. */
+  note?(sessionId: string, text: string): void
 }
 
 export interface ProjectDeps {
@@ -98,6 +103,12 @@ export interface ProjectDeps {
   prs?: Pick<PrStatusReader, 'readAll'>
   /** Whether a Studio chat has a run going, for threads with no herdr pane (adopted chats). */
   chatBusy?: (sessionId: string) => boolean
+  /** Argos's scheduler status for auto mode (default: GET ARGOS_URL/api/schedule/status). */
+  argosStatus?: () => Promise<any>
+  /** The ranker's fetch, replaceable in tests (Lite matching through Argos). */
+  rankFetch?: typeof fetch
+  /** Environment for the ranker (default process.env). */
+  env?: NodeJS.ProcessEnv
 }
 
 /** Thread states the coordinator is woken for: it finished, stopped, or needs the person. */
@@ -138,6 +149,7 @@ export function chatRunWaker(): CoordinatorWaker | null {
         ...(row?.provider ? { provider: row.provider } : {}),
       }, { profile })
     },
+    note: (sessionId, text) => { server.postStudioNote?.(sessionId, text) },
   }
 }
 
@@ -282,6 +294,10 @@ export function projectContextBlock(project: ProjectView | Project, role: 'coord
     lines.push(...memoryLines(project.memory))
     if (project.artifacts?.length) lines.push(`Artifacts (${project.artifacts.length}): ${project.artifacts.slice(-10).map(item => `${item.title} (${item.ref})`).join('; ')}`)
     lines.push('Save lasting facts about this project (decisions, paths, preferences) with remember (text); forget (memory id) removes a wrong one. Threads see the memory too.')
+    if (project.liteLog?.length) {
+      lines.push('While the Lite coordinator (word matching, no model) ran this project, it did this (newest last; the person can switch modes with /lite, /full and /auto):')
+      for (const item of project.liteLog.slice(-10)) lines.push(`- ${new Date(item.at).toISOString().slice(0, 16).replace('T', ' ')} ${item.text}`)
+    }
     lines.push('Other Studios connected to this one: studios lists them and the projects they share with this Studio. message_studio (studio, studio_project, text) asks that project\'s coordinator for something; studio_task (studio, studio_project, title, notes) adds a task to its board. Their coordinator decides what to run there. Send work to another Studio only when the person asked, or the project\'s instructions say which work goes where.')
     const open = project.threads.filter(thread => !thread.resolved)
     if (open.length) {
@@ -408,7 +424,7 @@ export class ProjectService {
    * New project: a Studio chat folder named after it (an existing folder of the
    * same name is reused, so a folder can become a project) and its coordinator chat.
    */
-  async create(input: { name?: unknown; folder?: unknown; instructions?: unknown; forge?: unknown; profile?: unknown; defaultAgent?: unknown; defaultModel?: unknown; repo?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown; userId?: string | number | null; categoryId?: number | null }): Promise<ProjectView> {
+  async create(input: { name?: unknown; folder?: unknown; instructions?: unknown; forge?: unknown; profile?: unknown; defaultAgent?: unknown; defaultModel?: unknown; repo?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown; coordinatorMode?: unknown; userId?: string | number | null; categoryId?: number | null }): Promise<ProjectView> {
     const name = clean(input.name, PROJECT_NAME_MAX)
     if (!name) fail('Give the project a name', 400)
     const profile = clean(input.profile, 128) || 'default'
@@ -451,6 +467,7 @@ export class ProjectService {
         worktrees: input.worktrees !== false,
         wakeCoordinator: input.wakeCoordinator !== false,
         autoResolveDays: autoResolveDays(input.autoResolveDays),
+        coordinatorMode: coordinatorMode(input.coordinatorMode),
       })
       return this.view(project)
     } catch (error) {
@@ -460,7 +477,8 @@ export class ProjectService {
     }
   }
 
-  async update(id: string, change: { name?: unknown; folder?: unknown; instructions?: unknown; forge?: unknown; defaultAgent?: unknown; defaultModel?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown }): Promise<ProjectView> {
+  async update(id: string, change: { name?: unknown; folder?: unknown; instructions?: unknown; forge?: unknown; defaultAgent?: unknown; defaultModel?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown; coordinatorMode?: unknown }): Promise<ProjectView> {
+    if (change.coordinatorMode !== undefined && !['full', 'lite', 'auto'].includes(String(change.coordinatorMode))) fail('The coordinator mode is full, lite or auto', 400)
     const project = await this.store.update(id, current => ({
       ...current,
       ...(change.name !== undefined ? { name: clean(change.name, PROJECT_NAME_MAX) || current.name } : {}),
@@ -472,6 +490,7 @@ export class ProjectService {
       ...(typeof change.worktrees === 'boolean' ? { worktrees: change.worktrees } : {}),
       ...(typeof change.wakeCoordinator === 'boolean' ? { wakeCoordinator: change.wakeCoordinator } : {}),
       ...(change.autoResolveDays !== undefined ? { autoResolveDays: this.daysInput(change.autoResolveDays) } : {}),
+      ...(change.coordinatorMode !== undefined ? { coordinatorMode: coordinatorMode(change.coordinatorMode) } : {}),
     }))
     if (change.name !== undefined && project.categoryId && getSessionCategory(project.categoryId)?.name !== project.name) {
       try { renameSessionCategory(project.categoryId, project.name) } catch { /* a folder of that name exists: keep the old folder name */ }
@@ -1151,9 +1170,234 @@ export class ProjectService {
     })
     const notes = pending.notes.filter(note => note.studio || note.app || view.threads.some(thread => thread.id === note.threadId))
     if (!threads.length && !notes.length) return false
+    if (await this.effectiveMode(project) === 'lite') {
+      const text = await this.liteWake(view, threads, notes)
+      waker.note?.(project.coordinatorSessionId, text)
+      return true
+    }
     const event = await this.wakeEvent(view, threads, notes)
     await waker.run({ sessionId: project.coordinatorSessionId, profile: project.profile, input: event.input, display: event.display })
     return true
+  }
+
+  // ---- Lite coordinators (docs/lite-coordinators.md) ----
+
+  /** full or lite right now: auto asks Argos (Lite while it is busy or the coordinator's model is not loaded). */
+  async effectiveMode(project: Pick<Project, 'coordinatorMode' | 'coordinatorSessionId'>): Promise<'full' | 'lite'> {
+    if (project.coordinatorMode !== 'auto') return project.coordinatorMode === 'lite' ? 'lite' : 'full'
+    const status = await (this.deps.argosStatus ?? (() => argosStatus()))().catch(() => null)
+    const model = String((getSession(project.coordinatorSessionId) as any)?.model || '')
+    return autoWantsLite(status, model) ? 'lite' : 'full'
+  }
+
+  private async liteLog(projectId: string, text: string): Promise<void> {
+    const entry = { at: this.now(), text: clean(text, 400) }
+    await this.store.update(projectId, current => ({ ...current, liteLog: [...(current.liteLog || []), entry].slice(-LITE_LOG_MAX) })).catch(() => null)
+  }
+
+  /** Switch a project's coordinator between full, lite and auto. */
+  async setCoordinatorMode(idOrName: string, mode: unknown): Promise<ProjectView> {
+    const project = await this.store.find(idOrName)
+    if (!project) fail('Project not found', 404)
+    return this.update(project.id, { coordinatorMode: mode })
+  }
+
+  /**
+   * What a person's message in a chat means for coordination: a mode switch
+   * in any coordinator chat, a Lite turn in a coordinator that is Lite now,
+   * or a turn of the overall coordinator. Null: the chat runs as usual.
+   */
+  async liteTarget(sessionId: string, input: string): Promise<{ kind: 'project'; project: Project } | { kind: 'mode'; project: Project; mode: CoordinatorMode } | { kind: 'overall' } | null> {
+    if (!sessionId) return null
+    const settings = readCoordination()
+    if (settings.overall && settings.overallSessionId && settings.overallSessionId === sessionId) return { kind: 'overall' }
+    const project = (await this.store.list()).find(item => item.coordinatorSessionId === sessionId)
+    if (!project) return null
+    const intent = parseLite(input)
+    if (intent.kind === 'mode') return { kind: 'mode', project, mode: intent.mode }
+    return await this.effectiveMode(project) === 'lite' ? { kind: 'project', project } : null
+  }
+
+  /** The person wrote in a coordinator chat or the overall chat: the Lite answer (a Studio note). */
+  async liteTurn(sessionId: string, input: string): Promise<string | null> {
+    const target = await this.liteTarget(sessionId, input)
+    if (!target) return null
+    if (target.kind === 'overall') return this.overallTurn(input)
+    if (target.kind === 'mode') {
+      await this.setCoordinatorMode(target.project.id, target.mode)
+      await this.liteLog(target.project.id, `The person switched the coordinator to ${target.mode}.`)
+      return target.mode === 'full' ? 'Full coordinator: the model coordinates this project again. It sees what the Lite coordinator did.'
+        : target.mode === 'lite' ? 'Lite coordinator: no model from now on. Write normally and it goes to the thread it fits, or starts one. `help` lists the rest.'
+          : 'Auto: Lite while Argos is busy or the coordinator\'s model is not loaded, Full otherwise.'
+    }
+    return this.liteProjectTurn(target.project, input, 'person')
+  }
+
+  private threadDocs(project: ProjectView): LiteDoc[] {
+    return project.threads.filter(thread => !thread.resolved).map(thread => {
+      const last = thread.sessionId && getSession(thread.sessionId) ? getRecentSessionMessages(thread.sessionId, 2).map(row => messageText(row.content)).join(' ').slice(0, 600) : ''
+      return { id: thread.id, title: thread.title, text: `${thread.brief.slice(0, 1200)} ${last}` }
+    })
+  }
+
+  private threadList(project: ProjectView): string {
+    const open = project.threads.filter(thread => !thread.resolved)
+    if (!open.length) return 'No open threads.'
+    const label: Record<string, string> = { needs_you: 'needs you', working: 'working', review: 'ready for review', done: 'done' }
+    return open.map((thread, index) => `${index + 1}. ${thread.title} (${thread.id}) · ${label[thread.stage] || thread.stage}${thread.liveStatus === 'gone' && thread.stage === 'needs_you' ? ', failed' : ''}${thread.pr ? ` · ${thread.pr}` : ''}`).join('\n')
+  }
+
+  /** A thread named by id, by its number in the status list, or by its exact title. */
+  private findThread(project: ProjectView, target: string): ThreadView | null {
+    const open = project.threads.filter(thread => !thread.resolved)
+    const key = target.trim().toLowerCase()
+    const number = Number(key)
+    if (Number.isInteger(number) && number >= 1 && number <= open.length) return open[number - 1]
+    return project.threads.find(thread => thread.id.toLowerCase() === key || thread.title.toLowerCase() === key) || null
+  }
+
+  /** Lite's answer to the person in a project: words in, one action out, no model. */
+  async liteProjectTurn(project: Project, input: string, from: 'person' | string): Promise<string> {
+    const view = this.view(project)
+    const intent = parseLite(input)
+    switch (intent.kind) {
+      case 'help': return LITE_HELP
+      case 'status': return `${project.name}:\n${this.threadList(view)}`
+      case 'mode': return 'Switch modes with /lite, /full or /auto on its own line.'
+      case 'resolve_done': {
+        const done = await this.sweep({ project: project.id, all: true })
+        if (done.length) await this.liteLog(project.id, `Resolved ${done.length} done thread(s).`)
+        return done.length ? `Resolved ${done.length} done thread${done.length === 1 ? '' : 's'}: ${done.map(item => item.title).join(', ')}.` : 'No done threads to resolve.'
+      }
+      case 'new': return this.liteStart(project, intent.text, from)
+      case 'to': {
+        const thread = this.findThread(view, intent.target)
+        if (!thread) return `No thread “${intent.target}” here. \`status\` lists them.`
+        return this.liteSend(project, thread, intent.text, from)
+      }
+      case 'route': {
+        const docs = this.threadDocs(view)
+        const ranked = await rank(intent.text, docs, this.deps.env ?? process.env, this.deps.rankFetch ?? fetch)
+        const choice = pick(ranked.scores, ranked.rule)
+        if (choice.kind === 'one') return this.liteSend(project, view.threads.find(thread => thread.id === choice.id)!, intent.text, from)
+        if (choice.kind === 'unsure') {
+          const names = choice.ids.map(id => view.threads.find(thread => thread.id === id)!).map(thread => `- ${thread.title} → \`@${thread.id} …\``)
+          return `That could go to more than one thread:\n${names.join('\n')}\nStart your message with one of these, or \`new: …\` for a new thread.`
+        }
+        return this.liteStart(project, intent.text, from)
+      }
+    }
+  }
+
+  private async liteSend(project: Project, thread: ThreadView, text: string, from: string): Promise<string> {
+    if (thread.liveStatus === 'blocked') return `“${thread.title}” is waiting for you on its screen. Answer it in the thread; Lite never types into a waiting thread.`
+    const marked = from === 'person' ? text : `From your person, sent through ${from}:\n${text}`
+    try {
+      await this.messageThread(project.id, thread.id, marked)
+    } catch (error) {
+      return `Could not reach “${thread.title}”: ${error instanceof Error ? error.message : String(error)}`
+    }
+    await this.liteLog(project.id, `Sent the person's message to ${thread.id} (${thread.title}): ${text.slice(0, 160)}`)
+    return `Sent to “${thread.title}” (${thread.id}).`
+  }
+
+  private async liteStart(project: Project, text: string, from: string): Promise<string> {
+    const brief = from === 'person' ? text : `${text}\n\n(Sent by the person through ${from}.)`
+    try {
+      const thread = await this.startThread(project.id, { title: liteTitle(text), brief })
+      await this.liteLog(project.id, `Started thread ${thread.id} (${thread.title}) on ${thread.agent} from the person's message.`)
+      return `Started a new thread “${thread.title}” (${thread.id}) on ${thread.agent}. It reports back here when it finishes or needs you.`
+    } catch (error) {
+      return `Could not start a thread: ${error instanceof Error ? error.message : String(error)}`
+    }
+  }
+
+  /**
+   * A Lite wake-up: thread updates become one note for the person. Messages
+   * from threads are passed on when they start with @<thread>, else shown;
+   * the person writing through another app is routed like a message here;
+   * another Studio's words are only shown (Lite never acts on them).
+   */
+  private async liteWake(project: ProjectView, threads: ThreadView[], notes: PendingWake['notes'] = []): Promise<string> {
+    const lines: string[] = []
+    for (const thread of threads) {
+      if (thread.liveStatus === 'blocked') { lines.push(`“${thread.title}” needs you: an approval or question is on its screen.`); continue }
+      if (thread.liveStatus === 'gone' && thread.stage === 'needs_you') { lines.push(`“${thread.title}” failed: its pane closed while it worked. Write \`@${thread.id} carry on\` to resume it.`); continue }
+      const last = (await this.readThread(project.id, thread.id, 2).catch(() => null))?.messages.filter(item => item.role === 'assistant').at(-1)?.text || ''
+      const summary = last.replace(/\s+/g, ' ').slice(0, 240)
+      lines.push(`“${thread.title}” ${thread.liveStatus === 'gone' ? 'stopped' : 'is done'}${summary ? `: ${summary}${last.length > 240 ? '…' : ''}` : '.'}`)
+    }
+    for (const note of notes) {
+      if (note.app) { lines.push(`You, through ${note.app}: ${note.text.slice(0, 300)}\n→ ${await this.liteProjectTurn(project, note.text, note.app)}`); continue }
+      if (note.studio) { lines.push(`The paired Studio “${note.studio}” wrote (shown only; Lite does not act on it): ${note.text.slice(0, 600)}`); continue }
+      const sender = project.threads.find(thread => thread.id === note.threadId)
+      const to = /^@(\S+)\s+([\s\S]+)$/.exec(note.text.trim())
+      const target = to ? this.findThread(project, to[1]) : null
+      if (target && sender && target.id !== sender.id) {
+        const sent = await this.relayToThread(project.id, sender.id, target.id, to![2]).then(() => true, () => false)
+        lines.push(`“${sender.title}” → “${target.title}”: ${sent ? 'passed on' : 'could not be passed on'}.`)
+        continue
+      }
+      lines.push(`“${sender?.title || note.threadId}” says: ${note.text.slice(0, 600)}\nAnswer with \`@${note.threadId} …\`.`)
+    }
+    await this.liteLog(project.id, `Showed ${threads.length} thread update(s) and ${notes.length} message(s) to the person.`)
+    return lines.join('\n')
+  }
+
+  /** The overall Lite coordinator's chat: made the first time it is asked for. */
+  async overallChat(userId?: string | number | null): Promise<{ sessionId: string }> {
+    const settings = readCoordination()
+    if (!settings.overall) fail('The overall coordinator is switched off. Turn it on in Projects → Coordination.', 409)
+    if (settings.overallSessionId && getSession(settings.overallSessionId)) return { sessionId: settings.overallSessionId }
+    const sessionId = randomUUID()
+    createSession({ id: sessionId, profile: 'default', source: 'cli', agent: 'hermes', user_id: userId ?? null, title: 'All projects · Lite coordinator' })
+    setOverallSession(sessionId)
+    return { sessionId }
+  }
+
+  /** The overall coordinator: routes the person's words to a project, whose coordinator takes it from there. */
+  async overallTurn(input: string): Promise<string> {
+    const projects = await this.store.list()
+    const intent = parseLite(input)
+    if (intent.kind === 'help' || intent.kind === 'mode') return OVERALL_HELP
+    if (!projects.length) return 'No projects yet. Make one in Projects first.'
+    if (intent.kind === 'status') {
+      return projects.map(project => {
+        const view = this.view(project)
+        const needs = view.threads.filter(thread => thread.stage === 'needs_you').map(thread => thread.title)
+        return `- ${project.name} (${project.coordinatorMode}): ${view.counts.needsYou} need you, ${view.counts.working} working, ${view.counts.review} ready for review${needs.length ? `. Needs you: ${needs.slice(0, 3).join(', ')}` : ''}`
+      }).join('\n')
+    }
+    let project: Project | undefined
+    let text = 'text' in intent ? intent.text : input
+    if (intent.kind === 'to') {
+      const key = intent.target.toLowerCase()
+      project = projects.find(item => item.id.toLowerCase() === key || item.name.toLowerCase() === key)
+        || projects.find(item => item.name.toLowerCase().replace(/\s+/g, '-') === key)
+      if (!project) return `No project “${intent.target}”. \`status\` lists them.`
+    } else {
+      if (intent.kind === 'resolve_done') return 'Say which project: `@<project> resolve done`.'
+      const docs: LiteDoc[] = projects.map(item => ({
+        id: item.id,
+        title: item.name,
+        text: [item.instructions.slice(0, 600), ...item.threads.filter(thread => !thread.resolved).map(thread => thread.title), ...item.tasks.filter(task => task.column !== 'done').map(task => task.title), ...item.memory.slice(-10).map(memory => memory.text)].join(' '),
+      }))
+      const ranked = await rank(text, docs, this.deps.env ?? process.env, this.deps.rankFetch ?? fetch)
+      const choice = pick(ranked.scores, ranked.rule)
+      if (choice.kind !== 'one') {
+        const names = (choice.kind === 'unsure' ? choice.ids.map(id => projects.find(item => item.id === id)!) : projects).slice(0, 8)
+        return `${choice.kind === 'unsure' ? 'That fits more than one project' : 'No project clearly fits that'}. Start with one of:\n${names.map(item => `- \`@${item.name.includes(' ') ? `"${item.name}"` : item.name} …\``).join('\n')}`
+      }
+      project = projects.find(item => item.id === choice.id)!
+      if (intent.kind === 'new') text = `new: ${text}`
+    }
+    if (intent.kind === 'to' && /^(new|new thread|start)\s*:/i.test(text) === false && parseLite(text).kind !== 'route') {
+      // "@project status" and the like: answer it as that project's Lite would.
+      return `${project.name} → ${await this.liteProjectTurn(project, text, 'the overall coordinator')}`
+    }
+    if (await this.effectiveMode(project) === 'lite') return `${project.name} → ${await this.liteProjectTurn(project, text, 'the overall coordinator')}`
+    await this.messageFromApp(project.id, 'the overall coordinator', text)
+    return `Passed to ${project.name}'s coordinator (Full). Its answer shows in that project's coordinator chat.`
   }
 
   private async wakeEvent(project: ProjectView, threads: ThreadView[], notes: PendingWake['notes'] = []): Promise<{ input: string; display: string }> {

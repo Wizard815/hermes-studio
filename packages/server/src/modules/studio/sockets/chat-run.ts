@@ -1198,6 +1198,10 @@ export class ChatRunSocket {
             if (!state.isWorking) this.dequeueNextQueuedRun(socket, data.session_id, runProfile)
             return
           }
+          if (!shared && typeof data.input === 'string' && data.input.trim() && await this.liteCoordinatorTurn(socket, data.session_id, data.input, data.queue_id)) {
+            if (!state.isWorking) this.dequeueNextQueuedRun(socket, data.session_id, runProfile)
+            return
+          }
           if (!shared && typeof data.input === 'string' && /^\/ctx(?:\s|$)/i.test(data.input.trim())) {
             await this.savedContextCommand(socket, data.session_id, data.input.trim().slice('/ctx'.length), data.queue_id, socketUser ?? null, runProfile)
             if (!state.isWorking) this.dequeueNextQueuedRun(socket, data.session_id, runProfile)
@@ -3545,6 +3549,38 @@ export class ChatRunSocket {
   }
 
   /** Persist a Studio notice in the chat (a command result: never sent to the model) and show it. */
+  /** A Studio note in a chat (never sent to a model): how Lite coordinators speak (docs/lite-coordinators.md). */
+  postStudioNote(sessionId: string, text: string) {
+    const state = getOrCreateSession(this.sessionMap, sessionId)
+    persistSessionCommandMessage(sessionId, state, text)
+    this.emitExternalEvent(sessionId, 'session.command', {
+      event: 'session.command', command: 'lite', action: 'lite', ok: true,
+      terminal: !state.isWorking, message: text,
+    })
+  }
+
+  /**
+   * A coordinator chat that is Lite now, a /lite /full /auto switch, or the
+   * overall coordinator: answered by word logic, with no model run.
+   */
+  private async liteCoordinatorTurn(socket: Socket, sessionId: string, input: string, queueId?: string): Promise<boolean> {
+    let reply: string | null = null
+    try {
+      reply = await projectService().liteTurn(sessionId, input)
+    } catch (error) {
+      reply = `Lite coordinator: ${error instanceof Error ? error.message : String(error)}`
+    }
+    if (reply === null) return false
+    const state = getOrCreateSession(this.sessionMap, sessionId)
+    persistSessionCommandMessage(sessionId, state, `› ${input.trim()}`)
+    persistSessionCommandMessage(sessionId, state, reply)
+    this.emitToSession(socket, sessionId, 'session.command', {
+      event: 'session.command', command: 'lite', action: 'lite', ok: true,
+      terminal: !state.isWorking, message: reply, queue_id: queueId,
+    })
+    return true
+  }
+
   postRunLimitNotice(sessionId: string, text: string, hit: RunLimitHit) {
     const state = getOrCreateSession(this.sessionMap, sessionId)
     persistSessionCommandMessage(sessionId, state, text)
@@ -4222,4 +4258,5 @@ export class ChatRunSocket {
   }
 }
 import { handlePluginCommand } from '../services/plugins/command'
+import { projectService } from '../services/projects/service'
 import { transformMessageBeforeSend } from '../services/plugins/integration'

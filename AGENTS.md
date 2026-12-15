@@ -27,6 +27,7 @@ and keep this file small enough to fit into every task context.
 - `docs/unraid.md` - one Unraid container: your Hermes fork + Studio in one image, one appdata folder at /opt/data, PUID/PGID 99:100 (`bin/studio-entrypoint.sh`).
 - `docs/system-page.md` - System page: btop-style resources, processes, Docker on the Studio host.
 - `docs/projects.md` - Projects in the chat menu: a coordinator chat and threads that run in herdr.
+- `docs/lite-coordinators.md` - Full, Lite (word logic, no model) and Auto project coordinators, `/lite` `/full` `/auto`, the overall All projects coordinator, switches for it and chat Boards.
 - `docs/project-commits.md` - board cards list their thread's or PR's commits; hover for a caveman summary from Argos, saved per SHA.
 - `docs/saved-context.md` - saved contexts: `/ctx save|restore|list` and the agents' tool keep a chat's prompt cache by name in Argos; long chats save when quiet and load back when reopened; `/ctx new`.
 - `docs/chat-notes.md` - chat notes: small labelled notes pinned to one chat's prompt (survive compression); chat menu box and `ekko_studio_use_chat_notes`.

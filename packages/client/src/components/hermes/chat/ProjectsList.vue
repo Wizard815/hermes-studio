@@ -13,6 +13,11 @@ import {
   setThreadResolved,
   startProjectThread,
   updateProject,
+  getCoordination,
+  saveCoordination,
+  openOverallCoordinator,
+  type CoordinationSettings,
+  type CoordinatorMode,
   type Project,
   type ProjectThread,
 } from '@/api/studio/projects'
@@ -75,6 +80,7 @@ async function refresh() {
 let timer: ReturnType<typeof setInterval> | null = null
 onMounted(() => {
   void refresh()
+  void loadCoordination()
   // Thread states come from herdr; a few seconds behind is fine for a list.
   timer = setInterval(() => { if (document.visibilityState === 'visible') void refresh() }, 5000)
 })
@@ -101,17 +107,38 @@ const forgeOptions = computed(() => [
   { label: t('projects.forge.github'), value: 'github' },
   { label: t('projects.forge.home'), value: 'forge' },
 ])
-const projectForm = reactive({ show: false, editing: '' as string, name: '', folder: '', instructions: '', forge: '' as '' | 'github' | 'forge', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3 as number | null, saving: false })
+const projectForm = reactive({ show: false, editing: '' as string, name: '', folder: '', instructions: '', forge: '' as '' | 'github' | 'forge', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3 as number | null, coordinatorMode: 'full' as CoordinatorMode, saving: false })
+const modeOptions = computed(() => (['full', 'lite', 'auto'] as const).map(value => ({ label: t(`liteCoordinators.mode.${value}`), value })))
+
+// --- Lite coordinators: the overall chat and the switches (docs/lite-coordinators.md) ---
+const coordination = ref<CoordinationSettings | null>(null)
+const coordinationOpen = ref(false)
+async function loadCoordination() {
+  try { coordination.value = await getCoordination() } catch { coordination.value = null }
+}
+async function toggleCoordination(key: 'overall' | 'boards', value: boolean) {
+  try {
+    coordination.value = await saveCoordination({ [key]: value })
+    window.dispatchEvent(new CustomEvent('studio-coordination-changed', { detail: coordination.value }))
+  } catch (error: any) {
+    message.error(t('projects.failed', { error: error?.message || String(error) }))
+  }
+}
+async function openOverall() {
+  try { emit('open', await openOverallCoordinator()) } catch (error: any) {
+    message.error(t('projects.failed', { error: error?.message || String(error) }))
+  }
+}
 
 function openNewProject() {
-  Object.assign(projectForm, { show: true, editing: '', name: '', folder: '', instructions: '', forge: '', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3, saving: false })
+  Object.assign(projectForm, { show: true, editing: '', name: '', folder: '', instructions: '', forge: '', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3, coordinatorMode: 'full', saving: false })
 }
 
 function openEditProject(project: Project) {
   Object.assign(projectForm, {
     show: true, editing: project.id, name: project.name, folder: project.folder,
     instructions: project.instructions, forge: project.forge || '', defaultAgent: project.defaultAgent, defaultModel: project.defaultModel || '',
-    worktrees: project.worktrees !== false, wakeCoordinator: project.wakeCoordinator !== false, autoResolveDays: project.autoResolveDays ?? 3, saving: false,
+    worktrees: project.worktrees !== false, wakeCoordinator: project.wakeCoordinator !== false, autoResolveDays: project.autoResolveDays ?? 3, coordinatorMode: project.coordinatorMode || 'full', saving: false,
   })
 }
 
@@ -119,7 +146,7 @@ async function saveProject() {
   if (!projectForm.name.trim()) return
   projectForm.saving = true
   try {
-    const input = { name: projectForm.name, folder: projectForm.folder, instructions: projectForm.instructions, ...(projectForm.editing || projectForm.forge ? { forge: projectForm.forge } : {}), defaultAgent: projectForm.defaultAgent, defaultModel: projectForm.defaultModel.trim(), ...(!projectForm.editing && projectForm.repo.trim() ? { repo: projectForm.repo.trim() } : {}), worktrees: projectForm.worktrees, wakeCoordinator: projectForm.wakeCoordinator, autoResolveDays: projectForm.autoResolveDays ?? 3 }
+    const input = { name: projectForm.name, folder: projectForm.folder, instructions: projectForm.instructions, ...(projectForm.editing || projectForm.forge ? { forge: projectForm.forge } : {}), defaultAgent: projectForm.defaultAgent, defaultModel: projectForm.defaultModel.trim(), ...(!projectForm.editing && projectForm.repo.trim() ? { repo: projectForm.repo.trim() } : {}), worktrees: projectForm.worktrees, wakeCoordinator: projectForm.wakeCoordinator, autoResolveDays: projectForm.autoResolveDays ?? 3, coordinatorMode: projectForm.coordinatorMode }
     const saved = projectForm.editing ? await updateProject(projectForm.editing, input) : await createProject(input)
     projectForm.show = false
     await refresh()
@@ -260,6 +287,10 @@ defineExpose({ refresh })
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="9" height="7" rx="1" /><rect x="13" y="13" width="9" height="7" rx="1" /><path d="M6.5 11v3h6.5" /></svg>
           <span>{{ t('studioTerminal.studios') }}</span>
         </button>
+        <button type="button" class="projects-new" data-testid="projects-coordination" :aria-label="t('liteCoordinators.switches')" :title="t('liteCoordinators.switches')" @click="coordinationOpen = true">
+          <!-- Two switches: the coordination extras. -->
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="5" width="20" height="6" rx="3" /><circle cx="17" cy="8" r="1.5" /><rect x="2" y="13" width="20" height="6" rx="3" /><circle cx="7" cy="16" r="1.5" /></svg>
+        </button>
         <button type="button" class="projects-new" data-testid="projects-new" @click="openNewProject">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
           <span>{{ t('projects.newProject') }}</span>
@@ -272,6 +303,20 @@ defineExpose({ refresh })
       <button type="button" class="projects-link" @click="refresh">{{ t('common.retry') }}</button>
     </div>
     <p v-else-if="!loading && !projects.length" class="projects-note" data-testid="projects-empty">{{ t('projects.empty') }}</p>
+
+    <button
+      v-if="coordination?.overall && projects.length"
+      type="button"
+      class="project-item project-item--coordinator projects-overall"
+      :class="{ active: !!coordination?.overallSessionId && props.activeSessionId === coordination?.overallSessionId }"
+      :aria-current="coordination?.overallSessionId && props.activeSessionId === coordination?.overallSessionId ? 'page' : undefined"
+      data-testid="projects-overall"
+      @click="openOverall"
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4" /></svg>
+      <span class="project-item-title">{{ t('liteCoordinators.overall') }}</span>
+      <span class="project-badge">{{ t('liteCoordinators.mode.lite') }}</span>
+    </button>
 
     <section v-for="project in sorted" :key="project.id" class="project" :data-testid="`project-${project.id}`">
       <div class="project-row">
@@ -302,6 +347,7 @@ defineExpose({ refresh })
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /></svg>
           <span class="project-item-title">{{ t('projects.coordinator') }}</span>
+          <span v-if="project.coordinatorMode && project.coordinatorMode !== 'full'" class="project-badge" :data-testid="`project-mode-${project.id}`">{{ t(`liteCoordinators.mode.${project.coordinatorMode}`) }}</span>
         </button>
         <div class="project-actions">
           <button type="button" class="projects-link" data-testid="project-new-thread" @click="openNewThread(project)">+ {{ t('projects.newThread') }}</button>
@@ -415,6 +461,9 @@ defineExpose({ refresh })
         <NFormItem :show-label="false" :feedback="t('projects.form.worktreesHint')">
           <NCheckbox v-model:checked="projectForm.worktrees" data-testid="project-form-worktrees">{{ t('projects.form.worktrees') }}</NCheckbox>
         </NFormItem>
+        <NFormItem :label="t('liteCoordinators.modeLabel')" :feedback="t('liteCoordinators.modeHint')">
+          <NSelect v-model:value="projectForm.coordinatorMode" :options="modeOptions" data-testid="project-form-mode" />
+        </NFormItem>
         <NFormItem :show-label="false">
           <NCheckbox v-model:checked="projectForm.wakeCoordinator" data-testid="project-form-wake">{{ t('projects.form.wakeCoordinator') }}</NCheckbox>
         </NFormItem>
@@ -430,6 +479,18 @@ defineExpose({ refresh })
           </NButton>
         </div>
       </template>
+    </NModal>
+
+    <NModal v-model:show="coordinationOpen" preset="card" :title="t('liteCoordinators.switches')" style="max-width: 480px" data-testid="coordination-dialog">
+      <p class="projects-note">{{ t('liteCoordinators.switchesHint') }}</p>
+      <NForm label-placement="top">
+        <NFormItem :show-label="false" :feedback="t('liteCoordinators.overallHint')">
+          <NCheckbox :checked="coordination?.overall !== false" :disabled="!coordination" data-testid="coordination-overall" @update:checked="value => toggleCoordination('overall', value)">{{ t('liteCoordinators.overallSwitch') }}</NCheckbox>
+        </NFormItem>
+        <NFormItem :show-label="false" :feedback="t('liteCoordinators.boardsHint')">
+          <NCheckbox :checked="coordination?.boards !== false" :disabled="!coordination" data-testid="coordination-boards" @update:checked="value => toggleCoordination('boards', value)">{{ t('liteCoordinators.boardsSwitch') }}</NCheckbox>
+        </NFormItem>
+      </NForm>
     </NModal>
 
     <NModal v-model:show="threadForm.show" preset="card" :title="t('projects.newThread')" style="max-width: 560px">

@@ -64,6 +64,10 @@ move it in the sidebar settings like any other.
 
 ## What goes wrong
 
+- "Boards are switched off": chat boards were turned off in Projects →
+  Coordination ([lite-coordinators.md](lite-coordinators.md#switches)). Project
+  boards still work.
+
 - "This chat is on no board": you took it off All chats and it is on no
   other board. Put it back, or on a board, on the Boards page.
 - "This chat is on 2 boards": the agent has to name one.

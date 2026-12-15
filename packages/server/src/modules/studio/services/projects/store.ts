@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { coordinatorMode, type CoordinatorMode } from './lite'
 
 /**
  * Projects: a coordinator chat plus the threads it starts, like Claude's
@@ -133,6 +134,10 @@ export interface Project {
   wakeCoordinator: boolean
   /** Done threads are resolved after this many days; 0 never (docs/projects.md#thread-stages). */
   autoResolveDays: number
+  /** full: a model coordinates; lite: word logic, no model; auto: Lite while Argos is busy (docs/lite-coordinators.md). */
+  coordinatorMode: CoordinatorMode
+  /** What the Lite coordinator did, newest last, so the Full one can catch up. */
+  liteLog: LiteLogEntry[]
   threads: ProjectThread[]
   tasks: ProjectTask[]
   memory: ProjectMemory[]
@@ -140,6 +145,10 @@ export interface Project {
   createdAt: number
   updatedAt: number
 }
+
+/** One thing the Lite coordinator did (docs/lite-coordinators.md). */
+export interface LiteLogEntry { at: number; text: string }
+export const LITE_LOG_MAX = 30
 
 export const PROJECT_NAME_MAX = 80
 export const PROJECT_INSTRUCTIONS_MAX = 8000
@@ -267,6 +276,11 @@ export function normalizeProject(raw: any, now = Date.now()): Project | null {
     worktrees: raw.worktrees !== false,
     wakeCoordinator: raw.wakeCoordinator !== false,
     autoResolveDays: autoResolveDays(raw.autoResolveDays),
+    coordinatorMode: coordinatorMode(raw.coordinatorMode),
+    liteLog: (Array.isArray(raw.liteLog) ? raw.liteLog : [])
+      .map((item: any) => ({ at: time(item?.at, now), text: text(item?.text, 400) }))
+      .filter((item: LiteLogEntry) => item.text)
+      .slice(-LITE_LOG_MAX),
     threads: (Array.isArray(raw.threads) ? raw.threads : [])
       .map((thread: unknown) => normalizeThread(thread, now))
       .filter((thread: ProjectThread | null): thread is ProjectThread => !!thread)
@@ -336,7 +350,7 @@ export class ProjectStore {
     return null
   }
 
-  async create(input: Omit<Project, 'id' | 'threads' | 'tasks' | 'memory' | 'artifacts' | 'createdAt' | 'updatedAt' | 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge'> & Partial<Pick<Project, 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge'>>): Promise<Project> {
+  async create(input: Omit<Project, 'id' | 'threads' | 'tasks' | 'memory' | 'artifacts' | 'createdAt' | 'updatedAt' | 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode' | 'liteLog'> & Partial<Pick<Project, 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode'>>): Promise<Project> {
     const now = Date.now()
     const project = normalizeProject({ ...input, id: randomUUID(), threads: [], tasks: [], memory: [], artifacts: [], createdAt: now, updatedAt: now }, now)
     if (!project) throw Object.assign(new Error('A project needs a name'), { status: 400 })

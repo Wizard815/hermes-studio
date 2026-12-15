@@ -350,6 +350,9 @@ the coordinator as "From your person, sent through FAITH".
 
 ## The coordinator
 
+A coordinator can also run Lite (word matching, no model) or Auto (Lite while
+Argos is busy): see [lite-coordinators.md](lite-coordinators.md).
+
 Each turn of a chat in a project gets a `<studio_project_context>` block
 (Hermes chats after the message, coding agents through the turn-context hook
 like Studio's other blocks). The coordinator's block has the instructions,
