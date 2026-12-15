@@ -33,7 +33,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.3.4"
+var version = "0.4.0"
 
 const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
 
@@ -47,6 +47,7 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
   studio-cli doctor               check the model server, tools and the house's apps
   studio-cli models               list the server's models
   studio-cli sessions             list saved chats
+  studio-cli coordinator          this PC's coordinator chat: it lists, reads and asks your other chats here
   studio-cli mcp list | tools <server> | call <server> <tool> '<json>'
   studio-cli skills add <git-url|folder> | list | remove <pack>   skill packs (superpowers, Anthropic's skills …)
   studio-cli studio chats | read <chat> | ask <chat> "text" | start "text"   your Hermes Studio's chats
@@ -54,7 +55,8 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
   studio-cli acp                  speak the Agent Client Protocol on stdin/stdout (Hermes Studio, Zed)
 
 Flags
-  --model NAME        model to use            --mode ask|edits|full|plan   what needs your Yes (default ask)
+  --model NAME        model to use            --mode ask|edits|lite|full|plan   what needs your Yes (default ask)
+  --lite, --yolo-lite same as --mode lite: runs what stays in this folder or /tmp, asks for the rest
   --full, --yolo      same as --mode full     --file FILE    attach a picture, sound, video or document (may repeat; --image too)
   --sandbox docker    run bash in a clean-room container that sees only this folder
   --sandbox-image IMG its image               --no-network   the clean room gets no network
@@ -111,6 +113,10 @@ func main() {
 			return
 		}
 	}
+	coord := len(args) > 0 && args[0] == "coordinator"
+	if coord {
+		args = args[1:]
+	}
 	isACP := len(args) > 0 && (args[0] == "acp" || args[0] == "--acp")
 	if isACP {
 		args = args[1:]
@@ -122,7 +128,7 @@ func main() {
 		print, cont, full, noMCP, projectMCP    bool
 		resume, model, mode, format, cwd, extra string
 		toolset, sandbox, sandboxImage          string
-		noNetwork, yolo                         bool
+		noNetwork, yolo, lite                   bool
 		maxTurns                                int
 		images                                  multi
 	)
@@ -137,6 +143,8 @@ func main() {
 	fs.BoolVar(&full, "full", false, "")
 	fs.BoolVar(&full, "dangerously-skip-permissions", false, "")
 	fs.BoolVar(&yolo, "yolo", false, "")
+	fs.BoolVar(&lite, "lite", false, "")
+	fs.BoolVar(&lite, "yolo-lite", false, "")
 	fs.StringVar(&sandbox, "sandbox", "", "")
 	fs.StringVar(&sandboxImage, "sandbox-image", "", "")
 	fs.BoolVar(&noNetwork, "no-network", false, "")
@@ -161,6 +169,30 @@ func main() {
 	if model != "" {
 		cfg.Model = model
 	}
+	if os.Getenv(agent.AskedEnv) != "" && !cfg.CoordinatorOn() {
+		fatal(errors.New("chats on this PC may not ask each other: the coordinator is turned off (\"coordinator\": false)"))
+	}
+	coordFile := filepath.Join(cfg.Home, "coordinator")
+	if coord {
+		if !cfg.CoordinatorOn() {
+			fatal(errors.New("the coordinator is turned off. Turn it on with \"coordinator\": true in " + cfg.Path + " (or /coordinator on in a chat)"))
+		}
+		// The coordinator is one standing chat for the whole PC, so it lives in your home folder wherever you start it.
+		if home, err := os.UserHomeDir(); err == nil && cwd == "" {
+			cwd = home
+		}
+		host, _ := os.Hostname()
+		extra = strings.TrimSpace(extra + "\n\n" + agent.CoordinatorPrompt(host))
+		if raw, err := os.ReadFile(coordFile); err == nil && resume == "" {
+			id := strings.TrimSpace(string(raw))
+			if _, _, err := (agent.Store{Dir: filepath.Join(cfg.Home, "sessions")}).Load(id); err == nil {
+				resume = id
+			}
+		}
+	}
+	if lite {
+		mode = agent.ModeLite
+	}
 	if full || yolo {
 		mode = agent.ModeFull
 	}
@@ -169,7 +201,7 @@ func main() {
 	}
 	if mode != "" {
 		if !agent.ValidMode(mode) {
-			fatal(errors.New("--mode is ask, edits, full or plan"))
+			fatal(errors.New("--mode is ask, edits, lite, full or plan"))
 		}
 		cfg.Mode = mode
 	}
@@ -285,18 +317,32 @@ func main() {
 		}
 	}
 
+	keepCoord := func() {
+		if coord {
+			if err := os.WriteFile(coordFile, []byte(a.Meta.ID+"\n"), 0o600); err != nil {
+				fmt.Fprintln(os.Stderr, "couldn't remember the coordinator chat:", err)
+			}
+		}
+	}
+	keepCoord()
 	if !headless {
 		r := ui.New(a)
+		if coord {
+			fmt.Println("This PC's coordinator: it can list, read and ask your other Studio-cli chats. /coordinator off turns that off.")
+		}
 		if resume != "" {
 			fmt.Printf("Carrying on \"%s\" (%d messages).\n", a.Meta.Title, len(a.Messages)-1)
 		}
-		if err := r.Loop(prompt, images); err != nil {
+		err := r.Loop(prompt, images)
+		keepCoord() // /new inside it starts a fresh coordinator chat
+		if err != nil {
 			a.Close()
 			fatal(err)
 		}
 		return
 	}
 	code := runOnce(a, prompt, images, format)
+	keepCoord()
 	a.Close() // os.Exit skips the deferred one, and the clean room must go
 	os.Exit(code)
 }

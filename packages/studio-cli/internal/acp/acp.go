@@ -245,7 +245,7 @@ func (s *Server) handle(m message) {
 		_ = json.Unmarshal(m.Params, &p)
 		se := s.session(p.SessionID)
 		if se == nil || !agent.ValidMode(p.ModeID) {
-			s.fail(m.ID, -32602, "unknown session or mode (ask, edits, full, plan)")
+			s.fail(m.ID, -32602, "unknown session or mode (ask, edits, lite, full, plan)")
 			return
 		}
 		se.a.Policy.SetMode(p.ModeID)

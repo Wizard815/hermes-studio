@@ -596,7 +596,7 @@ const helpText = `Commands
   /help               this list
   /new, /clear        start a new chat
   /model [name]       show or change the model   /models  list the server's models
-  /mode [ask|edits|full|plan]   what needs your Yes
+  /mode [ask|edits|lite|full|plan]   what needs your Yes
   /trust              the auditor flagged something and you checked it: stop asking before every change
   /tools              the model's tools           /mcp     the house's MCP servers
   /skills             skills the model can read
@@ -609,6 +609,7 @@ const helpText = `Commands
   /thinking [off|lite|full]   how much of the model's thinking you see
   /effort [off|low|medium|high|max …]   how hard the model thinks (reasoning_effort)
   /theme [name]       colours: list the 12 themes, or pick one (forest, castle, light, dark …)
+  /coordinator [on|off]   may chats on this PC read and ask each other (the chats tool, studio-cli coordinator)
   /cd path            change the working folder
   /init               have the model write AGENTS.md for this folder
   /exit               leave
@@ -684,14 +685,14 @@ func (r *REPL) command(line string) (string, bool) {
 		say("%s %s", r.gold("●"), r.bold("Theme is now "+a.Cfg.Theme+"."))
 	case "mode":
 		if rest == "" {
-			say("Mode: %s  (ask: asks before changes · edits: file edits here are fine · full: no questions · plan: look only)", a.Policy.Mode())
+			say("Mode: %s  (ask: asks before changes · edits: file edits here are fine · lite: anything that stays in this folder or /tmp runs, the rest is asked · full: no questions · plan: look only)", a.Policy.Mode())
 			if why := a.Policy.Tainted(); why != "" {
 				say("Asking before every change for now: %s. /trust clears it.", why)
 			}
 			break
 		}
 		if !agent.ValidMode(rest) {
-			say("%s", r.red("Modes are ask, edits, full and plan."))
+			say("%s", r.red("Modes are ask, edits, lite, full and plan."))
 			break
 		}
 		a.Policy.SetMode(rest)
@@ -795,6 +796,26 @@ func (r *REPL) command(line string) (string, bool) {
 			say("Thinking shown: full.")
 		default:
 			say("%s", r.red("Use /thinking off, lite or full."))
+		}
+	case "coordinator":
+		switch rest {
+		case "":
+			say("Chats on this PC reaching each other (the chats tool, studio-cli coordinator): %s. /coordinator on or off.", map[bool]string{true: "on", false: "off"}[a.Cfg.CoordinatorOn()])
+		case "on", "off":
+			on := rest == "on"
+			a.Cfg.Coordinator = &on
+			if err := a.Cfg.SetKey("coordinator", on); err != nil {
+				say("%s", r.red("Could not be saved: "+err.Error()))
+				break
+			}
+			a.Rebuild()
+			if on != a.Cfg.CoordinatorOn() {
+				say("%s", r.red("Saved, but STUDIO_CLI_COORDINATOR in the environment says otherwise and wins."))
+				break
+			}
+			say("Chats on this PC reaching each other: %s.", rest)
+		default:
+			say("%s", r.red("Use /coordinator on or off."))
 		}
 	case "effort":
 		switch {

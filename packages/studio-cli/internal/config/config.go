@@ -111,7 +111,7 @@ type Config struct {
 	Model     string              `json:"model,omitempty"`
 	// VisionModel, when set, looks at pictures for a main model that can't.
 	VisionModel string `json:"vision_model,omitempty"`
-	// Mode: ask, edits, full, plan.
+	// Mode: ask, edits, lite, full, plan.
 	Mode string `json:"mode,omitempty"`
 	// Tools: "standard" (bash first, plus file, picture, web, todo, task tools) or "bash" (bash and view_image only).
 	Tools         string               `json:"tools,omitempty"`
@@ -142,6 +142,8 @@ type Config struct {
 	Homelab    *bool    `json:"homelab,omitempty"` // false: don't add Studio, Radio Tower, Workshop from env
 	// Theme: one of ui.Themes (default, light, dark, forest, castle …). Colors overrides parts of it
 	// (title, accent, prompt, warn, dim) with "#rrggbb" or a 0-255 colour number.
+	// Coordinator: false turns off the chats tool and `studio-cli coordinator`: chats on this PC then can't read or ask each other.
+	Coordinator *bool `json:"coordinator,omitempty"`
 	// Effort is sent to the model server as reasoning_effort: minimal, low, medium, high, xhigh or max. Empty sends nothing.
 	Effort string `json:"effort,omitempty"`
 	// Thinking: how much of the model's thinking the screen shows: off, lite (the first lines, default) or full.
@@ -387,6 +389,18 @@ func (c *Config) Save() error {
 		return err
 	}
 	return os.WriteFile(c.Path, append(raw, '\n'), 0o600)
+}
+
+// CoordinatorOn reports whether chats on this PC may reach each other. On
+// unless the config says false or STUDIO_CLI_COORDINATOR is off.
+func (c *Config) CoordinatorOn() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("STUDIO_CLI_COORDINATOR"))) {
+	case "0", "off", "false", "no":
+		return false
+	case "1", "on", "true", "yes":
+		return true
+	}
+	return c.Coordinator == nil || *c.Coordinator
 }
 
 // Efforts are the thinking levels a model server may take as reasoning_effort.

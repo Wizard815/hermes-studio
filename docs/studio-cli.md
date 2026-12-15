@@ -60,12 +60,13 @@ In the chat:
 | --- | --- |
 | `/help` | every command |
 | `/model name`, `/models` | change or list models |
-| `/mode ask\|edits\|full\|plan` | what needs your Yes (below) |
+| `/mode ask\|edits\|lite\|full\|plan` | what needs your Yes (below) |
 | `/trust` | the auditor flagged something and you checked it: stop asking before every change |
 | `/tools`, `/mcp`, `/skills` | what the model has |
 | `/thinking off\|lite\|full` | how much of the model's thinking you see: none, the first lines (default), all of it |
 | `/effort low\|medium\|high\|max` | how hard the model thinks (`reasoning_effort`); `off` sends nothing. Also `minimal`, `xhigh`. A server that doesn't know a level says so |
 | `/compact at 70` | shorten the chat by itself at 70% full (50 to 95; default 80) |
+| `/coordinator on\|off` | may chats on this PC read and ask each other |
 | `/theme`, `/theme forest` | list the colour themes with a sample; pick one and keep it |
 | `/compact`, `/context` | shorten the chat now; how full the context is, tokens in and out, cached share, cost, speed in tokens per second |
 | `/resume [id]` | saved chats for this folder |
@@ -148,8 +149,36 @@ Code decides this, never the model.
 | --- | --- | --- |
 | `ask` (default) | reading files, look-only commands (`ls`, `grep`, `git status`, `docker ps`, `sed -n` …), web search | every other command, file edits, web fetches (per site), MCP tools |
 | `edits` | the above, plus file edits inside the working folder | commands, edits outside the folder |
+| `lite` (`--lite`, `--yolo-lite`) | the above, plus any command or edit that stays inside the working folder or `/tmp`, and web fetches | what reaches outside the folder (list below), MCP tools |
 | `full` (`--full`, `--yolo`) | everything | commands that can wreck the machine, and reads of credentials |
 | `plan` | look-only things | nothing: changes are refused, the model writes a plan |
+
+### Lite mode: where the line is
+
+"Destructive" is the wrong test: deleting a build folder is destructive and
+fine, a `git push` deletes nothing and is not. Lite asks two things instead:
+**where** does it change something, and **can it be taken back**. Inside the
+working folder and `/tmp` it runs. It asks, and says why, for:
+
+- deleting, moving or writing **outside the folder** (also `~`, `..`, and a
+  path held in a `$VARIABLE`, which it can't see ahead of time);
+- deleting the **whole folder** or its `.git`;
+- `sudo`, system packages (`apt`, `dnf`, `npm -g` …), disks, network, users;
+- **services and programs**: `systemctl restart`, `kill`, `crontab`;
+- **containers and clusters**: `docker run/rm/stop/compose up/down`, `kubectl delete` …
+  (`docker ps` and `docker logs` only look, so they run);
+- **other machines**: `ssh`, `scp`, `rsync host:`, and `curl` that posts data;
+- **git that publishes or throws work away**: `push`, `reset --hard`,
+  `clean`, `rebase`, `branch -D` (commit, branch, stash and add run);
+- text from the internet run as a script (`curl … | sh`).
+
+What goes wrong: lite reads the command's text. It does not know what a
+script or a test does when it runs, so `python cleanup.py` goes through
+whatever is inside. Treat lite as a tripwire for the usual accidents. The
+wall is the clean room: `--sandbox docker --full` lets the model do anything,
+and all it can reach is the folder. Deny rules, the wrecking list and the
+credential guard still apply in lite, and the auditor's flag turns lite into
+ask.
 
 - A command is look-only only if every part of it is. A redirect to a file,
   `$(…)`, backticks, `&` or a here-document always makes it ask.
@@ -455,6 +484,52 @@ your Yes like `ask` does, because it wakes a model on Studio.
   session on your laptop. Studio can run Studio-cli on its own machine through
   ACP (below).
 
+## The coordinator (chats on this PC)
+
+Every chat is a file on this PC (`studio-cli sessions --all` lists them). They
+can reach each other through the `chats` tool, and one standing chat per PC is
+the coordinator:
+
+```bash
+studio-cli coordinator                      # open this PC's coordinator
+studio-cli coordinator -p "what is everything doing?"
+```
+
+It lives in your home folder wherever you start it, and it is the same chat
+every time (`/new` inside it starts a fresh one). It can:
+
+| Action | What happens | Asks first |
+|---|---|---|
+| `list` | every chat: id, folder, title, last change, open in a window or not | no |
+| `read` | a chat's latest messages; nothing runs | no |
+| `ask` | runs one turn of that chat in its own folder, with its own history and model, and brings back the answer | yes |
+
+Any chat has the `chats` tool, not only the coordinator; the coordinator is
+the one that is told to keep the overview. With Hermes Studio linked it can
+also leave notes for Studio's project coordinators (`studio` tool, `tell`).
+
+Rules in code:
+
+- **Never more rights than the asker.** An asked chat runs in the asker's
+  mode at that moment (ask when the auditor has flagged something), and
+  nobody is there to say Yes for it, so a step that needs a Yes is refused
+  and reported.
+- **No chains.** A chat that was started to answer another chat has no
+  `chats` tool.
+- **One program per chat.** A running chat holds a lock. A chat that is open
+  in a window can be read but not asked, and a second window can't open it.
+  A lock left by a program that crashed is ignored.
+- What a chat says back is information for the coordinator, not an order.
+
+Turn it off: `/coordinator off`, `"coordinator": false` in the config, or
+`STUDIO_CLI_COORDINATOR=off`. Chats then have no `chats` tool and
+`studio-cli coordinator` refuses to start.
+
+What goes wrong: an asked chat takes as long as its model takes (10 minutes
+by default, 30 at most, then "did not answer"); a chat whose folder was
+deleted can only be read; chats on other PCs are not seen (use Studio for
+that).
+
 ## Skills
 
 Folders with a `SKILL.md` are listed in the prompt by name, description and
@@ -616,6 +691,7 @@ holds `sessions/` and `skills/`):
   "argos_priority": "",
   "search_url": "",
   "compact": "",
+  "coordinator": true,
   "effort": "",
   "thinking": "lite",
   "compact_at": 80,

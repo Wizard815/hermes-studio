@@ -73,6 +73,9 @@ type Agent struct {
 	Tools    []*tools.Tool
 	MCP      map[string]*mcp.Client
 	Total    llm.Usage
+	// AskChat runs one turn of another saved chat; nil means start a Studio-cli for it. Tests swap it.
+	AskChat func(ctx context.Context, chat Meta, text, mode string, timeout time.Duration) (string, error)
+	held    string // the chat whose lock this program holds
 	// GenTokens and GenTime are what the model wrote and how long the writing took, for tokens per second.
 	GenTokens int
 	GenTime   time.Duration
@@ -136,6 +139,7 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 	a.Meta = Meta{ID: NewID(), Cwd: o.Cwd, Model: a.Model, Created: time.Now()}
 	if !o.NoSave {
 		a.Store = Store{Dir: filepath.Join(cfg.Home, "sessions")}
+		_ = a.hold(a.Meta.ID)
 	}
 	a.Env = tools.NewEnv(o.Cwd, filepath.Join(cfg.Home, "tmp", a.Meta.ID), cfg.BashTimeout)
 	a.Env.OnTodos = func(t []tools.Todo) {
@@ -233,6 +237,10 @@ func (a *Agent) Close() {
 		c.Close()
 	}
 	a.Env.KillJobs()
+	if a.held != "" {
+		a.Store.Unlock(a.held)
+		a.held = ""
+	}
 	if a.Env.Box != nil {
 		a.Env.Box.Close()
 	}
@@ -262,6 +270,9 @@ func (a *Agent) buildTools() {
 	}
 	if a.Studio != nil {
 		list = append(list, a.studioTool())
+	}
+	if a.chatsOn() {
+		list = append(list, a.chatsTool())
 	}
 	if !a.sub && a.archivePath() != "" && a.fastCompact() {
 		list = append(list, a.recallTool())
@@ -333,6 +344,9 @@ func (a *Agent) Resume(id string) error {
 	if len(msgs) == 0 {
 		return fmt.Errorf("saved chat %q is empty", id)
 	}
+	if err := a.hold(meta.ID); err != nil {
+		return err
+	}
 	a.Meta.ID, a.Meta.Title, a.Meta.Created = meta.ID, meta.Title, meta.Created
 	sys := a.Messages[0]
 	if msgs[0].Role == "system" {
@@ -347,6 +361,7 @@ func (a *Agent) Resume(id string) error {
 // Reset starts a new chat in the same program.
 func (a *Agent) Reset() {
 	a.Meta = Meta{ID: NewID(), Cwd: a.Env.Cwd(), Model: a.Model, Created: time.Now()}
+	_ = a.hold(a.Meta.ID)
 	a.Messages = []llm.Message{{Role: "system", Content: a.systemPrompt()}}
 	a.last = 0
 	a.meter.Reset()

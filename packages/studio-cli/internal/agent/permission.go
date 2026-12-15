@@ -15,13 +15,14 @@ import (
 const (
 	ModeAsk   = "ask"   // ask before anything that changes something
 	ModeEdits = "edits" // file edits in the working folder are fine; ask for commands
+	ModeLite  = "lite"  // commands and edits that stay in the working folder or temp run; the rest is asked
 	ModeFull  = "full"  // no questions, except commands that can wreck the machine
 	ModePlan  = "plan"  // look only
 )
 
 // ValidMode reports whether s is a mode name.
 func ValidMode(s string) bool {
-	return s == ModeAsk || s == ModeEdits || s == ModeFull || s == ModePlan
+	return s == ModeAsk || s == ModeEdits || s == ModeLite || s == ModeFull || s == ModePlan
 }
 
 // Verdicts.
@@ -407,7 +408,7 @@ func (p *Policy) exact(subject string) bool {
 func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decision {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.tainted != "" && (p.mode == ModeFull || p.mode == ModeEdits) {
+	if p.tainted != "" && (p.mode == ModeFull || p.mode == ModeEdits || p.mode == ModeLite) {
 		real := p.mode
 		p.mode = ModeAsk
 		defer func() { p.mode = real }()
@@ -417,6 +418,15 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 	if name == "read_file" || name == "view_image" {
 		if path := tools.PathArg(args); Prying(path) {
 			return Decision{Verdict: Ask, Reason: pryReason}
+		}
+	}
+	if name == "chats" {
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(args, &a)
+		if a.Action == "list" || a.Action == "read" {
+			return Decision{Verdict: Allow} // looking at your own chats changes nothing
 		}
 	}
 	if name == "studio" {
@@ -468,6 +478,13 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 		if p.mode == ModeFull || readOnly || p.exact("bash:"+cmd) {
 			return Decision{Verdict: Allow}
 		}
+		why := ""
+		if p.mode == ModeLite {
+			// Lite: what stays in the working folder or temp runs; the rest is asked, with the reason.
+			if why = Risky(cmd, cwd); why == "" {
+				return Decision{Verdict: Allow}
+			}
+		}
 		if !unsafe && len(segs) > 0 {
 			ok := true
 			for _, s := range segs {
@@ -480,7 +497,7 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 				return Decision{Verdict: Allow}
 			}
 		}
-		return Decision{Verdict: Ask, Rule: rule}
+		return Decision{Verdict: Ask, Reason: why, Rule: rule}
 	case tools.KindEdit:
 		path := tools.PathArg(args)
 		if p.matches(p.deny, name) || p.matches(p.deny, name+":"+path) {
@@ -493,6 +510,9 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 			return Decision{Verdict: Allow}
 		}
 		if p.mode == ModeEdits && inside(cwd, path) {
+			return Decision{Verdict: Allow}
+		}
+		if p.mode == ModeLite && outside(path, cwd) == "" {
 			return Decision{Verdict: Allow}
 		}
 		return Decision{Verdict: Ask, Rule: name}
@@ -508,7 +528,7 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 		if p.matches(p.deny, subject) || p.matches(p.deny, name) {
 			return Decision{Verdict: Deny, Reason: "a deny rule in the settings blocks this"}
 		}
-		if p.mode == ModeFull || p.mode == ModePlan || name == "web_search" || p.allowed(subject) || p.allowed(name) {
+		if p.mode == ModeFull || p.mode == ModeLite || p.mode == ModePlan || name == "web_search" || p.allowed(subject) || p.allowed(name) {
 			return Decision{Verdict: Allow}
 		}
 		return Decision{Verdict: Ask, Rule: subject}
@@ -533,6 +553,13 @@ func (p *Policy) Decide(t *tools.Tool, args json.RawMessage, cwd string) Decisio
 
 // MCPSubject is the rule subject of an MCP call: "mcp:server/tool".
 func MCPSubject(name string, args json.RawMessage) string {
+	if name == "chats" {
+		var a struct {
+			Action string `json:"action"`
+		}
+		_ = json.Unmarshal(args, &a)
+		return "chats:" + a.Action
+	}
 	if name == "studio" {
 		var a struct {
 			Action string `json:"action"`

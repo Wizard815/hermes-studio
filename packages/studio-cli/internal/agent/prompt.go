@@ -163,6 +163,8 @@ func SystemPrompt(in PromptInput) string {
 	switch in.Mode {
 	case ModePlan:
 		b.WriteString("- Mode: plan. You may only look. Work out a plan and give it; changes are refused.\n")
+	case ModeLite:
+		b.WriteString("- Mode: lite. Commands and edits that stay inside the working folder or /tmp run at once. The user is asked first for anything that reaches outside it: other folders, sudo, services, containers, other machines, git push or history rewrites, system packages. Keep work inside the folder and it flows; don't wrap a command in a script to get around a question.\n")
 	case ModeFull:
 		b.WriteString("- Mode: full access. Commands and edits run without a question, so be careful.\n")
 	default:
