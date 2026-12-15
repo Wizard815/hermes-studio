@@ -136,6 +136,8 @@ export interface Project {
   autoResolveDays: number
   /** full: a model coordinates; lite: word logic, no model; auto: Lite while Argos is busy (docs/lite-coordinators.md). */
   coordinatorMode: CoordinatorMode
+  /** Lite's decision model for this project, '' for Studio's default (STUDIO_LITE_MODEL). */
+  liteModel: string
   /** What the Lite coordinator did, newest last, so the Full one can catch up. */
   liteLog: LiteLogEntry[]
   threads: ProjectThread[]
@@ -277,6 +279,7 @@ export function normalizeProject(raw: any, now = Date.now()): Project | null {
     wakeCoordinator: raw.wakeCoordinator !== false,
     autoResolveDays: autoResolveDays(raw.autoResolveDays),
     coordinatorMode: coordinatorMode(raw.coordinatorMode),
+    liteModel: text(raw.liteModel, 200),
     liteLog: (Array.isArray(raw.liteLog) ? raw.liteLog : [])
       .map((item: any) => ({ at: time(item?.at, now), text: text(item?.text, 400) }))
       .filter((item: LiteLogEntry) => item.text)
@@ -350,7 +353,7 @@ export class ProjectStore {
     return null
   }
 
-  async create(input: Omit<Project, 'id' | 'threads' | 'tasks' | 'memory' | 'artifacts' | 'createdAt' | 'updatedAt' | 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode' | 'liteLog'> & Partial<Pick<Project, 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode'>>): Promise<Project> {
+  async create(input: Omit<Project, 'id' | 'threads' | 'tasks' | 'memory' | 'artifacts' | 'createdAt' | 'updatedAt' | 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode' | 'liteLog' | 'liteModel'> & Partial<Pick<Project, 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode' | 'liteModel'>>): Promise<Project> {
     const now = Date.now()
     const project = normalizeProject({ ...input, id: randomUUID(), threads: [], tasks: [], memory: [], artifacts: [], createdAt: now, updatedAt: now }, now)
     if (!project) throw Object.assign(new Error('A project needs a name'), { status: 400 })

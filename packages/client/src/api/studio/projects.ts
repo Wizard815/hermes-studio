@@ -74,6 +74,8 @@ export interface Project {
   wakeCoordinator: boolean
   /** full: a model coordinates; lite: word logic, no model; auto: Lite while Argos is busy (docs/lite-coordinators.md). */
   coordinatorMode?: CoordinatorMode
+  /** Lite's small decision model, '' for Studio's default. */
+  liteModel?: string
   threads: ProjectThread[]
   tasks: ProjectTask[]
   memory?: ProjectMemory[]
@@ -98,9 +100,10 @@ export interface ProjectInput {
   wakeCoordinator?: boolean
   autoResolveDays?: number
   coordinatorMode?: CoordinatorMode
+  liteModel?: string
 }
 
-export type CoordinatorMode = 'full' | 'lite' | 'auto'
+export type CoordinatorMode = 'full' | 'lite' | 'simple' | 'auto'
 
 /** Switches for the extras beyond project coordinators: the overall Lite coordinator and chat Boards. */
 export interface CoordinationSettings { overall: boolean; boards: boolean; overallSessionId: string }
