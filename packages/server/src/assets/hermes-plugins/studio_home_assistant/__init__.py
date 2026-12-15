@@ -1,12 +1,16 @@
-"""Home Assistant actions ask first in Studio's Hermes chats.
+"""Home Assistant actions ask first, in every Hermes that loads this profile.
 
 Hermes asks before risky shell commands, not before a Home Assistant service call, so
-"turn the heating off" ran without a question. The bridge adds a ``pre_tool_call`` hook:
-a call that changes something in Home Assistant goes to Hermes's own approval gate
-(``{"action": "approve"}``), which reaches Studio as an ordinary ``approval.requested``.
-Studio then does what it does for every Hermes approval: it asks you, or answers by
-itself in auto mode or when a watcher trust rule (``light.*``, ``light.turn_on``) allows it.
+"turn the heating off" ran without a question. This Hermes plugin (installed and enabled
+in each profile by Hermes Studio, docs/home-assistant-approvals.md) adds a ``pre_tool_call``
+hook: a call that changes something in Home Assistant goes to Hermes's own approval gate
+(``{"action": "approve"}``). In Studio that is an ordinary ``approval.requested``: Studio
+asks you, or answers by itself in auto mode or when a watcher trust rule (``light.*``,
+``light.turn_on``) allows it. In the Hermes CLI or a gateway (Mattermost) Hermes asks there.
 Reads (list entities, get a state, list services, the MCP server's read tools) go ahead.
+
+The approval text is ``Home Assistant: <value>[ on <target>]``; Studio's bridge reads the
+value back from it for "Trust this" (bridge_pool ``home_assistant_trust_action``).
 
 Two sources of Home Assistant tools:
 
@@ -109,3 +113,31 @@ def home_assistant_action(tool_name: str, args: Any, servers: list[str]) -> dict
     target = _target(args)
     text = f"Home Assistant: {value}{f' on {target}' if target else ''}"
     return {"kind": "tool", "value": value, "text": text[:300]}
+
+
+def _mcp_servers() -> Any:
+    try:
+        from hermes_cli.config import load_config_readonly as load
+    except ImportError:  # older Hermes
+        from hermes_cli.config import load_config as load
+    return (load() or {}).get("mcp_servers")
+
+
+def home_assistant_pre_tool_call(tool_name: str = "", args: Any = None, **_: Any) -> dict | None:
+    """``pre_tool_call`` hook: ask first for Home Assistant changes, stay quiet otherwise."""
+    try:
+        servers = home_assistant_servers(_mcp_servers())
+    except Exception:
+        servers = []
+    try:
+        action = home_assistant_action(tool_name, args, servers)
+    except Exception:
+        return None
+    if action is None:
+        return None
+    # "session"/"always" answers are kept per service (plugin_rule:homeassistant:<value>).
+    return {"action": "approve", "message": action["text"], "rule_key": f"homeassistant:{action['value']}"}
+
+
+def register(ctx) -> None:
+    ctx.register_hook("pre_tool_call", home_assistant_pre_tool_call)

@@ -8,7 +8,7 @@ import type { WatcherExtras } from './extras'
  * The Watcher (docs/watcher.md). It collects what Studio's guards already do
  * (approvals, run limits, clean rooms, Agent work, plugin installs) into one
  * feed for the bell, posts the kinds Settings picks to Agent work's
- * Mattermost channel (and Radio Tower's office, radio.ts), and keeps the "Trust this" rules approvals consult.
+ * Mattermost channel (Radio Tower gets alerts from the built-in radio-tower plugin), and keeps the "Trust this" rules approvals consult.
  *
  * It never stops anything itself and is not a second approval system: trust
  * rules only answer questions an agent would otherwise ask you, and auto mode
@@ -29,8 +29,6 @@ export interface WatcherDeps {
    * each one to paired phones.
    */
   blocked?: { mattermost(): boolean; notify(event: WatcherEvent, title: string): void }
-  /** Radio Tower's office (radio.ts): the kinds switched on for it, when it is set up. */
-  radio?: { on(): boolean; post(event: WatcherEvent, title: string): Promise<boolean> }
   /** A chat's title, agent and folder. */
   sessionInfo?: (sessionId: string) => { title?: string; agent?: string; folder?: string } | null
   /** A chat's own approval mode (`/yolo`, a task's mode), when it has one. */
@@ -71,8 +69,7 @@ export class WatcherService {
     const settings = this.settings()
     const wanted = settings.kinds[input.kind]
     const forward = input.severity === 'block' && input.kind !== 'approval_denied' ? this.deps.blocked : undefined
-    const radio = !!wanted?.radio && !!this.deps.radio && !!safeCall(() => this.deps.radio!.on())
-    if (!wanted || (!wanted.alert && !wanted.mattermost && !forward && !radio)) return null
+    if (!wanted || (!wanted.alert && !wanted.mattermost && !forward)) return null
     const now = this.now()
     const repeatKey = `${input.kind}|${input.sessionId || ''}|${input.taskId || ''}|${input.text}`
     const last = this.recent.get(repeatKey)
@@ -103,7 +100,6 @@ export class WatcherService {
       void this.deps.mattermost(post, title).catch(error => this.fail('mattermost', error))
     }
     if (forward) safeCall(() => forward.notify(post, title))
-    if (radio) void this.deps.radio!.post(post, title).catch(error => this.fail('radio', error))
     return event
   }
 

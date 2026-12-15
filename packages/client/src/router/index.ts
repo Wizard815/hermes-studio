@@ -223,9 +223,10 @@ const router = createRouter({
       meta: { requiresSuperAdmin: true },
     },
     {
+      // The System page is the built-in system-monitor plugin (docs/homelab-plugins.md#system-page).
       path: '/system',
       name: 'system',
-      component: () => import('@/views/hermes/SystemView.vue'),
+      redirect: { name: 'studio.pluginPage', params: { pluginId: 'system-monitor', viewId: 'system' } },
       meta: { requiresSuperAdmin: true },
     },
     {

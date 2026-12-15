@@ -30,11 +30,18 @@ script. It also catches the shell mistakes that tool-trained models make.
   `bash <full path>`.
 - **The `bash-batch` skill**, copied with the [homelab skills](homelab-skills.md),
   for agents that read skills.
-- **Hermes only:** Hermes's `terminal` tool says "Use read_file, search_files …
-  instead of cat/head/tail, grep/find/ls". While the prompt has Studio's block,
-  the bridge (`bridge_bash_help.py`) changes that line to: one lookup with the
-  file tools, several in one terminal call with studio-batch. Without this,
-  models never touched the script (see below).
+- **Hermes only:** Hermes's `terminal` tool description ends with a line that
+  says to read, search and edit files with the file tools, not the shell.
+  Tool-trained models follow it over the system prompt, so they never touched
+  the script (see below). The Hermes fork has a switch for that line,
+  `terminal.file_tools_hint` in the profile's `config.yaml`: `files` (Hermes's
+  default), `batch` (one lookup with the file tools, several in one terminal
+  call with studio-batch) or `off`. Studio sets `batch` where this help is on
+  and `files` where it is off, when Studio starts and when you flip the switch.
+  New chats pick it up. A profile you set to `off` by hand is left alone. This
+  also holds in the Hermes CLI and gateways for that profile. Before 2026-12-15
+  Studio's bridge rewrote the sentence itself (`bridge_bash_help.py`); that
+  stopped working when Hermes changed the sentence.
 
 The agent runs the script through its own shell tool, so the harness's
 approvals, sandbox and working folder apply as usual.
@@ -51,7 +58,8 @@ approvals, sandbox and working folder apply as usual.
 ## Switches
 
 - **Settings → Tools → Shell batching help for <profile>** (super admins).
-  On by default. It applies from each chat's next message.
+  On by default. The prompt block applies from each chat's next message; Hermes's
+  terminal line from its next new chat.
 - `GET /api/studio/bash-help`; `PUT` with `{ "enabled": false }` for the
   default, `{ "profile": "rea", "enabled": false }` for one profile, or
   `"enabled": null` to make the profile follow the default again. Stored in

@@ -64,8 +64,6 @@ export interface WatcherKindSetting {
   alert: boolean
   /** Also post it to Agent work's Mattermost channel (Connections → Agent work). */
   mattermost: boolean
-  /** Also post one line to Radio Tower's office (STUDIO_RADIO_URL/KEY; docs/watcher.md#radio-tower). */
-  radio: boolean
 }
 
 export interface WatcherExtrasSettings {
@@ -84,25 +82,25 @@ export interface WatcherSettings {
 }
 
 export const DEFAULT_WATCHER_KINDS: Record<WatcherKind, WatcherKindSetting> = {
-  approval_asked: { alert: true, mattermost: false, radio: false },
-  approval_denied: { alert: true, mattermost: false, radio: false },
-  approval_approved: { alert: false, mattermost: false, radio: false },
-  approval_trusted: { alert: false, mattermost: false, radio: false },
+  approval_asked: { alert: true, mattermost: false },
+  approval_denied: { alert: true, mattermost: false },
+  approval_approved: { alert: false, mattermost: false },
+  approval_trusted: { alert: false, mattermost: false },
   // Run limits already posted to Mattermost before the watcher; keep that.
-  run_limit: { alert: true, mattermost: true, radio: true },
-  loop: { alert: true, mattermost: true, radio: true },
-  cleanroom_leak: { alert: true, mattermost: false, radio: true },
-  cleanroom_blocked: { alert: true, mattermost: false, radio: false },
-  work_approval: { alert: true, mattermost: false, radio: true },
-  work_blocked: { alert: true, mattermost: false, radio: true },
-  work_decided: { alert: false, mattermost: false, radio: false },
-  plugin_failed: { alert: true, mattermost: false, radio: true },
-  connection: { alert: true, mattermost: false, radio: false },
-  pipelock_blocked: { alert: true, mattermost: false, radio: false },
+  run_limit: { alert: true, mattermost: true },
+  loop: { alert: true, mattermost: true },
+  cleanroom_leak: { alert: true, mattermost: false },
+  cleanroom_blocked: { alert: true, mattermost: false },
+  work_approval: { alert: true, mattermost: false },
+  work_blocked: { alert: true, mattermost: false },
+  work_decided: { alert: false, mattermost: false },
+  plugin_failed: { alert: true, mattermost: false },
+  connection: { alert: true, mattermost: false },
+  pipelock_blocked: { alert: true, mattermost: false },
   // Info: a Hermes chat started with more tools than a small model handles (docs/hermes-tool-load.md).
-  tool_load: { alert: true, mattermost: false, radio: false },
+  tool_load: { alert: true, mattermost: false },
   // Info: answered on a paired phone or with a Mattermost button (docs/approval-alerts.md).
-  approval_remote: { alert: true, mattermost: false, radio: false },
+  approval_remote: { alert: true, mattermost: false },
 }
 
 export const DEFAULT_WATCHER_SETTINGS: WatcherSettings = {
@@ -176,7 +174,6 @@ export function sanitizeWatcherSettings(raw: unknown, base: WatcherSettings = DE
     kinds[kind] = {
       alert: typeof next?.alert === 'boolean' ? next.alert : current.alert,
       mattermost: typeof next?.mattermost === 'boolean' ? next.mattermost : current.mattermost,
-      radio: typeof next?.radio === 'boolean' ? next.radio : typeof current.radio === 'boolean' ? current.radio : DEFAULT_WATCHER_KINDS[kind].radio,
     }
   }
   const number = (value: unknown, fallback: number, limits: { min: number; max: number }) => {

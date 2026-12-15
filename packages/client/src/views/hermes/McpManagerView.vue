@@ -8,10 +8,9 @@ import {
   NCheckbox, NScrollbar, NTabs, NTabPane,
 } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import McpServerCard from '@/components/hermes/mcp/McpServerCard.vue'
 import McpCatalogPanel from '@/components/hermes/mcp/McpCatalogPanel.vue'
-import McpDirectoryPanel from '@/components/hermes/mcp/McpDirectoryPanel.vue'
 import McpOAuthConnect from '@/components/hermes/mcp/McpOAuthConnect.vue'
 import { useMcpConfigInput } from '@/composables/useMcpConfigInput'
 import {
@@ -29,6 +28,7 @@ const error = ref('')
 const searchQuery = ref('')
 // ?tab=catalog opens the catalog (Connections → Omi links to its Omi card).
 const initialTab = useRoute().query.tab
+const router = useRouter()
 const activeTab = ref<'servers' | 'catalog' | 'directory'>(initialTab === 'catalog' || initialTab === 'directory' ? initialTab : 'servers')
 
 // Hermes signs in to OAuth MCP servers (catalog installs and servers with auth: oauth).
@@ -502,7 +502,11 @@ async function saveToolsVisibility() {
             <McpCatalogPanel @changed="onCatalogChanged" />
           </NTabPane>
           <NTabPane name="directory" :tab="t('mcpDirectory.tab')" display-directive="show:lazy">
-            <McpDirectoryPanel @changed="onCatalogChanged" />
+            <!-- The directory is the built-in MCP Directory plugin (docs/homelab-plugins.md#mcp-directory). -->
+            <div class="directory-moved" data-testid="mcp-directory-moved">
+              <p>{{ t('mcpDirectory.moved') }}</p>
+              <NButton type="primary" size="small" @click="router.push({ name: 'studio.pluginPage', params: { pluginId: 'mcp-directory', viewId: 'directory' } })">{{ t('mcpDirectory.open') }}</NButton>
+            </div>
           </NTabPane>
         </NTabs>
       </template>
@@ -603,6 +607,14 @@ async function saveToolsVisibility() {
 @use '@/styles/mcp-manager' as mcp-manager;
 
 @include mcp-manager.layout;
+
+.directory-moved {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 16px 0;
+  color: var(--text-secondary);
+}
 
 .mcp-tabs :deep(.n-tab-pane) { padding-top: calc(14px * var(--spacing-scale, 1)); }
 

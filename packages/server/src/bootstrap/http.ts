@@ -51,6 +51,8 @@ import { startChatWebhookDispatcher } from '../modules/studio/services/webhooks'
 import { getAgentBridgeManager, startAgentBridgeManager } from '../modules/hermes/services/bridge'
 import { HermesSkillInjector } from '../modules/hermes/services/skills/injector'
 import { injectBundledMcpServer } from '../modules/hermes/services/mcp/studio-autoinject'
+import { installHomeAssistantPluginEverywhere } from '../modules/hermes/services/home-assistant-plugin'
+import { syncHermesTerminalHint } from '../modules/studio/services/bash-help/hermes-hint'
 import { applyJobPostDefaultsToAllProfiles } from '../modules/hermes/services/cron/job-post-defaults'
 import { scheduleRecommendedPlugins } from '../modules/hermes/services/plugins/recommended'
 import { ensureProfileGatewaysRunning } from '../modules/hermes/services/gateway/autostart'
@@ -463,6 +465,20 @@ export async function bootstrap() {
   } catch (err) {
     logger.warn(err, '[bootstrap] failed to inject bundled MCP server')
     console.warn('[bootstrap] failed to inject bundled MCP server:', err instanceof Error ? err.message : err)
+  }
+
+  try {
+    // Home Assistant changes ask first in every Hermes, not only Studio's chats (docs/home-assistant-approvals.md).
+    const ha = await installHomeAssistantPluginEverywhere()
+    if (ha.failed.length) logger.warn({ profiles: ha.failed }, '[bootstrap] Home Assistant ask-first plugin could not be installed')
+  } catch (err) {
+    logger.warn(err, '[bootstrap] failed to install the Home Assistant ask-first plugin')
+  }
+  try {
+    // Shell batching help: Hermes's terminal description says studio-batch where it is on (docs/bash-help.md).
+    await syncHermesTerminalHint()
+  } catch (err) {
+    logger.warn(err, '[bootstrap] failed to set Hermes terminal.file_tools_hint')
   }
 
   await applyJobPostDefaultsToAllProfiles()

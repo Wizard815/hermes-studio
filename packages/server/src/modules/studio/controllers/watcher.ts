@@ -2,7 +2,6 @@ import type { Context } from 'koa'
 import { getWatcher } from '../services/watcher'
 import { getAgentWork } from '../services/agent-work'
 import { TASK_APPROVAL_MODES, type TaskApprovalMode } from '../../../../../shared/watcher'
-import { radioConfigFromEnv } from '../services/watcher/radio'
 
 /** The Watcher (docs/watcher.md): the bell's feed, Settings → Watcher, trust rules and a task's approval mode. */
 async function respond(ctx: Context, work: () => unknown | Promise<unknown>) {
@@ -41,19 +40,15 @@ export const clearEvents = (ctx: Context) => respond(ctx, () => {
   return getWatcher().clear(ids(body.ids))
 })
 
-/** Radio Tower's column shows only when STUDIO_RADIO_URL and STUDIO_RADIO_KEY are set (docs/watcher.md#radio-tower). */
-const radioStatus = () => { const config = radioConfigFromEnv(); return { on: !!config, room: config?.room || '' } }
-
 export const getSettings = (ctx: Context) => respond(ctx, async () => ({
   settings: getWatcher().settings(),
   extras: await getWatcher().extras(),
-  radio: radioStatus(),
 }))
 
 export const saveSettings = (ctx: Context) => respond(ctx, async () => {
   const body = (ctx.request.body || {}) as Record<string, unknown>
   const settings = getWatcher().saveSettings(body.settings ?? body)
-  return { settings, extras: await getWatcher().extras(), radio: radioStatus() }
+  return { settings, extras: await getWatcher().extras() }
 })
 
 export const listRules = (ctx: Context) => respond(ctx, () => ({ rules: getWatcher().rules() }))

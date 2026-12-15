@@ -13,9 +13,13 @@ function openManager(home: string) {
   cleanup.push(() => manager.close())
   return manager
 }
+// Upstream's catalog rules, checked against an empty catalog: this fork ships its homelab
+// plugins as built-ins (tests/server/homelab-plugins.test.ts).
+let catalog = ''
 async function setup() {
   const home = await mkdtemp(join(tmpdir(), 'studio-builtin-'))
   cleanup.push(() => rm(home, { recursive: true, force: true }))
+  catalog = join(home, 'catalog'); await mkdir(catalog, { recursive: true })
   return { home, manager: openManager(home) }
 }
 async function legacyInstallation(home: string, manager: PluginManager) {
@@ -39,12 +43,12 @@ async function legacyInstallation(home: string, manager: PluginManager) {
 
 it('starts without bundled plugins and requires explicit installation and activation of independent plugins', async () => {
   const { manager } = await setup()
-  expect(builtinPluginIds()).toEqual([])
-  await reconcileBuiltinPlugins(manager, who)
+  expect(builtinPluginIds(catalog)).toEqual([])
+  await reconcileBuiltinPlugins(manager, who, catalog)
   expect(manager.snapshot().plugins).toEqual([])
   expect(manager.registeredAgents()).toEqual([])
   await manager.install(who, resolve('tests/fixtures/plugins/custom-agent'), 0)
-  await reconcileBuiltinPlugins(manager, who)
+  await reconcileBuiltinPlugins(manager, who, catalog)
   expect(manager.snapshot().plugins).toMatchObject([{ manifest: { id: 'custom-agent' }, enabled: false }])
   await manager.update(who, 'custom-agent', manager.snapshot().revision, { enabled: true })
   expect(manager.registeredAgents().map(agent => agent.id)).toEqual(['plugin:custom-agent/assistant'])
@@ -58,7 +62,7 @@ it.each([true, false])('retains an existing bundled installation and its data af
   const restored = openManager(home)
   await restored.restore()
   const before = restored.store.read()
-  await reconcileBuiltinPlugins(restored, who)
+  await reconcileBuiltinPlugins(restored, who, catalog)
   expect(restored.store.read()).toEqual(before)
   expect(restored.snapshot().plugins).toMatchObject([{ manifest: { id: 'omp', version: '0.2.1' }, source: 'builtin:omp', enabled, status: enabled ? 'active' : 'disabled' }])
   expect(await restored.store.storage('omp', () => {}).namespace('settings', String(who.userId), who.profile).get('prefix')).toBe('Saved settings')
@@ -76,7 +80,7 @@ it('updates a historical bundled plugin from an independent source without losin
   expect(await manager.runtime(who, 'omp').invoke('rpc', 'get-settings', null, who)).toEqual({ prefix: 'Saved settings' })
   expect(manager.runtime(who, 'omp').context().paths.dataDir).toBe(dataDir)
   await manager.update(who, 'omp', manager.snapshot().revision, { action: 'uninstall' })
-  await reconcileBuiltinPlugins(manager, who)
+  await reconcileBuiltinPlugins(manager, who, catalog)
   expect(manager.snapshot().plugins).toEqual([])
   expect(await readFile(join(dataDir, 'engine.json'), 'utf8')).toBe('retained native files')
 })

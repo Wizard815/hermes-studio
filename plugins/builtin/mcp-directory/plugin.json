@@ -1,0 +1,20 @@
+{
+  "id": "mcp-directory",
+  "name": "MCP Directory",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Search the community list of MCP servers (punkpeye/awesome-mcp-servers) and the homelab's recommended ones, add a server to Hermes after you confirm, or ask Hermes to set one up. Agents get a read-only search tool.",
+  "server": "server.mjs",
+  "client": "client.mjs",
+  "permissions": ["ui", "tools", "api.read", "api.write"],
+  "views": [
+    { "id": "directory", "title": "MCP Directory", "slot": "page", "order": 0, "icon": "mcp" }
+  ],
+  "navigation": {
+    "main": [{ "viewId": "directory", "icon": "mcp" }]
+  },
+  "keywords": ["mcp", "homelab"],
+  "author": { "name": "Wizard815", "url": "https://github.com/Wizard815" },
+  "repository": "https://github.com/Wizard815/hermes-studio",
+  "documentation": "https://github.com/Wizard815/hermes-studio/blob/main/docs/homelab-plugins.md"
+}

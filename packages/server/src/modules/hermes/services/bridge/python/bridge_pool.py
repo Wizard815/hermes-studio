@@ -5,6 +5,7 @@ import inspect
 import json
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -195,6 +196,21 @@ class AgentSession:
     boundary_error: str | None = None
 
 
+
+_HOME_ASSISTANT_ASK = re.compile(r"Home Assistant: ([A-Za-z0-9_.:-]{1,120})((?: on [^\n]{1,240})?)")
+
+
+def home_assistant_trust_action(description: str) -> dict[str, str] | None:
+    """The Home Assistant action an approval is about, read back from the text the
+    studio_home_assistant Hermes plugin gave the approval gate (``Home Assistant: <value>[ on <target>]``).
+    Hermes may frame it (a gateway card); it is still in there."""
+    found = _HOME_ASSISTANT_ASK.search(description or "")
+    if not found:
+        return None
+    text = f"Home Assistant: {found.group(1)}{found.group(2) or ''}".strip()
+    return {"kind": "tool", "value": found.group(1), "text": text[:300]}
+
+
 class AgentPool:
     MAX_BACKGROUND_EVENTS_PER_SESSION = 500
     MAX_BACKGROUND_TASKS_PER_SESSION = 50
@@ -220,7 +236,6 @@ class AgentPool:
         self._pending_mcp_refresh: Callable[[], None] | None = None
         self._retired_mcp_tools: set[str] = set()
         # Home Assistant actions waiting for their approval: what a trust rule matches.
-        self._trust_actions: dict[str, dict[str, str]] = {}
         # First streamed text or reasoning of each session's current model request
         # (epoch seconds): Studio measures model speed from here, as llama.cpp does.
         self._first_output_at: dict[str, float] = {}
@@ -299,8 +314,9 @@ class AgentPool:
                 flush=True,
             )
 
-    def _install_home_assistant_hook(self) -> None:
-        """Home Assistant service calls go through Hermes's approval gate (bridge_home_assistant)."""
+    def _install_gadget_hooks(self) -> None:
+        """Gadget tool results through the gateway (bridge_gadget). Home Assistant's ask-first hook
+        is a real Hermes plugin now (assets/hermes-plugins/studio_home_assistant), loaded from the profile."""
         try:
             from hermes_cli.plugins import get_plugin_manager
 
@@ -308,10 +324,6 @@ class AgentPool:
             hooks = getattr(manager, "_hooks", None)
             if not isinstance(hooks, dict):
                 raise RuntimeError("Hermes plugin manager does not expose its hook registry")
-            callbacks = hooks.setdefault("pre_tool_call", [])
-            callback = self._home_assistant_pre_tool_call
-            if callback not in callbacks:
-                callbacks.append(callback)
             # Gadget tools reach devices through the gateway (bridge_gadget).
             results = hooks.setdefault("transform_tool_result", [])
             if self._gadget_tool_result not in results:
@@ -323,7 +335,7 @@ class AgentPool:
             if offer_gadget_tools(registry):
                 invalidate_check_fn_cache()
         except Exception as exc:
-            print(f"[hermes_bridge] failed to install the Home Assistant and Gadget hooks: {exc}", file=sys.stderr, flush=True)
+            print(f"[hermes_bridge] failed to install the Gadget hooks: {exc}", file=sys.stderr, flush=True)
 
     def _gadget_tool_result(self, tool_name: str = "", args: Any = None, result: Any = None, **_: Any) -> str | None:
         from bridge_gadget import needs_desk, studio_gadget_result
@@ -335,40 +347,9 @@ class AgentPool:
         except Exception as exc:
             return json.dumps({"success": False, "error": f"could not reach the gadget through the Hermes gateway: {exc}"})
 
-    def _home_assistant_pre_tool_call(self, tool_name: str = "", args: Any = None, session_id: str = "", **_: Any) -> dict[str, Any] | None:
-        from bridge_home_assistant import home_assistant_action, home_assistant_servers
-
-        try:
-            servers = home_assistant_servers((_load_cfg() or {}).get("mcp_servers"))
-        except Exception:
-            servers = []
-        action = home_assistant_action(tool_name, args, servers)
-        if action is None:
-            return None
-        with self._lock:
-            self._trust_actions[f"{session_id}\0{action['text']}"] = {"kind": action["kind"], "value": action["value"], "text": action["text"]}
-            while len(self._trust_actions) > 200:
-                self._trust_actions.pop(next(iter(self._trust_actions)))
-        # Hermes asks its approval gate with this text; "session"/"always" answers are kept per service.
-        return {"action": "approve", "message": action["text"], "rule_key": f"homeassistant:{action['value']}"}
-
-    def _take_trust_action(self, session_id: str, description: str) -> dict[str, str] | None:
-        """The Home Assistant action an approval is about (matched by the text the hook gave Hermes)."""
-        with self._lock:
-            for key in (f"{session_id}\0{description}", f"\0{description}"):
-                found = self._trust_actions.pop(key, None)
-                if found:
-                    return found
-            # Hermes may frame the text (a gateway card); it is still in there.
-            for key in list(self._trust_actions):
-                text = key.split("\0", 1)[1]
-                if text and text in description:
-                    return self._trust_actions.pop(key)
-        return None
-
     def _approval_event_fields(self, session_id: str, command: str, description: str) -> dict[str, Any]:
         """``command``/``description`` for an approval card, plus ``trust_action`` for Home Assistant."""
-        action = self._take_trust_action(session_id, str(description or "")) if description else None
+        action = home_assistant_trust_action(str(description or ""))
         if not action:
             return {"command": str(command or ""), "description": str(description or "")}
         return {
@@ -2006,7 +1987,7 @@ class AgentPool:
         # has completed. Rechecking on every run also recovers from a forced
         # plugin reload that clears the manager's callback registry.
         self._install_usage_hook()
-        self._install_home_assistant_hook()
+        self._install_gadget_hooks()
         self._install_boundary_interrupt(session)
         session.config["boundary_interrupt_supported"] = session.boundary_supported
         if session.boundary_error:
@@ -2298,12 +2279,6 @@ class AgentPool:
                 )
                 if instructions:
                     kwargs["system_message"] = instructions
-                # Studio's shell batching block, and Hermes's terminal hint to match (bridge_bash_help).
-                try:
-                    from bridge_bash_help import apply_bash_help
-                    apply_bash_help(session.agent, instructions)
-                except Exception:
-                    pass
                 if conversation_history is not None:
                     kwargs["conversation_history"] = conversation_history
                 # Local patch (reasoning-effort): per-run reasoning effort override (Web UI brain button).

@@ -1,0 +1,20 @@
+{
+  "id": "system-monitor",
+  "name": "System",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "btop-style CPU, memory, disks, network, processes and Docker on the Studio host (Linux). Super admins only: every call checks with Studio first.",
+  "server": "server.mjs",
+  "client": "client.mjs",
+  "permissions": ["ui", "api.read"],
+  "views": [
+    { "id": "system", "title": "System", "slot": "page", "order": 0, "icon": "chart" }
+  ],
+  "navigation": {
+    "main": [{ "viewId": "system", "icon": "chart" }]
+  },
+  "keywords": ["system", "docker", "homelab"],
+  "author": { "name": "Wizard815", "url": "https://github.com/Wizard815" },
+  "repository": "https://github.com/Wizard815/hermes-studio",
+  "documentation": "https://github.com/Wizard815/hermes-studio/blob/main/docs/homelab-plugins.md"
+}

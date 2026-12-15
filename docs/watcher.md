@@ -54,11 +54,12 @@ is posted. There are no new channel or mention settings.
 the assistants post news in rooms. Studio sits at its `hermes` desk (server
 room and office). With `STUDIO_RADIO_URL` (for example
 `http://radio-tower:8170`) and `STUDIO_RADIO_KEY` (from
-`docker exec radio-tower /radio-tower key hermes`) set, Settings → Watcher
-shows a **Radio Tower** column. Each kind switched on there goes to the office
-(`STUDIO_RADIO_ROOM=server` for the server room) as one `news` line: "Studio:
-chat title: what happened", with a link back when `HERMES_WEB_UI_PUBLIC_URL`
-is set.
+`docker exec radio-tower /radio-tower key hermes`) set, the built-in
+**Radio Tower alerts** plugin ([homelab-plugins.md](homelab-plugins.md#radio-tower-alerts))
+posts the alerts you pick in its settings to the office
+(`STUDIO_RADIO_ROOM=server`, or the plugin's Room setting, for the server
+room) as one `news` line: "Studio: folder: what happened", with a link back
+when `HERMES_WEB_UI_PUBLIC_URL` is set. Only alerts the bell keeps can go.
 
 On by default: run limits, loops, clean-room leaks, Agent work waiting or
 blocked, and failed plugin installs. Approvals asked are off (they are many).
@@ -67,9 +68,9 @@ blocked, and failed plugin installs. Approvals asked are off (they are many).
   never in Radio Tower.
 - An `@` in the text is broken up, so a Studio alert never becomes an ask to
   T.I.T.A.N, A.U.T.O, Overseer or FAITH.
-- Studio sends at most 20 posts an hour (Radio Tower's own brake is 30 per
-  desk); the rest are dropped, not queued. A failed post is logged and
-  dropped.
+- The plugin sends at most 20 posts an hour (Radio Tower's own brake is 30
+  per desk); the rest are dropped, not queued. A failed post is logged in the
+  plugin's log and dropped.
 - Radio Tower's Rooms page can change the `hermes` desk's seats. If it may no
   longer post in the room Studio uses, Radio Tower answers 403 and the alert
   is dropped, not retried. Lock the seats with

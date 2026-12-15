@@ -1,4 +1,5 @@
-"""Home Assistant actions in Studio's Hermes chats go through Hermes's approval gate."""
+"""Home Assistant actions go through Hermes's approval gate (the studio_home_assistant Hermes plugin),
+and Studio's bridge reads the service back from the approval text."""
 import sys
 import threading
 import time
@@ -6,10 +7,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'packages/server/src/modules/hermes/services/bridge/python'))
-import bridge_pool
-from bridge_home_assistant import home_assistant_action, home_assistant_servers
-from bridge_pool import AgentPool
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'packages/server/src/modules/hermes/services/bridge/python'))
+sys.path.insert(0, str(ROOT / 'packages/server/src/assets/hermes-plugins'))
+import studio_home_assistant as plugin
+from studio_home_assistant import home_assistant_action, home_assistant_servers
+from bridge_pool import AgentPool, home_assistant_trust_action
 
 CONFIG = {'mcp_servers': {
     'home-assistant': {'url': 'http://ha.local:8123/api/mcp', 'headers': {}},
@@ -49,25 +52,47 @@ class ClassifyTests(unittest.TestCase):
         self.assertIsNone(home_assistant_action('mcp__notes__write', {}, self.servers))
 
 
-class HookTests(unittest.TestCase):
+class PluginTests(unittest.TestCase):
     def setUp(self):
-        self.pool = AgentPool()
-        self.events = []
-        patcher = patch.object(bridge_pool, '_load_cfg', lambda: CONFIG)
+        patcher = patch.object(plugin, '_mcp_servers', lambda: CONFIG['mcp_servers'])
         patcher.start()
         self.addCleanup(patcher.stop)
-        self.pool._append_event = lambda session_id, event: self.events.append((session_id, event))
+
+    def test_registers_one_pre_tool_call_hook(self):
+        hooks = []
+        plugin.register(type('Ctx', (), {'register_hook': lambda self, name, fn: hooks.append((name, fn))})())
+        self.assertEqual(hooks, [('pre_tool_call', plugin.home_assistant_pre_tool_call)])
 
     def test_hook_escalates_service_calls_and_lets_reads_through(self):
-        self.assertIsNone(self.pool._home_assistant_pre_tool_call(tool_name='ha_get_state', args={'entity_id': 'light.a'}, session_id='s1'))
-        answer = self.pool._home_assistant_pre_tool_call(
+        self.assertIsNone(plugin.home_assistant_pre_tool_call(tool_name='ha_get_state', args={'entity_id': 'light.a'}, session_id='s1'))
+        answer = plugin.home_assistant_pre_tool_call(
             tool_name='ha_call_service', args={'domain': 'light', 'service': 'turn_on', 'entity_id': 'light.bed_light'}, session_id='s1')
         self.assertEqual(answer, {'action': 'approve', 'message': 'Home Assistant: light.turn_on on light.bed_light',
                                   'rule_key': 'homeassistant:light.turn_on'})
+        mcp = plugin.home_assistant_pre_tool_call(tool_name='mcp__home_assistant__HassTurnOn', args={'name': 'Kitchen'})
+        self.assertEqual(mcp['rule_key'], 'homeassistant:HassTurnOn')
+
+    def test_a_broken_config_never_breaks_a_tool_call(self):
+        with patch.object(plugin, '_mcp_servers', side_effect=RuntimeError('no config')):
+            self.assertIsNone(plugin.home_assistant_pre_tool_call(tool_name='terminal', args={'command': 'ls'}))
+            self.assertEqual(plugin.home_assistant_pre_tool_call(tool_name='ha_call_service', args={'domain': 'switch', 'service': 'turn_off'})['message'],
+                             'Home Assistant: switch.turn_off')
+
+
+class BridgeTests(unittest.TestCase):
+    def setUp(self):
+        self.pool = AgentPool()
+        self.events = []
+        self.pool._append_event = lambda session_id, event: self.events.append((session_id, event))
+
+    def test_reads_the_service_back_from_the_approval_text(self):
+        self.assertEqual(home_assistant_trust_action('Home Assistant: light.turn_on on light.bed_light'),
+                         {'kind': 'tool', 'value': 'light.turn_on', 'text': 'Home Assistant: light.turn_on on light.bed_light'})
+        framed = home_assistant_trust_action("Tool 'ha_call_service' requires approval (Home Assistant: HassTurnOn on Kitchen)")
+        self.assertEqual(framed['value'], 'HassTurnOn')
+        self.assertIsNone(home_assistant_trust_action('recursive delete'))
 
     def test_the_approval_event_names_the_service_for_trust_rules(self):
-        self.pool._home_assistant_pre_tool_call(
-            tool_name='ha_call_service', args={'domain': 'light', 'service': 'turn_on', 'entity_id': 'light.bed_light'}, session_id='s1')
         callback = self.pool._approval_callback('s1')
         answer = {}
         worker = threading.Thread(target=lambda: answer.update(choice=callback(
