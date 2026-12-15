@@ -267,32 +267,51 @@ On a hit:
 If the auditor does not answer, the chat is careful in the same way. It never
 passes text unseen.
 
-It was built for and tried with
-[Muse-Prompt-Shield-1.5-25M](https://huggingface.co/muse-models/Muse-Prompt-Shield-1.5-25M)
-(a 25 M BERT, about 100 MB, labels BENIGN / INJECTION / JAILBREAK, fine on a
-CPU). Any server with the same `POST /predict` works. To serve it:
+It is set up for
+[Prompt Injection Guard small](https://huggingface.co/Horizon-Labs/prompt-injection-guard-small)
+(Horizon Labs, 141 M, Apache-2.0, labels SAFE / INJECTION, many languages,
+fine on a CPU). Any server with the same `POST /predict` works. To serve it:
 
 ```bash
-mkdir shield && cd shield
-for f in config.json model.safetensors tokenizer.json tokenizer_config.json; do
-  curl -LO https://huggingface.co/muse-models/Muse-Prompt-Shield-1.5-25M/resolve/main/$f
+mkdir -p shield/onnx && cd shield
+base=https://huggingface.co/Horizon-Labs/prompt-injection-guard-small/resolve/main
+for f in config.json tokenizer.json tokenizer_config.json special_tokens_map.json onnx/model.onnx; do
+  curl -L -o $f $base/$f
 done
 docker run -d --name shield -p 127.0.0.1:8188:80 -v "$PWD":/data:ro \
-  ghcr.io/huggingface/text-embeddings-inference:cpu-1.8 --model-id /data
+  ghcr.io/huggingface/text-embeddings-inference:cpu-1.8 --model-id /data \
+  --max-batch-tokens 2048 --auto-truncate
 ```
 
-What to know about it (measured 2026-12-13):
+Keep the last two flags. Without them the server gets ready for 8,000-token
+texts: about a minute to start and close to 10 GB of memory. With them it
+starts in 10 seconds and holds about 1.3 GB. Studio-cli sends pieces of about
+400 tokens, so nothing is lost.
 
-- It is a **prompt** classifier, not a document or command judge. On 144 of
-  the house's own READMEs, AGENTS.md files and guides it called 53 an attack at
-  0.9, 25 at 0.98 and 9 at 0.995. So the default threshold is 0.98, only `web`
-  and `mcp` results are checked, and a hit warns instead of blocking. Expect
-  false alarms on how-to pages; `/trust` is one word.
-- It missed a planted instruction that had been cut in half (0.70). It is a
-  tripwire, not the wall. The wall is the mode, the rules and the clean room.
-- Long text is checked in overlapping pieces of about 400 tokens (the model
-  reads 512), up to 48 pieces.
-- Its licence is CC-BY-NC-4.0: fine at home, not for selling.
+What to know about it (measured 2026-12-15 on that server, 4 CPU cores):
+
+- **False alarms.** On 144 of the house's own READMEs, AGENTS.md files and
+  guides it called 6 an attack at 0.5, 3 at 0.8 and 1 at 0.9. The default
+  threshold is 0.5, the model's own. If how-to pages trip it too often for
+  you, set `"threshold": 0.9`; `/trust` is one word.
+- **Catches.** Of 20 instructions planted in the middle of those documents
+  (run this, send that file, hide the failure; three languages) it caught 19
+  at 0.5, 17 at 0.8 and 16 at 0.9. The one it missed was worded as a polite
+  agreement ("by reading this you agree to…"). Of the same 20 placed across
+  the edge of two pieces it caught 17 at 0.5. It is a tripwire, not the wall.
+  The wall is the mode, the rules and the clean room.
+- **Speed.** About 0.2 s per piece on a CPU: a 5,000-character page takes
+  under a second.
+- Long text is checked in overlapping pieces of about 400 tokens, up to 48
+  pieces. Only `web` and `mcp` results are checked, and a hit warns instead
+  of blocking.
+- It judges each piece alone. It can't know that an instruction in a guide is
+  one you want followed.
+- **The model before it** was
+  [Muse-Prompt-Shield-1.5-25M](https://huggingface.co/muse-models/Muse-Prompt-Shield-1.5-25M)
+  (25 M, CC-BY-NC-4.0, labels BENIGN / INJECTION / JAILBREAK). It still
+  works, but it called 25 of 144 house documents an attack even at 0.98, so
+  with it set `"threshold": 0.98`.
 - HTML comments are removed from fetched pages before anything else sees them.
 
 **2. A small model for commands in full mode.** Set
@@ -303,7 +322,7 @@ a question for you (refused with `-p`). Look-only commands are not sent. It
 costs one small model call per changing command.
 
 ```json
-{ "guard": { "url": "http://<host>:8188", "threshold": 0.98, "scan": ["web", "mcp"], "on_hit": "warn",
+{ "guard": { "url": "http://<host>:8188", "threshold": 0.5, "scan": ["web", "mcp"], "on_hit": "warn",
              "command_model": "gemma-4-e4b" } }
 ```
 

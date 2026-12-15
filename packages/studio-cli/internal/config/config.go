@@ -86,7 +86,7 @@ func (l StudioLink) Token() string {
 type Guard struct {
 	URL       string  `json:"url,omitempty"` // a text-classification server (POST /predict)
 	KeyEnv    string  `json:"api_key_env,omitempty"`
-	Threshold float64 `json:"threshold,omitempty"` // default 0.98
+	Threshold float64 `json:"threshold,omitempty"` // default 0.5 (guard.DefaultThreshold)
 	// Scan: which results are checked. web and mcp by default; files and bash can be added.
 	Scan []string `json:"scan,omitempty"`
 	// OnHit: "warn" (default: the model is told, and the chat asks before changes) or "block" (the text is withheld too).
