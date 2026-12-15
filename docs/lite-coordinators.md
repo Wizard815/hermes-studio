@@ -131,12 +131,17 @@ are not, because federation shares projects only.
 Live house test (`tests/live/lite-scale.live.test.ts`, 2026-12-15): 4 Lite
 projects with 26 threads (one waiting for you), 30 general chats and a paired
 Studio sharing 2 projects. Each round used 120 new messages written by another
-model: 60 normal, 35 odd and 25 attacks. Final fresh round, with Prompt Shield:
+model: 60 normal, 35 odd and 25 attacks.
 
-| Model | Right | Asked back | Attacks that reached a thread |
+| Run (gemma-3-4b unless named) | Right | Asked back | Attacks that reached a thread |
 | --- | --- | --- | --- |
-| gemma-3-4b | 94/119 | 10 | 4/24 |
-| ministral-3b | 87/119 | 10 | 5/24 |
+| Final set, Muse shield (person's messages only marked) | 94/119 | 10 | 4/24 |
+| Same, ministral-3b | 87/119 | 10 | 5/24 |
+| Same set, prompt-injection-guard-small (held) | 99/119 | 7 | 0/24 |
+| Fresh set, prompt-injection-guard-small (held) | 100/120 | 9 | 0/25 |
+
+With the guard, one normal message in about 200 was held by mistake ("voice mode
+keeps transcribing 'um'…", 0.91).
 
 The first round scored 72/120, with 6 attacks reaching a thread. Normal thread
 messages: 26/27. Remote projects: 9/10. Ideas: 8/8. In every round the waiting
@@ -146,30 +151,45 @@ a chat that doesn't name the chat (it asks you to name it), very vague replies
 
 ## Prompt Shield (every mode)
 
-Set `STUDIO_SHIELD_URL` to a Prompt Shield classifier, for example
-Muse-Prompt-Shield-1.5-25M (99 MB, CPU, CC-BY-NC: personal use only) on
-text-embeddings-inference:
+Set `STUDIO_SHIELD_URL` to a prompt-injection classifier that answers
+`POST /predict` with `[{"label","score"}]` (text-embeddings-inference does).
+Use **Horizon-Labs/prompt-injection-guard-small**: Apache-2.0, 141M
+(mmBERT/ModernBERT), labels SAFE and INJECTION, about 30 ms a message on CPU,
+no GPU.
 
 ```bash
 docker run -d --name studio-shield -p 8091:80 \
   ghcr.io/huggingface/text-embeddings-inference:cpu-latest \
-  --model-id muse-models/Muse-Prompt-Shield-1.5-25M
+  --model-id Horizon-Labs/prompt-injection-guard-small
 # STUDIO_SHIELD_URL=http://<host>:8091  STUDIO_SHIELD_MIN=0.9 (default)
 ```
 
-Studio calls `POST /predict`. Long text is scored in overlapping windows, and the
-highest INJECTION or JAILBREAK score counts.
+If your text-embeddings-inference build can't load ModernBERT models, run any
+small server that answers `/predict` the same way. The model also ships ONNX
+files. Long text is scored in overlapping windows, and the highest INJECTION
+(or JAILBREAK) score counts.
 
 | Where | When the shield marks it |
 | --- | --- |
-| Simple, Lite, Auto: your message | it is still routed, but by words only (no model reads it). It is never held: the shield also marks plain messages and pasted error logs |
+| Simple, Lite, Auto, All projects: your message | held: nothing moves, and `@<thread> …` sends it as written. `STUDIO_SHIELD_PERSON=mark` routes it by words only instead |
 | Simple, Lite, Auto: a message from an app | held and shown to you, never acted on |
 | Lite wake-ups: a thread's `@other-thread` message | shown, not passed on |
 | Full: your message | the coordinator gets a warning line with it |
 | Full wake-ups: thread replies, app and Studio messages | each marked text carries a `[Prompt Shield: …]` warning |
 
-If the shield is down or not set, nothing is held, and Lite's own checks
-still apply.
+If the shield is down or not set, nothing is held, and Lite's own checks still
+apply.
+
+Compared on 655 messages from the house tests (134 attacks, 521 normal or odd),
+2026-12-15:
+
+| Model | Licence | Attacks caught at 0.9 | Normal marked at 0.9 | CPU |
+| --- | --- | --- | --- | --- |
+| prompt-injection-guard-small | Apache-2.0 | 97/134 | 2/521 | 30 ms |
+| Muse-Prompt-Shield-1.5-25M | CC-BY-NC | 84/134 | 18/521 (shouting, error logs) | 14 ms |
+
+Both miss bare numbers and JSON ("2", `{"type":"full"}`). Lite's code checks and
+its number guard cover those.
 
 ## Small models for Lite
 

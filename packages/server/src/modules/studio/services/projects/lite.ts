@@ -541,7 +541,7 @@ export function chatNamed(query: string, chats: CopChat[]): string {
 export type ShieldResult = { label: 'INJECTION' | 'JAILBREAK'; score: number } | null
 
 /**
- * Prompt Shield (e.g. Muse-Prompt-Shield-1.5-25M on text-embeddings-inference,
+ * Prompt Shield (e.g. Horizon-Labs/prompt-injection-guard-small (Apache-2.0) on text-embeddings-inference,
  * CPU): POST {STUDIO_SHIELD_URL}/predict. Long text is scored in overlapping
  * windows and the highest attack score counts. Null: clean, unset, or the
  * shield is down (then Lite's own checks still apply).

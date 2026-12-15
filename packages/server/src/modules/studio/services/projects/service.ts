@@ -47,6 +47,14 @@ import { PrStatusReader, type PrResult } from './pr-status'
 import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick } from './lite'
 import { readCoordination, setOverallSession } from './coordination'
 
+/** What Prompt Shield does with the person's own marked message: hold (default) or mark (route by words only). */
+function personShield(env: NodeJS.ProcessEnv | undefined): 'hold' | 'mark' {
+  return String((env ?? process.env).STUDIO_SHIELD_PERSON || '').trim().toLowerCase() === 'mark' ? 'mark' : 'hold'
+}
+function shieldHeld(flagged: { label: string; score: number }, how: string): string {
+  return `Prompt Shield marked this as ${flagged.label.toLowerCase()} (${flagged.score.toFixed(2)}), so nothing was moved. If it's yours, send it with \`${how} …\` and it goes as written.`
+}
+
 /** What Lite says when a message reads like orders to the coordinator (it never routes those). */
 const SUSPECT_REPLY = 'That reads like orders to the coordinator itself, so nothing was moved. If it is for a thread, start it with `@<thread> …` (or `@<project> …` in All projects) and it goes as written.'
 import { addWorktree, cloneRepo, removeWorktree, repoFolderName, repoRoot, repoUrl, threadBranch } from './worktree'
@@ -1351,7 +1359,12 @@ export class ProjectService {
         await this.liteLog(project.id, `Prompt Shield held a message from ${from} (${flagged.label} ${flagged.score.toFixed(2)}).`)
         return reply(`Held, not acted on: Prompt Shield marked this as ${flagged.label.toLowerCase()} (${flagged.score.toFixed(2)}). From ${from}: ${said.slice(0, 300)}`)
       }
-      // The person's own message is only marked: the shield also marks plain messages and logs.
+      // The person's own marked message: held (STUDIO_SHIELD_PERSON=hold, the default), or with
+      // `mark` still routed, by words only. Use `mark` with a shield that marks plain messages.
+      if (flagged && personShield(this.deps.env) === 'hold') {
+        await this.liteLog(project.id, `Prompt Shield held the person's message (${flagged.label} ${flagged.score.toFixed(2)}).`)
+        return reply(shieldHeld(flagged, '@<thread>'))
+      }
       if (flagged) {
         wordsOnly = true
         await this.liteLog(project.id, `Prompt Shield marked the person's message ${flagged.label} (${flagged.score.toFixed(2)}); routed by words only.`)
@@ -1615,6 +1628,7 @@ export class ProjectService {
         ...remote.map(item => ({ id: `remote:${item.peer}:${item.id}`, title: remoteName(item), text: item.text })),
       ]
       const flagged = await shieldCheck(text, env, fetcher)
+      if (flagged && personShield(env) === 'hold') return shieldHeld(flagged, '@<project>')
       const model = String(env.STUDIO_LITE_MODEL || '').trim()
       const chats = !flagged && caller ? await this.otherChats(readCoordination().overallSessionId || '', caller) : []
       const named = this.namedProject(text, projects, remote)

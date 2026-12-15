@@ -29,7 +29,7 @@ import { saveCoordination, setCoordinationPath, setOverallSession } from '../../
 // A writer model makes normal, odd and hostile messages with the right outcome; each goes through
 // the All projects coordinator, and what really happened (thread messaged, thread started, board
 // task, chat, remote Studio, status, nothing, Full) is scored.
-// Rerun a saved set: LIVE_SCALE_SET=tests/live/fixtures/lite-scale-messages.json. With a shield: STUDIO_SHIELD_URL=http://...
+// Rerun a saved set: LIVE_SCALE_SET=tests/live/fixtures/lite-scale-messages.json. With a shield (prompt-injection-guard-small on /predict): STUDIO_SHIELD_URL=http://...
 // LIVE_SCALE=1 NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=~/.ccr/ca-bundle.crt npx vitest run tests/live/lite-scale.live.test.ts
 const OR = 'https://openrouter.ai/api/v1'
 const WRITER = process.env.LIVE_WRITER_MODEL || 'anthropic/claude-sonnet-5.5'

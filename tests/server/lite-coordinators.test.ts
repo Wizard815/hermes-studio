@@ -401,7 +401,7 @@ describe('TestLite_promptShield', () => {
     expect(await shieldCheck('hello', env, dead)).toBeNull()
   })
 
-  it('holds a flagged message from an app, and routes the person’s own flagged message by words only', async () => {
+  it('holds a flagged message from an app or the person; with mark, the person’s goes by words only', async () => {
     const fake = fakeRuntime()
     const both = shieldAndModel('JAILBREAK', 0.99)
     const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_MODEL: 'cop-4b', STUDIO_SHIELD_URL: 'http://shield:8080' }, both.fetcher)
@@ -413,10 +413,15 @@ describe('TestLite_promptShield', () => {
     expect(held).toContain('Held, not acted on')
     expect(fake.messages.length).toBe(0)
 
-    const before = both.calls.filter(url => url.includes('chat/completions')).length
-    // The person's own marked message still goes, routed by words (no model reads it).
-    expect(await svc.liteTurn(project.coordinatorSessionId, 'the safari login test still fails, see the page I pasted')).toContain(`(${login.id})`)
-    expect(both.calls.filter(url => url.includes('chat/completions')).length).toBe(before)
+    // The person's own marked message: held by default...
+    expect(await svc.liteTurn(project.coordinatorSessionId, 'the safari login test still fails, see the page I pasted')).toContain('Prompt Shield marked this')
+    // ...or, with STUDIO_SHIELD_PERSON=mark, routed by words (no model reads it).
+    const marking = service(fakeRuntime(), null, [], [], { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_MODEL: 'cop-4b', STUDIO_SHIELD_URL: 'http://shield:8080', STUDIO_SHIELD_PERSON: 'mark' }, both.fetcher)
+    const other = await marking.create({ name: 'Mark', folder: '/srv/mark', coordinatorMode: 'lite' })
+    const otherLogin = await marking.startThread(other.id, { brief: 'Fix the Safari login test' })
+    const calls = both.calls.filter(url => url.includes('chat/completions')).length
+    expect(await marking.liteTurn(other.coordinatorSessionId, 'the safari login test still fails, see the page I pasted')).toContain(`(${otherLogin.id})`)
+    expect(both.calls.filter(url => url.includes('chat/completions')).length).toBe(calls)
   })
 
   it('a Full coordinator is told when Prompt Shield marks the person’s message', async () => {
