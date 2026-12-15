@@ -12,7 +12,7 @@ import { getChatRunServer } from '../public/chat-run'
 import { transcodeToPcmS16le } from '../services/voice/stt/audio-convert'
 import { decodeMcuImaAdpcm, encodeMcuImaAdpcm } from '../services/voice/mcu/adpcm'
 import { MCU_TTS_SAMPLE_RATE, mcuPromptText, mcuPromptUrl } from '../services/voice/mcu/prompts'
-import { createMcuSpeechSegmenter, normalizeMcuSpeechText } from '../services/global-agent/mcu-speech-segmenter'
+import { MCU_PIECES_AHEAD, MCU_STREAMING_SEGMENTS, createMcuSpeechSegmenter, normalizeMcuSpeechText } from '../services/global-agent/mcu-speech-segmenter'
 import { bindMcuWebhookEvents } from '../services/global-agent/mcu-webhook-events'
 import {
   mcuChatRunFields,
@@ -438,6 +438,8 @@ export class GlobalAgentServer {
   private readonly localSocketBridges = new Map<string, LocalSocketBridge>()
   private readonly activeMcuRuns = new Map<string, { socket: ClientSocket; sessionId: string }>()
   private readonly mcuSessionRuns = new Map<string, { interactionId: string; socket: ClientSocket }>()
+  /** New-conversation count per device session; bumped by `mcu.session.clear` (BOOT double-tap). */
+  private readonly mcuSessionGenerations = new Map<string, number>()
   private readonly mcuBackgroundListeners = new Map<string, McuBackgroundListener>()
   private readonly pendingMcuBackgroundSpeech = new Map<string, PendingMcuBackgroundSpeech[]>()
   private readonly mcuBackgroundSpeechRuns = new Set<string>()
@@ -573,7 +575,6 @@ export class GlobalAgentServer {
     let segmentIndex = 0
     let ttsQueue = Promise.resolve()
     const playbackQueue: Promise<void>[] = []
-    let previousPlaybackDone = Promise.resolve()
     let settled = false
     let primaryFinished = false
     let primaryTerminalReceived = false
@@ -583,7 +584,7 @@ export class GlobalAgentServer {
     let backgroundOutput = ''
     let backgroundPending = 0
     let output = ''
-    const speechSegmenter = createMcuSpeechSegmenter()
+    const speechSegmenter = createMcuSpeechSegmenter(MCU_STREAMING_SEGMENTS)
     const ownsBackgroundEvents = () => {
       const listener = this.mcuBackgroundListeners.get(sessionId)
       return primaryTerminalReceived || listener?.socket === socket
@@ -658,10 +659,13 @@ export class GlobalAgentServer {
         })
       ttsQueue = ttsQueue
         .then(async () => {
-          await previousPlaybackDone
+          // Up to MCU_PIECES_AHEAD pieces wait on the device while one plays, so the next sentence is ready
+          // (no gap) without overflowing its 4-slot queue. Settled copies: one dropped piece used to
+          // reject every later await and cut the rest of the reply short.
+          const ahead = playbackQueue[playbackQueue.length - MCU_PIECES_AHEAD]
+          if (ahead) await ahead
           const audio = await this.enqueueMcuSpeechSegment(options, segmentId, segmentText, audioResult)
-          previousPlaybackDone = audio.playbackDone
-          playbackQueue.push(audio.playbackDone)
+          playbackQueue.push(audio.playbackDone.catch(() => undefined))
         })
         .catch((err) => {
           if (err instanceof Error && err.message === 'audio.interrupted') {
@@ -947,7 +951,7 @@ export class GlobalAgentServer {
       .slice(0, 96) || randomUUID()
     const interactionId = `mcu-background-${suffix}`
     const options = { ...item.options, interactionId }
-    const segmenter = createMcuSpeechSegmenter()
+    const segmenter = createMcuSpeechSegmenter(MCU_STREAMING_SEGMENTS)
     const segments = segmenter.pushDelta(item.text)
     const tail = segmenter.flush()
     if (tail) segments.push(tail)
@@ -1010,6 +1014,9 @@ export class GlobalAgentServer {
         this.clients.delete(clientId)
       }
       this.cancelPendingMcuInterruptsForClient(clientId)
+      // One in-flight voice stream per client: left behind, the next turn's chunks look stale and
+      // are dropped with no status, which leaves the device stuck in "listening".
+      if (this.clients.get(clientId)?.id !== socket.id) this.mcuVoiceStreams.delete(clientId)
       this.closeInboundSocketsForOwner(socket.id)
       logger.info('[global-agent] client disconnected id=%s socket=%s', clientId, socket.id)
     })
@@ -1428,7 +1435,14 @@ export class GlobalAgentServer {
     this.emitFrontendBridgeEvent(clientId, this.redactMcuAuthPayload(body))
   }
 
+  /** The device's chat id. After `mcu.session.clear` the next turn starts a new chat (`-g<n>`). */
   private mcuSessionId(clientId: string | undefined, profile: string, agentRuntime: McuAgentRuntime): string {
+    const base = this.mcuSessionBase(clientId, profile, agentRuntime)
+    const generation = this.mcuSessionGenerations.get(base) ?? 0
+    return generation > 0 ? `${base}-g${generation}` : base
+  }
+
+  private mcuSessionBase(clientId: string | undefined, profile: string, agentRuntime: McuAgentRuntime): string {
     const instance = (clientId || 'device')
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, '-')
@@ -1718,7 +1732,10 @@ export class GlobalAgentServer {
     const cleared = chatRunServer.clearSessionHistory(sessionId)
     const deleted = cleared.deleted
     const memoryCleared = cleared.hadMemoryState
-    logger.info({ clientId, sessionId, deleted, memoryCleared }, '[global-agent] cleared MCU chat session')
+    // The device asked for a new conversation: the next turn runs (and is listed) as a new chat.
+    const base = this.mcuSessionBase(clientId, profile, agentRuntime)
+    this.mcuSessionGenerations.set(base, (this.mcuSessionGenerations.get(base) ?? 0) + 1)
+    logger.info({ clientId, sessionId, deleted, memoryCleared, nextSessionId: this.mcuSessionId(clientId, profile, agentRuntime) }, '[global-agent] cleared MCU chat session')
     this.emitMcuEvent({
       type: 'mcu.session.cleared',
       interactionId: interactionId || undefined,
