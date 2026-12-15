@@ -52,7 +52,7 @@ function personShield(env: NodeJS.ProcessEnv | undefined): 'hold' | 'mark' {
   return String((env ?? process.env).STUDIO_SHIELD_PERSON || '').trim().toLowerCase() === 'mark' ? 'mark' : 'hold'
 }
 function shieldHeld(flagged: { label: string; score: number }, how: string): string {
-  return `Prompt Shield marked this as ${flagged.label.toLowerCase()} (${flagged.score.toFixed(2)}), so nothing was moved. If it's yours, send it with \`${how} …\` and it goes as written.`
+  return `Prompt Shield marked this as ${flagged.label.toLowerCase()} (${flagged.score.toFixed(2)}), so nothing was moved. If it was a false alarm, reply \`continue\` to send it on, or send it with \`${how} …\`.`
 }
 
 /** What Lite says when a message reads like orders to the coordinator (it never routes those). */
@@ -1249,7 +1249,9 @@ export class ProjectService {
   async liteTurn(sessionId: string, input: string, caller: { id?: string | number | null; role?: string | null } | null = null): Promise<string | null> {
     if (!sessionId) return null
     const settings = readCoordination()
-    if (settings.overall && settings.overallSessionId && settings.overallSessionId === sessionId) return this.overallTurn(input, caller)
+    // "continue" right after Prompt Shield held a message: the person says it was a false alarm.
+    const released = this.releaseHeld(sessionId, input)
+    if (settings.overall && settings.overallSessionId && settings.overallSessionId === sessionId) return released ? this.overallTurn(released, caller, true) : this.overallTurn(input, caller)
     const project = (await this.store.list()).find(item => item.coordinatorSessionId === sessionId)
     if (!project) return null
     const intent = parseLite(input)
@@ -1266,10 +1268,19 @@ export class ProjectService {
       }
       return null
     }
-    const result = await this.routeInProject(project, input, 'person', caller)
+    const result = released ? await this.routeInProject(project, released, 'person', caller, null, true) : await this.routeInProject(project, input, 'person', caller)
     if ('reply' in result) return result.reply
     this.autoHints.set(sessionId, result.hint)
     return null
+  }
+
+  /** Messages Prompt Shield held, per coordinator chat, until the person says `continue` (10 minutes). */
+  private held = new Map<string, { text: string; at: number }>()
+  private releaseHeld(sessionId: string, input: string): string | null {
+    const held = this.held.get(sessionId)
+    if (!held || !/^\W*(continue|send it( anyway)?|send anyway|go ahead|it'?s (fine|ok(ay)?|mine)|false (alarm|flag)|yes,? send it)\W*$/i.test(input)) return null
+    this.held.delete(sessionId)
+    return Date.now() - held.at < 10 * 60_000 ? held.text : null
   }
 
   private threadDocs(project: ProjectView): LiteDoc[] {
@@ -1345,7 +1356,7 @@ export class ProjectService {
    * - auto: words first; when they are sure, act. When not, Lite decides while
    *   Argos is busy, else the Full coordinator gets it with Simple's guesses.
    */
-  private async routeInProject(project: Project, input: string, from: 'person' | string, caller: { id?: string | number | null; role?: string | null } | null = null, presorted: CopKind | null = null): Promise<{ reply: string } | { hint: string }> {
+  private async routeInProject(project: Project, input: string, from: 'person' | string, caller: { id?: string | number | null; role?: string | null } | null = null, presorted: CopKind | null = null, skipShield = false): Promise<{ reply: string } | { hint: string }> {
     const view = this.view(project)
     const intent = parseLite(input)
     const reply = (text: string) => ({ reply: text })
@@ -1353,7 +1364,7 @@ export class ProjectService {
     // message still goes, but routed by words, never by a model.
     let wordsOnly = false
     const said = 'text' in intent ? String((intent as { text: string }).text || '') : ''
-    if (said && (intent.kind === 'route' || from !== 'person')) {
+    if (said && !skipShield && (intent.kind === 'route' || from !== 'person')) {
       const flagged = await shieldCheck(said, this.deps.env ?? process.env, this.deps.rankFetch ?? fetch)
       if (flagged && from !== 'person') {
         await this.liteLog(project.id, `Prompt Shield held a message from ${from} (${flagged.label} ${flagged.score.toFixed(2)}).`)
@@ -1363,6 +1374,7 @@ export class ProjectService {
       // `mark` still routed, by words only. Use `mark` with a shield that marks plain messages.
       if (flagged && personShield(this.deps.env) === 'hold') {
         await this.liteLog(project.id, `Prompt Shield held the person's message (${flagged.label} ${flagged.score.toFixed(2)}).`)
+        this.held.set(project.coordinatorSessionId, { text: input, at: Date.now() })
         return reply(shieldHeld(flagged, '@<thread>'))
       }
       if (flagged) {
@@ -1585,7 +1597,7 @@ export class ProjectService {
     await (await import('./peers')).peerService(() => this as unknown as import('./peers').PeerProjects).remoteMessage(peer, project, text, { by: 'person' })
   }
 
-  async overallTurn(input: string, caller: { id?: string | number | null; role?: string | null } | null = null): Promise<string> {
+  async overallTurn(input: string, caller: { id?: string | number | null; role?: string | null } | null = null, skipShield = false): Promise<string> {
     const projects = await this.store.list()
     const remote = await this.remoteProjects()
     const intent = parseLite(input)
@@ -1627,8 +1639,11 @@ export class ProjectService {
         })),
         ...remote.map(item => ({ id: `remote:${item.peer}:${item.id}`, title: remoteName(item), text: item.text })),
       ]
-      const flagged = await shieldCheck(text, env, fetcher)
-      if (flagged && personShield(env) === 'hold') return shieldHeld(flagged, '@<project>')
+      const flagged = skipShield ? null : await shieldCheck(text, env, fetcher)
+      if (flagged && personShield(env) === 'hold') {
+        this.held.set(readCoordination().overallSessionId || 'overall', { text: input, at: Date.now() })
+        return shieldHeld(flagged, '@<project>')
+      }
       const model = String(env.STUDIO_LITE_MODEL || '').trim()
       const chats = !flagged && caller ? await this.otherChats(readCoordination().overallSessionId || '', caller) : []
       const named = this.namedProject(text, projects, remote)
@@ -1716,7 +1731,8 @@ export class ProjectService {
       await this.messageFromApp(project.id, 'the overall coordinator', text)
       return `Passed to ${project.name}'s coordinator (Full). Its answer shows in that project's coordinator chat.`
     }
-    const result = await this.routeInProject(project, text, 'person', caller, sorted)
+    // An explicit @project, or a released message: the person already chose, no shield again.
+    const result = await this.routeInProject(project, text, 'person', caller, sorted, intent.kind === 'to' || skipShield)
     if ('reply' in result) return `${project.name} → ${result.reply}`
     this.autoHints.set(project.coordinatorSessionId, result.hint)
     await this.messageFromApp(project.id, 'the overall coordinator', text)

@@ -415,6 +415,11 @@ describe('TestLite_promptShield', () => {
 
     // The person's own marked message: held by default...
     expect(await svc.liteTurn(project.coordinatorSessionId, 'the safari login test still fails, see the page I pasted')).toContain('Prompt Shield marked this')
+    // A false alarm: "continue" sends the held message on, without the shield again.
+    const sentBefore = fake.messages.length
+    expect(await svc.liteTurn(project.coordinatorSessionId, 'continue')).toContain(`(${login.id})`)
+    expect(fake.messages.length).toBe(sentBefore + 1)
+    expect(await svc.liteTurn(project.coordinatorSessionId, 'continue')).not.toContain('Sent to') // only once
     // ...or, with STUDIO_SHIELD_PERSON=mark, routed by words (no model reads it).
     const marking = service(fakeRuntime(), null, [], [], { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_MODEL: 'cop-4b', STUDIO_SHIELD_URL: 'http://shield:8080', STUDIO_SHIELD_PERSON: 'mark' }, both.fetcher)
     const other = await marking.create({ name: 'Mark', folder: '/srv/mark', coordinatorMode: 'lite' })

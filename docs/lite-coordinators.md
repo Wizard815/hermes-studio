@@ -171,7 +171,7 @@ files. Long text is scored in overlapping windows, and the highest INJECTION
 
 | Where | When the shield marks it |
 | --- | --- |
-| Simple, Lite, Auto, All projects: your message | held: nothing moves, and `@<thread> …` sends it as written. `STUDIO_SHIELD_PERSON=mark` routes it by words only instead |
+| Simple, Lite, Auto, All projects: your message | held: nothing moves. If it was a false alarm, reply `continue` (or "send it", "go ahead") within 10 minutes and it is routed as normal. `@<thread> …` and, in All projects, `@<project> …` send it as written without a check. `STUDIO_SHIELD_PERSON=mark` never holds: it routes marked messages by words only |
 | Simple, Lite, Auto: a message from an app | held and shown to you, never acted on |
 | Lite wake-ups: a thread's `@other-thread` message | shown, not passed on |
 | Full: your message | the coordinator gets a warning line with it |
