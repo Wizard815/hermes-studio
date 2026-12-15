@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# stop/90-webhook: post one line to a webhook when a turn ends.
+# Set STUDIO_HOOK_WEBHOOK_URL. If you name it *_TOKEN or *_KEY, list it in
+# the hooks env setting or it is scrubbed. Needs jq and curl.
+[ -n "$STUDIO_HOOK_WEBHOOK_URL" ] || exit 0
+in=$(cat)
+line="studio-cli: turn done in $(basename "$STUDIO_CLI_CWD") ($(jq -r '.turns' <<<"$in") model turns)"
+err=$(jq -r '.error // ""' <<<"$in"); [ -n "$err" ] && line="$line, error: $err"
+curl -fsS -m 10 -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg t "$line" '{text:$t}')" "$STUDIO_HOOK_WEBHOOK_URL" >/dev/null || exit 1
+exit 0

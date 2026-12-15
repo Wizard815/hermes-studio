@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# pre_tool/10-no-push-main: refuse `git push` to main or master.
+# Put it in ~/.studio-cli/hooks.d/pre_tool/ and chmod 755 it. Needs jq.
+in=$(cat)
+[ "$(jq -r .tool <<<"$in")" = bash ] || exit 0
+cmd=$(jq -r '.arguments.command // ""' <<<"$in")
+if grep -Eq '(^|[;&|[:space:]])git([[:space:]]+-[^[:space:]]+)*[[:space:]]+push\b' <<<"$cmd"; then
+  branch=$(git -C "$STUDIO_CLI_CWD" branch --show-current 2>/dev/null)
+  if grep -Eq '\b(main|master)\b' <<<"$cmd" || [[ "$branch" == main || "$branch" == master ]]; then
+    echo "Pushing to main is blocked by a hook. Push a branch and open a PR." >&2
+    exit 2 # deny, stderr is the reason
+  fi
+fi
+exit 0

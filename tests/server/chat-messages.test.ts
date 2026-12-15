@@ -50,6 +50,27 @@ describe('chat messages', () => {
     expect(runs[0].display).toBe('💬 From “Argos fixes”: Which port?')
   })
 
+  it('TestChats_anOutsideClientCanAskItsOwnChatsOnly', async () => {
+    const { messenger, runs, panes } = setup()
+    const out = await messenger.ask({ from: 'client:studio-cli@codebox"><x', to: 'b', text: 'Which port?' }, me)
+    expect(out).toEqual({ chat: 'b', title: 'Docs', ok: true, reply: 'answer from b' })
+    // The name is cleaned before it goes into the message, and the chat is told who is asking.
+    expect(runs[0].input).toContain('from_chat="studio-cli@codeboxx (outside Studio)" from_id="client:studio-cli@codeboxx"')
+    expect(runs[0].input).toContain('an agent outside Studio')
+    expect(runs[0].input).not.toContain('"><x')
+    // Someone else's chat is refused; with no caller at all, every chat is.
+    await expect(messenger.ask({ from: 'client:cli', to: 'x', text: 'hi' }, me)).rejects.toMatchObject({ status: 403 })
+    await expect(messenger.ask({ from: 'client:cli', to: 'b', text: 'hi' }, null)).rejects.toMatchObject({ status: 403 })
+    // No chat for an answer to come back to: send is refused, and so is a terminal thread.
+    await expect(messenger.send({ from: 'client:cli', to: 'b', text: 'hi' }, me)).rejects.toMatchObject({ status: 400 })
+    await expect(messenger.ask({ from: 'client:cli', to: 't', text: 'hi' }, me)).rejects.toMatchObject({ status: 409 })
+    expect(panes).toHaveLength(0)
+    expect(runs).toHaveLength(1)
+    // The hourly limit per pair covers outside senders too.
+    for (let i = 1; i < PAIR_SENDS_PER_HOUR; i++) await messenger.ask({ from: 'client:studio-cli@codeboxx', to: 'b', text: 'again' }, me)
+    await expect(messenger.ask({ from: 'client:studio-cli@codeboxx', to: 'b', text: 'again' }, me)).rejects.toMatchObject({ status: 429 })
+  })
+
   it('TestChats_sendDeliversTheAnswerBackAsATurn', async () => {
     const { messenger, runs } = setup()
     expect(await messenger.send({ from: 'a', to: 'b', text: 'Write the docs' }, me)).toEqual({ chat: 'b', title: 'Docs', queued: true })

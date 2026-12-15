@@ -1,6 +1,7 @@
 import type { Context } from 'koa'
 import { projectService } from '../services/projects/service'
 import { peerService } from '../services/projects/peers'
+import { readCoordination, saveCoordination } from '../services/projects/coordination'
 
 function fail(ctx: Context, error: unknown) {
   const status = Number((error as { status?: number })?.status)
@@ -226,4 +227,18 @@ export async function tool(ctx: Context) {
         throw Object.assign(new Error(`Unknown project action: ${action}. Use ${PROJECT_ACTIONS.join(', ')}.`), { status: 400 })
     }
   } catch (error) { fail(ctx, error) }
+}
+
+/** Switches for the overall coordinator and chat Boards (docs/lite-coordinators.md#switches). */
+export async function coordination(ctx: Context) {
+  try { ctx.body = { settings: readCoordination() } } catch (error) { fail(ctx, error) }
+}
+
+export async function saveCoordinationSettings(ctx: Context) {
+  try { ctx.body = { settings: saveCoordination(body(ctx)) } } catch (error) { fail(ctx, error) }
+}
+
+/** The overall Lite coordinator's chat, made on first use. */
+export async function overallChat(ctx: Context) {
+  try { ctx.body = await projectService().overallChat(ctx.state.user?.id ?? null) } catch (error) { fail(ctx, error) }
 }

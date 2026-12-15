@@ -12,6 +12,10 @@ export const projectRoutes = new Router()
 
 projectRoutes.get('/api/studio/projects', requireSuperAdmin, ctrl.list)
 projectRoutes.post('/api/studio/projects', requireSuperAdmin, ctrl.create)
+// Lite coordinators: the switches and the overall chat (docs/lite-coordinators.md).
+projectRoutes.get('/api/studio/coordination', requireSuperAdmin, ctrl.coordination)
+projectRoutes.put('/api/studio/coordination', requireSuperAdmin, ctrl.saveCoordinationSettings)
+projectRoutes.post('/api/studio/projects/overall', requireSuperAdmin, ctrl.overallChat)
 projectRoutes.get('/api/studio/projects/for-session/:sessionId', requireSuperAdmin, ctrl.forSession)
 projectRoutes.post('/api/studio/projects/tool/:action', requireSuperAdmin, ctrl.tool)
 projectRoutes.get('/api/studio/projects/:id', requireSuperAdmin, ctrl.get)
