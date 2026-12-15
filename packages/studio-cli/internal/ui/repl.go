@@ -511,7 +511,7 @@ const helpText = `Commands
   /ctx save|restore|list [name]   Argos saved contexts (prompt cache by name)
   /image path         attach a picture to your next message (or write @path in it)
   /thinking           show or hide the model's thinking
-  /theme [name]       colours: default, castle, dungeon, forest, meadow
+  /theme [name]       colours: list the 12 themes, or pick one (forest, castle, light, dark …)
   /cd path            change the working folder
   /init               have the model write AGENTS.md for this folder
   /exit               leave

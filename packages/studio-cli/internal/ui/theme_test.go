@@ -18,6 +18,9 @@ func TestUI_ThemesAreWhole(t *testing.T) {
 			t.Errorf("theme %s has no About line", n)
 		}
 	}
+	if len(ThemeNames()) != 12 || len(Themes) != 12 {
+		t.Errorf("want 12 themes, got %v", ThemeNames())
+	}
 	if ThemeNames()[0] != "default" {
 		t.Errorf("default should be listed first: %v", ThemeNames())
 	}

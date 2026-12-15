@@ -140,7 +140,7 @@ type Config struct {
 	// TrustedMCP lists project .mcp.json files the user said yes to.
 	TrustedMCP []string `json:"trusted_mcp,omitempty"`
 	Homelab    *bool    `json:"homelab,omitempty"` // false: don't add Studio, Radio Tower, Workshop from env
-	// Theme: default, forest, meadow, castle or dungeon. Colors overrides parts of it
+	// Theme: one of ui.Themes (default, light, dark, forest, castle …). Colors overrides parts of it
 	// (title, accent, prompt, warn, dim) with "#rrggbb" or a 0-255 colour number.
 	Theme  string            `json:"theme,omitempty"`
 	Colors map[string]string `json:"colors,omitempty"`

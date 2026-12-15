@@ -584,8 +584,9 @@ holds `sessions/` and `skills/`):
   into a digest and the chat carries on (see "Long chats"). `/compact` does it
   now; `/context` shows how full it is. The usual advice for local models
   holds: give the model at least 64,000 tokens of context if the card has room.
-- `theme`: `default` (your terminal's own colours), `forest`, `meadow`,
-  `castle` or `dungeon`. `/theme` shows them; `STUDIO_CLI_THEME` sets one for
+- `theme`: one of twelve. `default` (your terminal's own colours), `light`
+  (for a pale terminal), `dark`, `forest`, `meadow`, `autumn`, `ocean`, `frost`,
+  `desert`, `castle`, `dungeon`, `tavern`. `/theme` shows them; `STUDIO_CLI_THEME` sets one for
   a single run. `colors` changes parts of a theme: `title`, `accent`, `prompt`,
   `warn`, `dim`, each `#rrggbb` or a number from the 256-colour table. A wrong
   name or colour is reported at start and the default is used. `NO_COLOR`
