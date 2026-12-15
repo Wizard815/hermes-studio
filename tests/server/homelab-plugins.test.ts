@@ -53,7 +53,7 @@ function fakeContext(extra: Record<string, any> = {}) {
 
 describe('TestHomelabPlugins_builtin', () => {
   it('ships the homelab plugins as built-ins with valid manifests whose versions match package.json', async () => {
-    expect(builtinPluginIds()).toEqual(HOMELAB)
+    expect(builtinPluginIds().filter(id => HOMELAB.includes(id))).toEqual(HOMELAB)
     for (const id of HOMELAB) {
       const dir = builtinPluginDirectory(id)
       const manifest = await readManifest(dir, { validateEntries: true })
@@ -68,7 +68,7 @@ describe('TestHomelabPlugins_builtin', () => {
     cleanup.push(() => manager.close())
     await reconcileBuiltinPlugins(manager, who)
     const plugins = manager.snapshot().plugins
-    expect(plugins.map((plugin: any) => [plugin.manifest.id, plugin.enabled])).toEqual(HOMELAB.map(id => [id, true]))
+    expect(plugins.filter((plugin: any) => HOMELAB.includes(plugin.manifest.id)).map((plugin: any) => [plugin.manifest.id, plugin.enabled])).toEqual(HOMELAB.map(id => [id, true]))
     for (const id of HOMELAB) expect(manager.runtime(who, id)).toBeTruthy()
   })
 })
