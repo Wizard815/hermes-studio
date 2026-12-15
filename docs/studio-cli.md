@@ -530,6 +530,62 @@ by default, 30 at most, then "did not answer"); a chat whose folder was
 deleted can only be read; chats on other PCs are not seen (use Studio for
 that).
 
+## On a phone (Termux)
+
+Studio-cli runs on an Android phone inside [Termux](https://termux.dev), with
+Termux's bash as its shell. It can use a model on the phone itself, so the
+whole thing works with no network.
+
+1. Install Termux (from F-Droid or GitHub, not the old Play Store build).
+2. Copy `studio-cli-android-arm64` and `packages/studio-cli/termux/install.sh`
+   to the phone, then in Termux:
+
+   ```bash
+   termux-setup-storage          # once, to reach Downloads
+   bash /sdcard/Download/install.sh /sdcard/Download/studio-cli-android-arm64
+   ```
+
+   The script puts the program in Termux's `bin`, installs `git` and `curl`
+   when they are missing, and, when the phone's model already answers on
+   `127.0.0.1:8081` and there are no settings yet, points Studio-cli at it
+   (8k context, ask mode). It also takes an `https://` address.
+3. `studio-cli doctor`, then `studio-cli`.
+
+**The model.** Three choices, all the usual settings:
+
+| Where the model runs | Address |
+|---|---|
+| On the phone: `llama-server` in Termux (`pkg install llama-cpp`, or the phone AI script the Studio app starts) | `http://127.0.0.1:8081/v1` |
+| Argos at home (Wi-Fi or your tunnel) | `http://<argos>:8080/v1` |
+| Hermes Studio's Model API | `http://<studio>:8648/api/ekko-studio/models/v1` |
+
+A phone model is small (Gemma 4 E2B or E4B class). Keep `context_tokens` at
+what llama-server was started with, use `--tools bash` if the model fumbles
+the file tools, and expect a few tokens a second.
+
+**From the Studio Android app.** The phone panel (*This phone* → *Omi and
+phone AI*) has **Open Studio-cli (terminal agent)**: it opens a Termux session
+with Studio-cli in it after you confirm. Termux needs
+`allow-external-apps = true` in `~/.termux/termux.properties`.
+
+What is different on a phone, and what goes wrong:
+
+- **Host names.** Android has no `/etc/resolv.conf`. Studio-cli uses Termux's
+  own (`$PREFIX/etc/resolv.conf`, public name servers by default), so names
+  that only your home DNS knows don't resolve. Set `STUDIO_CLI_DNS` to your
+  home name server's address, or use IP addresses.
+- **No clean room.** There is no Docker on a phone, so `--sandbox docker`
+  fails. Use `ask` or `lite` mode; Termux itself is fenced in by Android.
+- **`/tmp` is `$PREFIX/tmp`.** Lite mode treats that as the temp folder.
+- **Android stops Termux in the background.** Run `termux-wake-lock` for long
+  jobs, and turn off battery optimisation for Termux.
+- **The linux build does not run.** Use the `android-arm64` one; the installer
+  refuses the wrong file.
+- Not tried on a real phone yet: the build, the installer's steps and the
+  name-server rule are tested on a PC only.
+
+Build it yourself: `CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -o studio-cli-android-arm64 ./cmd/studio-cli`.
+
 ## Skills
 
 Folders with a `SKILL.md` are listed in the prompt by name, description and

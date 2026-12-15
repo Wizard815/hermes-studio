@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -144,7 +145,8 @@ func outside(p, cwd string) string {
 	if inside(cwd, p) {
 		return ""
 	}
-	for _, t := range tmpDirs {
+	// The system's own temp folder too: on a phone (Termux) it is not /tmp.
+	for _, t := range append([]string{filepath.Clean(os.TempDir())}, tmpDirs...) {
 		if p != t && inside(t, p) {
 			return ""
 		}

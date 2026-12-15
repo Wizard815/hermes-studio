@@ -33,7 +33,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.4.0"
+var version = "0.4.1"
 
 const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
 
@@ -80,6 +80,7 @@ func fatal(err error) {
 
 func main() {
 	hideArgs()
+	fixDNS()
 	ui.Version = version
 	args := os.Args[1:]
 	if len(args) > 0 {
@@ -679,6 +680,7 @@ func setup() {
 	fmt.Println("Model server: any OpenAI-compatible address ending in /v1.")
 	fmt.Println("  Argos:          http://<argos>:8080/v1")
 	fmt.Println("  Hermes Studio:  http://<studio>:8648/api/ekko-studio/models/v1  (a Model API key from Models → Model API)")
+	fmt.Println("  This phone:     http://127.0.0.1:8081/v1  (llama-server in Termux, the phone AI)")
 	def := "http://localhost:8080/v1"
 	name := "argos"
 	if p, _, n, err := cfg.Active(); err == nil && n != "env" {

@@ -43,6 +43,13 @@ phone. The intent contract both ways is in [docs/omi.md](../../docs/omi.md).
   (speech-to-text) answer. Termux needs `allow-external-apps = true`; the panel
   shows the steps when it is missing.
 
+- **Studio-cli:** the same panel has **Open Studio-cli (terminal agent)**. It
+  opens [Studio-cli](../../docs/studio-cli.md#on-a-phone-termux) in a Termux
+  session on screen, after you confirm, so you get a real terminal with the
+  agent in it. With the phone AI running it uses the phone's own model. It must
+  be installed in Termux first (`packages/studio-cli/termux/install.sh`); the
+  button says so when it is missing.
+
 Roadmap: calendar/reminders, tasks and Kanban, home-screen widgets.
 
 Build: GitHub Actions workflow `Android APK` (see `.github/workflows/android-apk.yml`)
