@@ -1,0 +1,29 @@
+{
+  "id": "studio-cli",
+  "name": "Studio-cli agent",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Studio-cli, the bash-first terminal agent, as an agent you can pick for a chat. It runs the real studio-cli program on the Studio machine: its tools, its permission wall, its saved chats. Approvals show up in the chat. Needs the studio-cli program (STUDIO_CLI_BIN, or on the PATH).",
+  "server": "server.mjs",
+  "permissions": ["agents", "api.read"],
+  "configSchema": {
+    "type": "object",
+    "properties": {
+      "ownSetup": {
+        "type": "boolean",
+        "title": "Offer \"Studio-cli's own setup\" (its config, models and house add-ons on this machine) to super admins",
+        "default": false
+      },
+      "binary": {
+        "type": "string",
+        "title": "Path of the studio-cli program (empty: STUDIO_CLI_BIN, else the PATH)",
+        "default": ""
+      }
+    },
+    "additionalProperties": false
+  },
+  "keywords": ["studio-cli", "agent", "bash", "homelab"],
+  "author": { "name": "Wizard815", "url": "https://github.com/Wizard815" },
+  "repository": "https://github.com/Wizard815/hermes-studio",
+  "documentation": "https://github.com/Wizard815/hermes-studio/blob/main/docs/studio-cli.md"
+}

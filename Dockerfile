@@ -67,9 +67,16 @@ COPY . .
 RUN npm run build && npm prune --omit=dev && npm cache clean --force
 RUN npm run verify:sharp-runtime
 
+# Studio-cli: the bash-first terminal agent (docs/studio-cli.md), one static binary.
+FROM golang:1.24.7 AS studio-cli
+WORKDIR /src
+COPY packages/studio-cli/ .
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/studio-cli ./cmd/studio-cli
+
 FROM runtime
 WORKDIR /app
 COPY --from=build /app /app
+COPY --from=studio-cli /out/studio-cli /usr/local/bin/studio-cli
 # studio-batch on PATH: several shell lookups in one tool call, for every agent (docs/bash-help.md).
 RUN chmod 755 /app/dist/homelab-skills/bash-batch/scripts/studio-batch \
     && ln -sf /app/dist/homelab-skills/bash-batch/scripts/studio-batch /usr/local/bin/studio-batch
