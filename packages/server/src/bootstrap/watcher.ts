@@ -11,8 +11,8 @@ import { getAgentWork } from '../modules/studio/services/agent-work'
 import { approvalAlertsWantMattermost, observeApprovalAlertBlocked } from '../modules/studio/services/approval-alerts'
 import { readProfileEnv } from '../modules/hermes/controllers/mattermost-setup'
 import { chatApprovalOverride, setChatApprovalOverride } from '../modules/coding-agents/services/approvals'
+import { publishWatcherAlert } from '../modules/studio/services/plugins/event-source'
 import { closeWatcher, configureWatcher, recordWatcherEvent, WatcherConfigFile, WatcherExtras, WatcherStore } from '../modules/studio/services/watcher'
-import { RadioTowerPoster, radioConfigFromEnv } from '../modules/studio/services/watcher/radio'
 
 /**
  * The Watcher (docs/watcher.md): its feed in Studio's database, its settings
@@ -33,7 +33,6 @@ export function startWatcher(): { close: () => void } {
       },
       profileEnv: () => readProfileEnv(profile()),
     })
-    const radio = new RadioTowerPoster({ config: () => radioConfigFromEnv(), onError: error => logger.warn({ err: error }, '[watcher] Radio Tower post failed') })
     const service = configureWatcher({
       store: new WatcherStore(db),
       config: new WatcherConfigFile(() => join(getWebUiHome(), 'watcher.json')),
@@ -60,13 +59,13 @@ export function startWatcher(): { close: () => void } {
         if (event.kind === 'run_limit' || event.kind === 'loop') return agentWork.alertBlocked(title || 'A chat', event.text)
         return agentWork.postAlert(['studiowatcher', event.kind], title, event.text, event.severity === 'block')
       },
-      // Settings → Watcher → Radio Tower column: one line to Radio Tower's office (docs/watcher.md#radio-tower).
-      radio,
       // Settings → Watcher → "Where approvals reach you": Blocked alerts to Mattermost and phones (docs/approval-alerts.md).
       blocked: {
         mattermost: () => approvalAlertsWantMattermost('blocked'),
         notify: (event, title) => observeApprovalAlertBlocked(event, title),
       },
+      // Every event, kept or not, to plugins as `watcher.alert` (the Radio Tower alerts plugin).
+      observe: (event, title) => publishWatcherAlert(event, title),
       onError: (what, error) => logger.warn({ err: error }, '[watcher] %s failed', what),
     })
     // InnerWarden switched on but not hooked into Hermes: say so once a day (the repeat window keeps it to one alert).

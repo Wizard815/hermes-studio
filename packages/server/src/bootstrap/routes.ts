@@ -111,7 +111,7 @@ import { legacyAppApiCompatibility } from '../modules/studio/middleware/legacy-a
 import { browserRoutes } from '../modules/studio/routes/browser'
 import { browserPublicRoutes } from '../modules/studio/routes/browser-public'
 import { androidDeviceRoutes } from '../modules/studio/routes/android-devices'
-import { systemRoutes } from '../modules/studio/routes/system'
+import { pluginAdminRoutes } from '../modules/studio/routes/plugin-admin'
 import { chatImportRoutes } from '../modules/studio/routes/chat-import'
 import { testLabRoutes } from '../modules/studio/routes/test-lab'
 import { sandboxRoutes } from '../modules/studio/routes/sandbox'
@@ -166,7 +166,7 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(updateRoutes.routes())           // Must be before proxy (proxy catch-all matches everything)
   app.use(herdrRoutes.routes())           // Before codingAgentRoutes' /:id patterns
   app.use(androidDeviceRoutes.routes())
-  app.use(systemRoutes.routes())
+  app.use(pluginAdminRoutes.routes())
   app.use(chatImportRoutes.routes())
   app.use(testLabRoutes.routes())
   app.use(sandboxRoutes.routes())

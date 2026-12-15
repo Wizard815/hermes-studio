@@ -21,7 +21,7 @@ import { configureRunState } from '../../packages/server/src/modules/studio/publ
 import { applyResponseStreamEvent, flushResponseRunToDb } from '../../packages/server/src/modules/studio/services/chat-run/response-stream'
 import { extractResponseText } from '../../packages/server/src/modules/studio/services/chat-run/response-utils'
 
-function setup(options: { now?: () => number; settings?: unknown; mattermost?: (event: any, title: string) => Promise<boolean>; tasks?: Record<string, string[]> } = {}) {
+function setup(options: { now?: () => number; settings?: unknown; mattermost?: (event: any, title: string) => Promise<boolean>; tasks?: Record<string, string[]>; observe?: (event: any, title: string) => void } = {}) {
   const db = new DatabaseSync(':memory:')
   const store = new WatcherStore(db)
   const config = new WatcherConfigFile(() => join(mkdtempSync(join(tmpdir(), 'watcher-')), 'watcher.json'))
@@ -36,6 +36,7 @@ function setup(options: { now?: () => number; settings?: unknown; mattermost?: (
     chatApprovalMode: id => chatApprovalOverride(id),
     setChatApprovalMode: (id, mode) => setChatApprovalOverride(id, mode),
     now: options.now,
+    observe: options.observe,
   })
   return { service, store, config, emitted }
 }
@@ -75,6 +76,18 @@ describe('the watcher keeps a small history', () => {
 
     service.saveSettings({ kinds: { approval_asked: { alert: false } } })
     expect(service.record({ kind: 'approval_asked', severity: 'warn', sessionId: 's2', text: 'asks again' })).toBeNull()
+  })
+
+  it('hands plugins every event, also kinds the bell does not keep, without repeats', () => {
+    const seen: any[] = []
+    const { service, store } = setup({ observe: (event, title) => seen.push({ kind: event.kind, id: event.id, title }) })
+    expect(service.record({ kind: 'approval_approved', severity: 'info', sessionId: 's1', text: 'Approved' })).toBeNull()
+    expect(service.record({ kind: 'approval_approved', severity: 'info', sessionId: 's1', text: 'Approved' })).toBeNull()
+    service.record({ kind: 'run_limit', severity: 'block', sessionId: 's1', text: 'cost limit reached' })
+    expect(seen.map(entry => entry.kind)).toEqual(['approval_approved', 'run_limit'])
+    expect(seen[0]).toMatchObject({ id: 0, title: 'Chat s1' })
+    expect(seen[1].id).toBeGreaterThan(0)
+    expect(store.list().map(event => event.kind)).toEqual(['run_limit'])
   })
 
   it('marks read, marks all read and clears', () => {

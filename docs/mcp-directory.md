@@ -1,6 +1,8 @@
 # MCP directory
 
-The MCP page has a **Directory** tab next to Catalog. It works like a connector
+The MCP Directory is a built-in plugin (`plugins/builtin/mcp-directory`, see
+[homelab-plugins.md](homelab-plugins.md)). Open it from Navigation settings, or
+from the button on the MCP page's **Directory** tab. It works like a connector
 picker: browse MCP servers, then add one or hand it to Hermes to set up.
 
 ## Recommended
@@ -20,7 +22,7 @@ know how to use:
 
 Every server in [punkpeye/awesome-mcp-servers](https://github.com/punkpeye/awesome-mcp-servers)
 (MIT), about 5,000 of them. Studio downloads the list's README on the server,
-keeps it for a day in `<HERMES_WEB_UI_HOME>/mcp-directory/`, and searches it there.
+keeps it for a day in the plugin's data folder, and searches it there.
 Filter by category, local or cloud, official, and **Ready to add**.
 
 - **Set up with Hermes** opens a new chat with a setup request in the composer.
@@ -31,7 +33,7 @@ Filter by category, local or cloud, official, and **Ready to add**.
   its host with your user's access. Lines that set something up (`setup`,
   `install`, `login`) or use shell pipes are shown, never added.
 
-API: `GET /api/hermes/mcp/directory?q=&category=&scope=local|cloud&official=1&ready=1&offset=&limit=&refresh=1`.
+Agents can search the list with the plugin's read-only `search` tool. There is no `/api/hermes/mcp/directory` route any more.
 
 ## Gateway
 

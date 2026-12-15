@@ -4,35 +4,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DockerClient, demuxLogs, dockerSocket, parseContainers } from '../../packages/server/src/modules/studio/services/system/docker'
-import { signalProcess, systemSnapshot } from '../../packages/server/src/modules/studio/services/system/monitor'
 
-describe('system snapshot', () => {
-  it('reports CPU cores, memory and a CPU-sorted process list including this process', async () => {
-    const snapshot = await systemSnapshot()
-    expect(snapshot.cpu.cores.length).toBeGreaterThan(0)
-    expect(snapshot.memory.totalBytes).toBeGreaterThan(0)
-    expect(snapshot.serverPid).toBe(process.pid)
-    const cpu = snapshot.processes.list.map(p => p.cpuPercent)
-    expect(cpu).toEqual([...cpu].sort((a, b) => b - a))
-    expect(snapshot.processes.list.some(p => p.pid === process.pid)).toBe(true)
-    // A second viewer within the cache window shares the same sample.
-    expect((await systemSnapshot()).timestamp).toBe(snapshot.timestamp)
-  })
-
-  it('ends ordinary processes but never init, the System process or Studio itself', () => {
-    const sent: Array<[number, string]> = []
-    const kill = ((pid: number, signal: string) => { sent.push([pid, signal]); return true }) as typeof process.kill
-    signalProcess(4242, 'SIGTERM', kill)
-    signalProcess(4243, 'SIGKILL', kill)
-    expect(sent).toEqual([[4242, 'SIGTERM'], [4243, 'SIGKILL']])
-    expect(() => signalProcess(1, 'SIGKILL', kill)).toThrow(/cannot be ended/)
-    expect(() => signalProcess(process.pid, 'SIGTERM', kill)).toThrow(/Studio server/)
-    expect(() => signalProcess(4244, 'SIGHUP' as any, kill)).toThrow(/Invalid signal/)
-    const gone = (() => { throw Object.assign(new Error('x'), { code: 'ESRCH' }) }) as typeof process.kill
-    expect(() => signalProcess(4245, 'SIGTERM', gone)).toThrow(/already exited/)
-  })
-})
-
+// The System page's snapshot is the system-monitor plugin now (tests/server/plugin-system-monitor.test.ts);
+// this client stays in core for sandboxes and Test Lab.
 describe('Docker', () => {
   it('finds the engine from DOCKER_HOST or the platform default', () => {
     expect(dockerSocket({ DOCKER_HOST: 'unix:///run/user/1000/docker.sock' }, 'linux')).toBe('/run/user/1000/docker.sock')

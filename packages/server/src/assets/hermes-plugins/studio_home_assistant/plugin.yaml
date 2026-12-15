@@ -1,0 +1,5 @@
+name: studio_home_assistant
+version: 1.0.0
+description: "Home Assistant actions ask first: service calls (ha_call_service, Home Assistant's own MCP action tools) go to Hermes's approval gate; reads go ahead. Installed by Hermes Studio."
+provides_hooks:
+  - pre_tool_call

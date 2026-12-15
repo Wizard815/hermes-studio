@@ -50,6 +50,17 @@ Web UI catalog entries are backed by working server adapters:
 
 Provider-specific calls follow Hermes Agent's native contracts. For example, ElevenLabs uses `xi-api-key`, xAI uses its dedicated `/v1/tts` and `/v1/stt` endpoints, Mistral TTS decodes `audio_data`, Gemini wraps returned 24 kHz PCM as WAV, and MiniMax decodes its hex audio payload. Local model providers remain native to Hermes rather than being duplicated in the Node server.
 
+## Voice devices (ESP32)
+
+How a voice device's reply is spoken, and what changed in this fork (ideas from the tangledup-ai fork):
+
+- **Sentence by sentence.** The reply goes to TTS one sentence at a time, the first as soon as a few words are ready, so the device starts talking sooner. A long sentence is cut at a comma after 120 characters. Links and code are never read aloud and never split.
+- **No gap between sentences.** Up to 3 pieces wait on the device while one plays (its queue holds 4), so the next sentence is ready when the last ends.
+- **A dropped piece doesn't end the answer.** Before, one piece the device dropped replaced the rest of the reply with the "speech failed" prompt.
+- **Noises aren't questions.** A transcript that is only "um", "uh-huh", "嗯", or Whisper's silence lines ("Thanks for watching", "you") is ignored instead of starting a turn.
+- **Clear starts a new chat.** When the device clears its session (BOOT double-tap), the next turn runs in a new chat (`mcu-<device>-<profile>-<agent>-g2`, ...) instead of an emptied one. The count lives in memory: after a Studio restart the device is back on its first chat id.
+- **A dropped connection doesn't strand the device.** Its half-sent voice stream is forgotten when it disconnects, so the next turn isn't thrown away as stale.
+
 ## Barge-in and cancellation
 
 - If assistant audio is already playing, starting a new voice capture stops that audio first.

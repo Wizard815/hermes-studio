@@ -25,7 +25,8 @@ and keep this file small enough to fit into every task context.
 - `docs/pondering-orb.md` - Pondering Orb: Connections tab, Orb tools for Studio agents, and Orb sending work to Studio chats.
 - `docs/omi.md` - Omi (omi-local): Connections tab, the scoped Studio key for Omi, results webhook, approvals from Omi, MCP card and Hermes skill; Studio Own and the Omi app on the phone (share/deep-link intents both ways, phone AI in Termux).
 - `docs/unraid.md` - one Unraid container: your Hermes fork + Studio in one image, one appdata folder at /opt/data, PUID/PGID 99:100 (`bin/studio-entrypoint.sh`).
-- `docs/system-page.md` - System page: btop-style resources, processes, Docker on the Studio host.
+- `docs/homelab-plugins.md` - built-in homelab plugins (House help, House board, MCP Directory, System, Radio Tower alerts) in `plugins/builtin`: on by default, off in Plugin center.
+- `docs/system-page.md` - System page (built-in plugin): btop-style resources, processes, Docker on the Studio host (Linux, Windows, macOS).
 - `docs/projects.md` - Projects in the chat menu: a coordinator chat and threads that run in herdr.
 - `docs/lite-coordinators.md` - Full, Lite (small decision model), Simple (words, no model) and Auto (Simple first) project coordinators, `/full` `/lite` `/simple` `/auto`, the overall All projects coordinator, switches for it and chat Boards.
 - `docs/project-commits.md` - board cards list their thread's or PR's commits; hover for a caveman summary from Argos, saved per SHA.
@@ -42,7 +43,7 @@ and keep this file small enough to fit into every task context.
 - `docs/test-lab.md` - Test Lab: throwaway app containers, one agent test on a pinned, capped model, report and cleanup by label.
 - `docs/chat-import.md` - Import chats: Hermes, Claude Code, Codex, OpenClaw sessions into Studio chats; preview, dedupe, never credentials.
 - `docs/homelab-skills.md` - homelab skills (bundled): look-before-build (awesome lists), repo-pack, to-markdown, code-map, caveman; same targets as UI skills.
-- `docs/mcp-directory.md` - MCP page → Directory: awesome-mcp-servers searched on the server, recommended tokensave/markitdown/repomix, Set up with Hermes.
+- `docs/mcp-directory.md` - MCP Directory (built-in plugin): awesome-mcp-servers searched on the server, recommended tokensave/markitdown/repomix, Set up with Hermes.
 - `docs/repo-pack.md` - Add a repo to a chat: repomix packs a GitHub repo and attaches the Markdown file; GH_TOKEN for private repos.
 - `docs/markitdown.md` - Markdown copies of attached PDFs and Office files for text-only models.
 - `docs/context-compression.md` - fewer tokens for local models; LLMLingua evaluation.

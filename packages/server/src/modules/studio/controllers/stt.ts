@@ -1,4 +1,5 @@
 import type { Context } from 'koa'
+import { isMcuFillerTranscript } from '../services/global-agent/mcu-filler'
 import { SessionShareError } from '../contracts/session-shares'
 import { authorizeSessionShare } from '../services/session-shares/access'
 import { mkdir, writeFile } from 'fs/promises'
@@ -906,7 +907,8 @@ export async function mcuVoiceTurn(ctx: Context) {
       }, '[mcu-stt] voice turn transcribed')
 
       const transcript = result.text.trim()
-      if (!transcript) {
+      if (!transcript || isMcuFillerTranscript(transcript)) {
+        if (transcript) logger.info({ userId, profile, interactionId, transcriptLength: transcript.length }, '[mcu-stt] ignored a filler noise instead of starting a turn')
         emitMcuVoiceEvent({ type: 'interaction.status', interactionId, status: 'completed', text: '' }, { clientId })
         return
       }

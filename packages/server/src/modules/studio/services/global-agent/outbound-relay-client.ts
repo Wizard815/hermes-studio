@@ -9,7 +9,7 @@ import { logger } from '../../public/logging'
 import { transcodeToPcmS16le } from '../voice/stt/audio-convert'
 import { encodeMcuImaAdpcm } from '../voice/mcu/adpcm'
 import { MCU_TTS_SAMPLE_RATE, mcuPromptText, mcuPromptUrl } from '../voice/mcu/prompts'
-import { createMcuSpeechSegmenter, normalizeMcuSpeechText } from './mcu-speech-segmenter'
+import { MCU_PIECES_AHEAD, MCU_STREAMING_SEGMENTS, createMcuSpeechSegmenter, normalizeMcuSpeechText } from './mcu-speech-segmenter'
 import {
   DEFAULT_MCU_AGENT_RUNTIME,
   mcuChatRunFields,
@@ -913,7 +913,6 @@ class McuSocketIoRelayClient {
       let segmentIndex = 0
       let ttsQueue = Promise.resolve()
       const playbackQueue: Promise<void>[] = []
-      let previousPlaybackDone = Promise.resolve()
       let settled = false
       let primaryFinished = false
       let primaryResolved = false
@@ -923,7 +922,7 @@ class McuSocketIoRelayClient {
       let currentDelegationId: string | undefined
       let backgroundOutput = ''
       let backgroundPending = 0
-      const speechSegmenter = createMcuSpeechSegmenter()
+      const speechSegmenter = createMcuSpeechSegmenter(MCU_STREAMING_SEGMENTS)
       const ownsBackgroundEvents = () => {
         const listener = this.backgroundListeners.get(sessionId)
         return primaryTerminalReceived || listener?.socket === socket
@@ -951,10 +950,13 @@ class McuSocketIoRelayClient {
             this.releaseTtsAbortController(voice.interactionId, controller)
           })
         ttsQueue = ttsQueue.then(async () => {
-          await previousPlaybackDone
+          // Up to MCU_PIECES_AHEAD pieces wait on the device while one plays (no gap between
+          // sentences, no overflow of its 4-slot queue). Settled copies: one dropped piece used
+          // to reject every later await and cut the rest of the reply short.
+          const ahead = playbackQueue[playbackQueue.length - MCU_PIECES_AHEAD]
+          if (ahead) await ahead
           const audio = await this.enqueueMcuSpeechSegment(voice.interactionId, segmentId, segmentText, audioResult)
-          previousPlaybackDone = audio.playbackDone
-          playbackQueue.push(audio.playbackDone)
+          playbackQueue.push(audio.playbackDone.catch(() => undefined))
         })
           .catch((err) => {
             if (err instanceof Error && err.message === 'audio.interrupted') {
@@ -1316,7 +1318,7 @@ class McuSocketIoRelayClient {
       .replace(/^-+|-+$/g, '')
       .slice(0, 96) || randomUUID()
     const interactionId = `mcu-background-${suffix}`
-    const segmenter = createMcuSpeechSegmenter()
+    const segmenter = createMcuSpeechSegmenter(MCU_STREAMING_SEGMENTS)
     const segments = segmenter.pushDelta(item.text)
     const tail = segmenter.flush()
     if (tail) segments.push(tail)

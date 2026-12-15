@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest'
 import { createI18n } from 'vue-i18n'
 import { homelabToolsMessages } from '../../packages/client/src/i18n/homelab-tools-messages'
-import { directoryServerName, directorySetupPrompt } from '../../packages/client/src/api/hermes/extensions'
+// The MCP Directory is a built-in plugin now (plugins/builtin/mcp-directory); its page keeps a copy of these.
+import { directoryServerName, directorySetupPrompt } from '../../plugins/builtin/mcp-directory/client.mjs'
 import { packedRepoFile } from '../../packages/client/src/api/studio/repo-pack'
 
 function keys(value: unknown, prefix = ''): string[] {

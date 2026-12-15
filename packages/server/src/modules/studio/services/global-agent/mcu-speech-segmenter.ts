@@ -9,8 +9,20 @@ export interface McuSpeechSegmenter {
 }
 
 export interface McuSpeechSegmenterOptions {
+  /** Past this many characters, cut at the last clause break (, ; ， 、 ；) so a run-on sentence
+   *  starts being spoken; with no clause break it keeps waiting. 0 (default) = no cut. */
   maxChars?: number
+  /** Cut at sentence ends (. ! ? 。 ！ ？), not only at paragraph ends, so speech starts sooner. */
+  sentenceStreaming?: boolean
+  /** Shortest FIRST segment when sentence streaming (default 3): the opening clause goes to TTS early. */
+  firstSegmentMinChars?: number
 }
+
+/** What voice replies use: sentence by sentence, a short first piece, long sentences cut at a comma. */
+/** Voice pieces sent ahead of the one playing. The ESP32 firmware queues 4 (kMaxMcuAudioQueue); one stays free for prompts. */
+export const MCU_PIECES_AHEAD = 3
+
+export const MCU_STREAMING_SEGMENTS: McuSpeechSegmenterOptions = { sentenceStreaming: true, firstSegmentMinChars: 3, maxChars: 120 }
 
 export function normalizeMcuSpeechText(text: string): string {
   const withoutTables = text
@@ -39,7 +51,7 @@ function paragraphEndsNormally(text: string): boolean {
   return PARAGRAPH_END_RE.test(text.trimEnd())
 }
 
-function findReadyParagraphBoundary(text: string): number {
+function findReadyParagraphBoundary(text: string, sentenceStreaming = false, minChars = 7, maxChars = 0): number {
   let inFence = false
   let inInlineCode = false
   let inLinkText = false
@@ -95,6 +107,16 @@ function findReadyParagraphBoundary(text: string): number {
       continue
     }
 
+    // Sentence streaming: a sentence end outside code, links and URLs is a boundary once the
+    // segment is long enough. A '.' needs a following space ("3.5", "e.g" and file names stay whole).
+    if (sentenceStreaming && i + 1 >= minChars && /[。！？!?]/.test(char)) return i + 1
+    if (sentenceStreaming && i + 1 >= minChars && char === '.' && /\s/.test(text[i + 1] || '')) return i + 1
+    if (maxChars > 0 && i + 1 >= maxChars) {
+      const window = text.slice(0, maxChars)
+      const clauseBreak = Math.max(window.lastIndexOf('，'), window.lastIndexOf('、'), window.lastIndexOf('；'), window.lastIndexOf(', '), window.lastIndexOf('; '))
+      if (clauseBreak > 0) return clauseBreak + 1
+    }
+
     if (char === '\n' || char === '\r') {
       let end = i + 1
       if (char === '\r' && text[i + 1] === '\n') {
@@ -109,14 +131,17 @@ function findReadyParagraphBoundary(text: string): number {
 }
 
 export function createMcuSpeechSegmenter(options: McuSpeechSegmenterOptions = {}): McuSpeechSegmenter {
-  void options
+  const maxChars = Math.max(0, Number(options.maxChars) || 0)
+  const firstSegmentMinChars = Math.max(2, Number(options.firstSegmentMinChars) || 3)
   let buffer = ''
+  let emitted = 0
 
   function takeReadySegments(force = false): string[] {
     const segments: string[] = []
 
     while (buffer.length > 0) {
-      let end = findReadyParagraphBoundary(buffer)
+      const minChars = emitted === 0 ? firstSegmentMinChars : 7
+      let end = findReadyParagraphBoundary(buffer, options.sentenceStreaming === true, minChars, maxChars)
       if (end < 0 && force) {
         end = buffer.length
       }
@@ -125,7 +150,7 @@ export function createMcuSpeechSegmenter(options: McuSpeechSegmenterOptions = {}
       const rawSegment = buffer.slice(0, end)
       buffer = buffer.slice(end)
       const segment = normalizeMcuSpeechText(rawSegment)
-      if (segment) segments.push(segment)
+      if (segment) { segments.push(segment); emitted += 1 }
     }
 
     return segments
@@ -143,6 +168,7 @@ export function createMcuSpeechSegmenter(options: McuSpeechSegmenterOptions = {}
     },
     reset() {
       buffer = ''
+      emitted = 0
     },
   }
 }

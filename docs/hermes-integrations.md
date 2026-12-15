@@ -220,8 +220,8 @@ Assistant versions name tools without the `domain__` prefix; the globs cover bot
 
 ### Home Assistant actions ask first
 
-In Studio's Hermes chats, a tool call that changes something in Home Assistant asks
-before it runs, like a risky command: the `homeassistant` plugin's `ha_call_service`
+In every Hermes (Studio's chats, the Hermes CLI and Hermes's gateway chats), a tool call
+that changes something in Home Assistant asks before it runs, like a risky command: the `homeassistant` plugin's `ha_call_service`
 (turn a light on, set the heating), and every tool of Home Assistant's MCP server that is
 not one of its read tools above (when "Read-only" is off). Reads go ahead: `ha_list_entities`,
 `ha_get_state`, `ha_list_services` and the MCP read tools.
@@ -236,9 +236,17 @@ not one of its read tools above (when "Read-only" is off). Reads go ahead: `ha_l
   task or every Hermes chat (agent `hermes`), lets the next call run without asking. See
   [watcher.md](watcher.md).
 
-The Hermes bridge does this with a `pre_tool_call` hook that sends the call to Hermes's
-own approval gate (`bridge_home_assistant.py`). Hermes's gateway chats (Telegram, the
-Hermes API server) do not go through the bridge and do not ask.
+A small Hermes plugin does this: `studio_home_assistant`
+(`packages/server/src/assets/hermes-plugins/studio_home_assistant`). Its `pre_tool_call`
+hook sends the call to Hermes's own approval gate. Studio copies it into every profile that
+has a `config.yaml` and adds it to `plugins.enabled` each time Studio starts. To turn it off
+for a profile, put `studio_home_assistant` in that profile's `plugins.disabled`; Studio then
+leaves it alone. A gateway with no person to ask (an unattended cron job) blocks the call,
+which is what Hermes does for every plugin approval.
+
+Studio's bridge reads the service back from the approval text (`Home Assistant: <service>`)
+to offer **Trust this**. Before 2026-12-15 the bridge pushed this hook into Hermes itself,
+so only Studio's own chats asked.
 
 ### Making Home Assistant do things: Hermes builds, Home Assistant runs
 

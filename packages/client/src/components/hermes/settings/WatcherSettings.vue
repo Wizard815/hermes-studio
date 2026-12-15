@@ -20,8 +20,6 @@ const settings = ref<WatcherSettings>(structuredClone(DEFAULT_WATCHER_SETTINGS))
 const extras = ref<WatcherExtraStatus[]>([])
 const rules = ref<TrustRule[]>([])
 const channel = ref('')
-/** Radio Tower is set up on the server: its column shows (docs/watcher.md#radio-tower). */
-const radio = ref(false)
 const cronMode = ref<CronApprovalMode>('deny')
 const loaded = ref(false)
 const adding = ref(false)
@@ -33,7 +31,6 @@ onMounted(async () => {
     const [loadedSettings, loadedRules] = await Promise.all([fetchWatcherSettings(), fetchTrustRules()])
     settings.value = loadedSettings.settings
     extras.value = loadedSettings.extras
-    radio.value = !!loadedSettings.radio?.on
     pipelockUrl.value = loadedSettings.settings.extras.pipelock.proxyUrl
     rules.value = loadedRules.rules
     loaded.value = true
@@ -55,7 +52,7 @@ async function save(patch: Record<string, unknown>) {
   }
 }
 
-function setKind(kind: WatcherKind, field: 'alert' | 'mattermost' | 'radio', value: boolean) {
+function setKind(kind: WatcherKind, field: 'alert' | 'mattermost', value: boolean) {
   settings.value.kinds[kind] = { ...settings.value.kinds[kind], [field]: value }
   void save({ kinds: { [kind]: { [field]: value } } })
 }
@@ -111,19 +108,17 @@ function expires(rule: TrustRule): string {
     <p class="section-hint">
       {{ channel ? t('watcher.settings.mattermostChannel', { channel }) : t('watcher.settings.mattermostNone') }}
     </p>
-    <p class="section-hint" data-testid="watcher-radio-hint">{{ radio ? t('watcher.settings.radioOn') : t('watcher.settings.radioNone') }}</p>
-    <div class="watcher-kinds" :class="{ 'watcher-kinds--radio': radio }" role="table" :aria-label="t('watcher.settings.kindsTitle')">
+    <p class="section-hint" data-testid="watcher-radio-hint">{{ t('watcher.settings.radioPlugin') }}</p>
+    <div class="watcher-kinds" role="table" :aria-label="t('watcher.settings.kindsTitle')">
       <div class="watcher-kinds__row watcher-kinds__head" role="row">
         <span role="columnheader">{{ t('watcher.settings.kindColumn') }}</span>
         <span role="columnheader">{{ t('watcher.settings.bellColumn') }}</span>
         <span role="columnheader">{{ t('watcher.settings.mattermostColumn') }}</span>
-        <span v-if="radio" role="columnheader">{{ t('watcher.settings.radioColumn') }}</span>
       </div>
       <div v-for="kind in WATCHER_KINDS" :key="kind" class="watcher-kinds__row" role="row" :data-testid="`watcher-kind-${kind}`">
         <span role="cell" class="watcher-kinds__label">{{ t(`watcher.kind.${kind}`) }}<small>{{ t(`watcher.kindHint.${kind}`) }}</small></span>
         <span role="cell"><NSwitch :value="!!settings.kinds[kind]?.alert" :disabled="!loaded" :aria-label="`${t(`watcher.kind.${kind}`)}: ${t('watcher.settings.bellColumn')}`" :data-testid="`watcher-kind-${kind}-alert`" @update:value="(value: boolean) => setKind(kind, 'alert', value)" /></span>
         <span role="cell"><NSwitch :value="!!settings.kinds[kind]?.mattermost" :disabled="!loaded" :aria-label="`${t(`watcher.kind.${kind}`)}: ${t('watcher.settings.mattermostColumn')}`" :data-testid="`watcher-kind-${kind}-mattermost`" @update:value="(value: boolean) => setKind(kind, 'mattermost', value)" /></span>
-        <span v-if="radio" role="cell"><NSwitch :value="!!settings.kinds[kind]?.radio" :disabled="!loaded" :aria-label="`${t(`watcher.kind.${kind}`)}: ${t('watcher.settings.radioColumn')}`" :data-testid="`watcher-kind-${kind}-radio`" @update:value="(value: boolean) => setKind(kind, 'radio', value)" /></span>
       </div>
     </div>
 
@@ -206,7 +201,6 @@ function expires(rule: TrustRule): string {
   border-top: var(--border-width, 1px) solid $border-light;
 }
 
-.watcher-kinds--radio .watcher-kinds__row { grid-template-columns: minmax(0, 1fr) 90px 110px 110px; }
 
 .watcher-kinds__row {
   display: grid;
@@ -304,7 +298,6 @@ function expires(rule: TrustRule): string {
 
 @media (max-width: 640px) {
   .watcher-kinds__row { grid-template-columns: minmax(0, 1fr) 56px 76px; }
-  .watcher-kinds--radio .watcher-kinds__row { grid-template-columns: minmax(0, 1fr) 56px 76px 76px; }
-  .watcher-select { width: 100%; }
+    .watcher-select { width: 100%; }
 }
 </style>

@@ -160,6 +160,7 @@ http.signal 只覆盖回调寿命，不代表整条 SSE 流的寿命；后续流
 定时执行使用 scheduler.every；资源使用 lifecycle.add/acquire，按所在上下文寿命清理。
 前端 events.on 订阅业务事件，messages.on 接收插件自定义页面消息；Agent output.emit 发布运行事件。
 后端 ctx.events.on 需要 events 权限，按账号和 Profile 授权订阅宿主业务事件，包含原生会话事件，不限于插件创建的会话。
+`watcher.alert`（`watcher.*`）：Watcher 的每条事件（含设置里未开启铃铛的类型，1 分钟内重复的除外），只投递给超级管理员身份，每位超级管理员各一次，插件需按 event.id 去重；data.alert 含 id、time、kind、severity、text、title、sessionId、taskId、agent、folder、link。
 
 ## 单聊实时会话
 

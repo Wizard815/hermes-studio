@@ -1,8 +1,9 @@
 # System page
 
-The **System** page (pulse icon in the navigation rail, super admins only) is a
-small btop for the machine that runs the Studio **server**: the desktop app's
-own computer, or your Unraid/Docker host.
+The **System** page (super admins only) is a small btop for the machine that
+runs the Studio **server**: your Unraid/Docker host. It is a built-in plugin
+(`plugins/builtin/system-monitor`, see [homelab-plugins.md](homelab-plugins.md));
+`/system` opens it.
 
 - **CPU:** total use with a two-minute history (hover for a sample), and every core.
 - **Memory:** used and total, swap, and each real disk.
@@ -19,9 +20,14 @@ stops it. Several open pages share one sample.
 
 ## Desktop app
 
-Works as is on Linux, Windows and macOS. Docker appears when Docker Engine or
-Docker Desktop is running (`/var/run/docker.sock`, Windows'
-`\\.\pipe\docker_engine`, or a `unix://` / `npipe://` `DOCKER_HOST`).
+Linux, Windows and macOS. On Linux the plugin reads `/proc`. On macOS it runs
+`ps`, `df`, `netstat -ibn`, `vm_stat` and `sysctl vm.swapusage`; on Windows one
+PowerShell call per sample (CIM processes, fixed disks, adapter counters, page
+file). Both use argument lists, never a shell string. Windows has no load
+average, so that line stays empty. If PowerShell or `ps` fails, the page shows
+the error. Docker appears when Docker Engine is running
+(`/var/run/docker.sock`, `~/.docker/run/docker.sock` on macOS Docker Desktop,
+or a `unix://` `DOCKER_HOST`; Windows named pipes are not read).
 
 ## Unraid / Docker
 

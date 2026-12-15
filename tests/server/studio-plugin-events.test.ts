@@ -49,3 +49,13 @@ it('publishes stream observations on the shared bus without enabling HTTP webhoo
   expect(received[0]).not.toHaveProperty('chat')
   expect(pluginEventData(received[0])).toMatchObject({ delta: 'text' })
 })
+
+it('gives watcher.alert to super admins only, with the alert and nothing else from the payload', () => {
+  const alert = event({ type: 'watcher.alert', source: 'watcher', profile: 'default', subject: { session_id: 's' }, payload: { alert: { kind: 'loop', text: 'Looping' }, secret: 'x' } })
+  expect(canReceivePluginEvent({ id: 1, role: 'super_admin', profiles: [] } as any, alert)).toBe(true)
+  expect(canReceivePluginEvent(user(1), alert)).toBe(false)
+  expect(canReceivePluginEvent({ id: 1, role: 'super_admin' } as any, { ...alert, type: 'chat.message.delta' })).toBe(false)
+  const data = pluginEventData(alert) as any
+  expect(data).toMatchObject({ type: 'watcher.alert', alert: { kind: 'loop', text: 'Looping' } })
+  expect(JSON.stringify(data)).not.toMatch(/secret/)
+})
