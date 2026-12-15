@@ -757,9 +757,11 @@ func doctor() {
 	case model == "":
 		ok(false, "no model is picked. The server has: %s", strings.Join(ids, ", "))
 		bad++
-	case !slices.Contains(ids, model):
+	case listedAs(ids, model) == "":
 		ok(false, "model %q is not in the server's list (%d models). `studio-cli models` shows them", model, len(ids))
 		bad++
+	case listedAs(ids, model) != model:
+		ok(true, "model %s is on the server as %s (%d models)", model, listedAs(ids, model), len(ids))
 	default:
 		ok(true, "model %s is on the server (%d models)", model, len(ids))
 	}
@@ -922,4 +924,23 @@ func mcpCommand(args []string) {
 	default:
 		fatal(errors.New("usage: studio-cli mcp list | tools <server> [word] | call <server> <tool> '<json>'"))
 	}
+}
+
+// listedAs finds a model in a server's list. Argos can list a model under its
+// server and family (remote/other/house-main) and still answer to the short
+// name, so a short name matches the one entry that ends in it.
+func listedAs(ids []string, model string) string {
+	if slices.Contains(ids, model) {
+		return model
+	}
+	found := ""
+	for _, id := range ids {
+		if strings.HasSuffix(id, "/"+model) {
+			if found != "" {
+				return ""
+			}
+			found = id
+		}
+	}
+	return found
 }

@@ -57,3 +57,19 @@ func TestMain_PhoneNameServers(t *testing.T) {
 		}
 	}
 }
+
+func TestMain_DoctorKnowsArgosGroupedNames(t *testing.T) {
+	ids := []string{"remote/other/house-main", "responder/other/canned", "a/x/twin", "b/x/twin", "plain"}
+	for model, want := range map[string]string{
+		"plain":                   "plain",
+		"house-main":              "remote/other/house-main",
+		"remote/other/house-main": "remote/other/house-main",
+		"twin":                    "", // two servers have it: not a match
+		"main":                    "", // only a whole name counts
+		"missing":                 "",
+	} {
+		if got := listedAs(ids, model); got != want {
+			t.Errorf("listedAs(%q) = %q, want %q", model, got, want)
+		}
+	}
+}
