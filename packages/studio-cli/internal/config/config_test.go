@@ -102,3 +102,34 @@ func TestConfig_ProjectMCPFile(t *testing.T) {
 		t.Fatal("a folder without the file has no servers")
 	}
 }
+
+func TestConfig_SetKeyKeepsTheRestAndNoEnvValues(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, "config.json")
+	if err := os.WriteFile(path, []byte(`{"model":"house","permissions":{"allow":["bash:go test *"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("STUDIO_CLI_HOME", home)
+	t.Setenv("STUDIO_CLI_MODE", "full")
+	t.Setenv("STUDIO_CLI_THEME", "castle")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Theme != "castle" {
+		t.Fatalf("theme from env: %q", c.Theme)
+	}
+	if err := c.SetKey("theme", "forest"); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	got := string(raw)
+	for _, want := range []string{`"theme": "forest"`, `"model": "house"`, `go test *`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s in %s", want, got)
+		}
+	}
+	if strings.Contains(got, "full") {
+		t.Errorf("an env value was written to the file: %s", got)
+	}
+}

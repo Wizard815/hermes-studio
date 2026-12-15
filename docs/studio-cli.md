@@ -63,6 +63,7 @@ In the chat:
 | `/mode ask\|edits\|full\|plan` | what needs your Yes (below) |
 | `/trust` | the auditor flagged something and you checked it: stop asking before every change |
 | `/tools`, `/mcp`, `/skills` | what the model has |
+| `/theme`, `/theme forest` | list the colour themes with a sample; pick one and keep it |
 | `/compact`, `/context` | shorten the chat now; how full the context is, tokens used and cached |
 | `/resume [id]` | saved chats for this folder |
 | `/ctx save\|restore\|list [name]` | Argos saved contexts, the same saves as Studio's `/ctx` ([saved-context.md](saved-context.md)) |
@@ -569,6 +570,8 @@ holds `sessions/` and `skills/`):
   "argos_priority": "",
   "search_url": "",
   "compact": "",
+  "theme": "forest",
+  "colors": { "accent": "#7fa650" },
   "loop_cut": true,
   "forget": false,
   "hooks_env": [],
@@ -581,6 +584,12 @@ holds `sessions/` and `skills/`):
   into a digest and the chat carries on (see "Long chats"). `/compact` does it
   now; `/context` shows how full it is. The usual advice for local models
   holds: give the model at least 64,000 tokens of context if the card has room.
+- `theme`: `default` (your terminal's own colours), `forest`, `meadow`,
+  `castle` or `dungeon`. `/theme` shows them; `STUDIO_CLI_THEME` sets one for
+  a single run. `colors` changes parts of a theme: `title`, `accent`, `prompt`,
+  `warn`, `dim`, each `#rrggbb` or a number from the 256-colour table. A wrong
+  name or colour is reported at start and the default is used. `NO_COLOR`
+  still turns every colour off.
 - `compact`, `loop_cut`, `forget`, `hooks_env`, `studio.mcp`: see "Long chats",
   "The loop cutter", "Hooks" and "Studio's MCP servers".
 - `argos_priority`: sends `X-Argos-Priority` (`low` for background runs).

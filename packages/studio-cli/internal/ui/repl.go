@@ -42,6 +42,7 @@ type REPL struct {
 	inThink  bool // a thinking block is open
 	started  time.Time
 	pending  []string // pictures for the next message
+	th       Theme
 }
 
 // New makes the screen and wires the agent's hooks to it.
@@ -49,6 +50,11 @@ func New(a *agent.Agent) *REPL {
 	r := &REPL{A: a, Out: os.Stdout, fd: int(os.Stdin.Fd())}
 	r.tty = term.IsTerminal(r.fd) && term.IsTerminal(int(os.Stdout.Fd()))
 	r.color = r.tty && os.Getenv("NO_COLOR") == ""
+	th, err := PickTheme(a.Cfg.Theme, a.Cfg.Colors)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "theme: "+err.Error()+". Using the default.")
+	}
+	r.th = th
 	a.Hooks = r.Hooks()
 	return r
 }
@@ -59,11 +65,11 @@ func (r *REPL) c(code, s string) string {
 	}
 	return "\x1b[" + code + "m" + s + "\x1b[0m"
 }
-func (r *REPL) dim(s string) string  { return r.c("2", s) }
-func (r *REPL) bold(s string) string { return r.c("1", s) }
-func (r *REPL) gold(s string) string { return r.c("33", s) }
-func (r *REPL) red(s string) string  { return r.c("31", s) }
-func (r *REPL) cyan(s string) string { return r.c("36", s) }
+func (r *REPL) dim(s string) string  { return r.c(r.th.Dim, s) }
+func (r *REPL) bold(s string) string { return r.c(r.th.Title, s) }
+func (r *REPL) gold(s string) string { return r.c(r.th.Accent, s) }
+func (r *REPL) red(s string) string  { return r.c(r.th.Warn, s) }
+func (r *REPL) cyan(s string) string { return r.c(r.th.Prompt, s) }
 
 func (r *REPL) write(s string) {
 	if s == "" {
@@ -505,6 +511,7 @@ const helpText = `Commands
   /ctx save|restore|list [name]   Argos saved contexts (prompt cache by name)
   /image path         attach a picture to your next message (or write @path in it)
   /thinking           show or hide the model's thinking
+  /theme [name]       colours: default, castle, dungeon, forest, meadow
   /cd path            change the working folder
   /init               have the model write AGENTS.md for this folder
   /exit               leave
@@ -549,6 +556,35 @@ func (r *REPL) command(line string) (string, bool) {
 			}
 			say("%s%s", mark, id)
 		}
+	case "theme":
+		if rest == "" {
+			cur := strings.ToLower(a.Cfg.Theme)
+			if cur == "" {
+				cur = "default"
+			}
+			for _, n := range ThemeNames() {
+				mark, keep := "  ", r.th
+				if n == cur {
+					mark = "* "
+				}
+				r.th = Themes[n]
+				say("%s%-8s %s %s %s  %s", mark, n, r.gold("●"), r.bold("bash"), r.cyan("›"), r.dim(Themes[n].About))
+				r.th = keep
+			}
+			say("%s", r.dim("/theme name picks one and keeps it. Your own colours: \"colors\" in the config."))
+			break
+		}
+		th, err := PickTheme(rest, a.Cfg.Colors)
+		if err != nil {
+			say("%s", r.red(err.Error()))
+			break
+		}
+		r.th, a.Cfg.Theme = th, strings.ToLower(rest)
+		if err := a.Cfg.SetKey("theme", a.Cfg.Theme); err != nil {
+			say("%s", r.red("The theme is on for this chat, but could not be saved: "+err.Error()))
+			break
+		}
+		say("%s %s", r.gold("●"), r.bold("Theme is now "+a.Cfg.Theme+"."))
 	case "mode":
 		if rest == "" {
 			say("Mode: %s  (ask: asks before changes · edits: file edits here are fine · full: no questions · plan: look only)", a.Policy.Mode())

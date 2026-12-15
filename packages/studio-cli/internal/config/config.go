@@ -3,6 +3,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -139,6 +140,10 @@ type Config struct {
 	// TrustedMCP lists project .mcp.json files the user said yes to.
 	TrustedMCP []string `json:"trusted_mcp,omitempty"`
 	Homelab    *bool    `json:"homelab,omitempty"` // false: don't add Studio, Radio Tower, Workshop from env
+	// Theme: default, forest, meadow, castle or dungeon. Colors overrides parts of it
+	// (title, accent, prompt, warn, dim) with "#rrggbb" or a 0-255 colour number.
+	Theme  string            `json:"theme,omitempty"`
+	Colors map[string]string `json:"colors,omitempty"`
 
 	Home string `json:"-"`
 	Path string `json:"-"`
@@ -223,6 +228,9 @@ func (c *Config) env() {
 	}
 	if m := os.Getenv("STUDIO_CLI_MODE"); m != "" {
 		c.Mode = m
+	}
+	if t := os.Getenv("STUDIO_CLI_THEME"); t != "" {
+		c.Theme = t
 	}
 	if s := os.Getenv("STUDIO_CLI_SEARCH_URL"); s != "" {
 		c.SearchURL = s
@@ -363,6 +371,32 @@ func (c *Config) Save() error {
 		}
 	}
 	raw, err := json.MarshalIndent(out, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(c.Home, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(c.Path, append(raw, '\n'), 0o600)
+}
+
+// SetKey changes one top-level setting in the config file and leaves the rest
+// of the file as it is, so nothing that came from the environment is written.
+func (c *Config) SetKey(key string, value any) error {
+	doc := map[string]json.RawMessage{}
+	if raw, err := os.ReadFile(c.Path); err == nil && len(bytes.TrimSpace(raw)) > 0 {
+		if err := json.Unmarshal(raw, &doc); err != nil {
+			return fmt.Errorf("%s: %v", c.Path, err)
+		}
+	} else if err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	v, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	doc[key] = v
+	raw, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
 		return err
 	}
