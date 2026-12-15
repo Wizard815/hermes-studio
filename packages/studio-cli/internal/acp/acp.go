@@ -313,7 +313,8 @@ func (s *Server) hooks(id string, se *session) agent.Hooks {
 			event = "tool_call_update"
 		}
 		se.shown[callID] = true
-		s.update(id, map[string]any{"sessionUpdate": event, "toolCallId": callID, "title": title(name, summary), "kind": acpKind(kind), "status": status, "rawInput": raw})
+		s.update(id, map[string]any{"sessionUpdate": event, "toolCallId": callID, "title": title(name, summary), "kind": acpKind(kind), "status": status, "rawInput": raw,
+			"_meta": map[string]any{"tool": name}})
 	}
 	return agent.Hooks{
 		Text:      text("agent_message_chunk"),
@@ -355,6 +356,8 @@ func (s *Server) hooks(id string, se *session) agent.Hooks {
 				"sessionId": id,
 				"toolCall":  map[string]any{"toolCallId": q.ID, "title": title(q.Tool, q.Summary), "kind": acpKind(q.Kind), "status": "pending", "rawInput": raw},
 				"options":   options,
+				// Why Studio-cli asks ("this command can wreck the machine"), for the client's card.
+				"_meta": map[string]any{"tool": q.Tool, "reason": q.Reason, "summary": q.Summary},
 			})
 			if err != nil {
 				return agent.Answer{}
@@ -434,17 +437,24 @@ func (s *Server) prompt(m message) {
 		s.fail(m.ID, -32602, err.Error())
 		return
 	}
+	before := se.a.Total
 	_, err = se.a.Run(ctx, msg)
 	free()
+	// What this message cost, for clients that show it (Studio's chat).
+	spent := map[string]any{"usage": map[string]any{
+		"inputTokens":  se.a.Total.Prompt - before.Prompt,
+		"outputTokens": se.a.Total.Completion - before.Completion,
+		"costUsd":      se.a.Total.Cost - before.Cost,
+	}}
 	switch {
 	case errors.Is(err, context.Canceled):
-		s.reply(m.ID, map[string]any{"stopReason": "cancelled"})
+		s.reply(m.ID, map[string]any{"stopReason": "cancelled", "_meta": spent})
 	case err != nil && strings.Contains(err.Error(), "model turns"):
 		s.update(p.SessionID, map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "\n" + err.Error()}})
-		s.reply(m.ID, map[string]any{"stopReason": "max_turn_requests"})
+		s.reply(m.ID, map[string]any{"stopReason": "max_turn_requests", "_meta": spent})
 	case err != nil:
 		s.fail(m.ID, -32603, err.Error())
 	default:
-		s.reply(m.ID, map[string]any{"stopReason": "end_turn"})
+		s.reply(m.ID, map[string]any{"stopReason": "end_turn", "_meta": spent})
 	}
 }

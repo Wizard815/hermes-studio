@@ -142,6 +142,10 @@ func TestACP_PromptStreamsUpdatesAndAsksBeforeChanging(t *testing.T) {
 			if msg["result"].(map[string]any)["stopReason"] != "end_turn" {
 				t.Fatalf("result: %v", msg)
 			}
+			use, _ := msg["result"].(map[string]any)["_meta"].(map[string]any)["usage"].(map[string]any)
+			if use["inputTokens"].(float64) <= 0 || use["outputTokens"].(float64) <= 0 {
+				t.Fatalf("the answer doesn't say what the message cost: %v", msg)
+			}
 			break
 		}
 	}

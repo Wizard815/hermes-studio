@@ -33,7 +33,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.4.1"
+var version = "0.5.0"
 
 const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
 
@@ -66,6 +66,7 @@ Flags
   --cwd DIR           work in DIR             --max-turns N
   --output-format text|json|stream-json   for -p
   --append-system-prompt TEXT             --no-mcp   --project-mcp (use ./.mcp.json without asking)
+  --append-system-prompt-file PATH        the same, read from a file
 
 Settings: ~/.studio-cli/config.json (STUDIO_CLI_HOME moves it). Environment: STUDIO_CLI_BASE_URL,
 STUDIO_CLI_API_KEY, STUDIO_CLI_MODEL; or ARGOS_URL and ARGOS_API_KEY as Hermes Studio uses them.`
@@ -100,7 +101,7 @@ func main() {
 			doctor()
 			return
 		case "models":
-			models()
+			models(len(args) > 1 && args[1] == "--json")
 			return
 		case "sessions":
 			sessions(len(args) > 1 && args[1] == "--all")
@@ -135,6 +136,7 @@ func main() {
 	var (
 		print, cont, full, noMCP, projectMCP    bool
 		resume, model, mode, format, cwd, extra string
+		extraFile                               string
 		toolset, sandbox, sandboxImage          string
 		noNetwork, yolo, lite, network, pull    bool
 		maxTurns                                int
@@ -161,6 +163,7 @@ func main() {
 	fs.StringVar(&format, "output-format", "text", "")
 	fs.StringVar(&cwd, "cwd", "", "")
 	fs.StringVar(&extra, "append-system-prompt", "", "")
+	fs.StringVar(&extraFile, "append-system-prompt-file", "", "")
 	fs.StringVar(&toolset, "tools", "", "")
 	fs.IntVar(&maxTurns, "max-turns", 0, "")
 	fs.BoolVar(&noMCP, "no-mcp", false, "")
@@ -171,6 +174,14 @@ func main() {
 		os.Exit(2)
 	}
 	prompt := strings.Join(fs.Args(), " ")
+	if extraFile != "" {
+		// A caller's prompt can be longer than one argument may be.
+		raw, err := os.ReadFile(extraFile)
+		if err != nil {
+			fatal(fmt.Errorf("can't read --append-system-prompt-file: %v", err))
+		}
+		extra = strings.TrimSpace(extra + "\n\n" + string(raw))
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
@@ -661,7 +672,7 @@ func client(cfg *config.Config) (*llm.Client, config.Provider, string) {
 	return &llm.Client{BaseURL: p.BaseURL, Key: key, Headers: headers}, p, name
 }
 
-func models() {
+func models(asJSON bool) {
 	cfg, err := config.Load()
 	if err != nil {
 		fatal(err)
@@ -670,6 +681,11 @@ func models() {
 	ids, err := c.Models(context.Background())
 	if err != nil {
 		fatal(err)
+	}
+	if asJSON {
+		// For programs (Studio's agent card): the list and the one in use.
+		_ = json.NewEncoder(os.Stdout).Encode(map[string]any{"models": ids, "current": cfg.ModelName()})
+		return
 	}
 	for _, id := range ids {
 		mark := "  "
