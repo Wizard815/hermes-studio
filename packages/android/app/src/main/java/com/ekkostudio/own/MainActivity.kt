@@ -534,6 +534,7 @@ class MainActivity : AppCompatActivity() {
         button(R.string.phone_ai_start) { runPhoneAi(PhoneAi.START) }
         button(R.string.phone_ai_stop) { runPhoneAi(PhoneAi.STOP) }
         button(R.string.phone_ai_refresh) { refreshPhoneAiStatus() }
+        button(R.string.studio_cli_open) { openStudioCli() }
         phoneAiStatus = status
         AlertDialog.Builder(this)
             .setTitle(R.string.omi_panel_title)
@@ -563,6 +564,22 @@ class MainActivity : AppCompatActivity() {
             }
         }
         toast(getString(R.string.omi_missing))
+    }
+
+    /** Studio-cli in a Termux session on screen (confirmed like any Termux command). */
+    private fun openStudioCli() {
+        if (!Termux.isInstalled(this)) {
+            showTermuxHelp()
+            return
+        }
+        requestTermux(StudioCli.OPEN) { result ->
+            when (val outcome = StudioCli.outcome(result)) {
+                StudioCli.Outcome.Done -> Unit
+                StudioCli.Outcome.TermuxNotSetUp -> showTermuxHelp()
+                StudioCli.Outcome.NotInstalled -> toast(getString(R.string.studio_cli_missing))
+                is StudioCli.Outcome.Failed -> toast(outcome.message)
+            }
+        }
     }
 
     private fun runPhoneAi(command: Termux.Command) {

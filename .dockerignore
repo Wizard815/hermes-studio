@@ -18,6 +18,7 @@
 !packages/ekko-agent/tsconfig.json
 !packages/ekko-agent/src/**
 !packages/ekko-agent/skills/**
+!packages/studio-cli/**
 !packages/skills/**
 !packages/plugin-sdk/**
 !packages/mcu/esp32-c3/release/*/firmware.bin

@@ -33,6 +33,51 @@ Filter by category, local or cloud, official, and **Ready to add**.
 
 API: `GET /api/hermes/mcp/directory?q=&category=&scope=local|cloud&official=1&ready=1&offset=&limit=&refresh=1`.
 
+## Gateway
+
+Studio-cli on another machine can use this profile's MCP servers through
+Studio. Studio holds the keys and runs the commands; the laptop only gets the
+tools.
+
+- **Off by default.** Set `STUDIO_MCP_GATEWAY=on` and restart Studio.
+- **Nothing is offered until you say so**, one server at a time:
+  `PUT /api/studio/mcp-gateway/settings` with `{ "server": "name", "exposed": true }`
+  (`false` takes it back). `GET /api/studio/mcp-gateway/settings` shows which
+  servers could be offered and which are. The choice is kept per profile in
+  `<HERMES_WEB_UI_HOME>/mcp-gateway.json`.
+- **Super admin only**, the same people who add, edit and test servers here.
+  The token must be a login token; chat run tokens and shared links are refused.
+- **Where the servers come from:** the profile's `mcp_servers` in Hermes's
+  `config.yaml` (the Servers tab). `${MCP_...}` secrets are filled in from the
+  profile's `.env`. A server with `enabled: false` is not offered. The
+  `tools.include` / `tools.exclude` lists apply here too.
+- **Never offered:** Studio's own servers (`ekko-studio-*`, `hermes-studio-*`,
+  plugin servers; they carry run credentials) and money apps (anything whose
+  name, command or address mentions coinpile, firefly or plaid).
+- **How Studio reaches them:** an HTTP server gets the stored headers; a command
+  server is started on the Studio host, one process per server, and closed after
+  10 quiet minutes (`STUDIO_MCP_GATEWAY_IDLE_MS`). Change a server and the next
+  call starts it again with the new settings.
+- **Limits:** a request may be 1 MiB; a tool call may take 2 minutes
+  (`STUDIO_MCP_GATEWAY_TIMEOUT_MS`). Only `initialize`, `ping`, `tools/list`
+  and `tools/call` are relayed. Results pass through untouched, as data.
+- The list (`GET /api/studio/mcp-gateway`) gives name, description, source,
+  transport and tool count (once Studio has listed them). It never gives
+  commands, addresses, headers, env values or keys, and errors and logs mask them.
+
+What goes wrong with the gateway:
+
+- **"needs MCP_X, which is not set in profile's .env".** Add the key on the
+  Servers tab again.
+- **"did not start ... Check that its command is installed on the Studio host".**
+  Commands run on the Studio host. If Hermes runs on another machine, the
+  command may only exist there.
+- **The gateway answers 404 for a server you offered.** It was renamed,
+  switched off with `enabled: false`, or is in another profile. Send
+  `X-Hermes-Profile` to pick the profile; without it Studio uses the active one.
+
+Studio-cli's side (which source comes first): [studio-cli.md](studio-cli.md#studios-mcp-servers-the-gateway).
+
 ## What goes wrong
 
 - **"Could not download the MCP list from GitHub".** The Studio host cannot

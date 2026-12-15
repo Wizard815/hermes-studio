@@ -67,6 +67,13 @@ Project coordinators and threads are Studio chats, so they use the same tool:
   when any are saved. Agents on a remote machine are not Studio chats, so chats can't
   message them.
 
+- **Studio-cli on another machine** can ask a chat here: it sends `from: "client:<name>"`
+  instead of a chat id ([studio-cli.md](studio-cli.md#hermes-studios-chats-the-studio-link)).
+  The chat is told the message comes from an agent outside Studio. An outside sender
+  can `list`, `read` and `ask`; it can't `send` (there is no chat to bring the reply
+  back to) and can't ask a Terminal thread. It reaches only chats of the account its
+  token belongs to.
+
 A chat that is busy gets the message when its current turn ends. Messages to one chat
 run one at a time.
 
@@ -98,6 +105,8 @@ where `sessionId` is the asking chat. The MCP server fills `sessionId` from
   kept in memory.
 - **A thread doesn't answer.** It is blocked on an approval in its pane, or its agent
   stopped. Open the thread's Terminal.
+- **"A sender outside Studio has no chat for the answer to come back to" (400).** An
+  outside client used `send`. Use `ask`, which waits.
 - **"Chats can only message chats of the same person".** One of the chats was made by
   another account.
 
