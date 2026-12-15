@@ -1,0 +1,20 @@
+{
+  "id": "house",
+  "name": "House board",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "Argos's GPUs, loaded models and queue, and what T.I.T.A.N, A.U.T.O and Overseer report, on one page, in /house:status and as a read-only agent tool. Super admins only. Uses read keys only: fixes stay on each app's own page.",
+  "server": "server.mjs",
+  "client": "client.mjs",
+  "permissions": ["ui", "tools", "commands", "api.read"],
+  "views": [
+    { "id": "board", "title": "House", "slot": "page", "order": 0, "icon": "grid" }
+  ],
+  "navigation": {
+    "main": [{ "viewId": "board", "icon": "grid" }]
+  },
+  "keywords": ["argos", "titan", "auto", "overseer", "homelab"],
+  "author": { "name": "Wizard815", "url": "https://github.com/Wizard815" },
+  "repository": "https://github.com/Wizard815/hermes-studio",
+  "documentation": "https://github.com/Wizard815/hermes-studio/blob/main/docs/homelab-plugins.md"
+}

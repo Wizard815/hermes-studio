@@ -1,0 +1,13 @@
+{
+  "id": "center",
+  "name": "House help (C.E.N.T.E.R)",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "description": "C.E.N.T.E.R, the public wiki of how the homelab apps connect, in every chat: read-only search and page tools for agents, /center:ask and /center:list for you. Reads a clone (STUDIO_CENTER_DIR) or the GitHub archive, refreshed every 6 hours.",
+  "server": "server.mjs",
+  "permissions": ["tools", "commands"],
+  "keywords": ["center", "wiki", "homelab"],
+  "author": { "name": "Wizard815", "url": "https://github.com/Wizard815" },
+  "repository": "https://github.com/Wizard815/hermes-studio",
+  "documentation": "https://github.com/Wizard815/hermes-studio/blob/main/docs/homelab-plugins.md"
+}

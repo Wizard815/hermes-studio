@@ -16,8 +16,13 @@ import * as portable from '../../plugins/builtin/system-monitor/portable.mjs'
 import * as systemServer from '../../plugins/builtin/system-monitor/server.mjs'
 import * as systemClient from '../../plugins/builtin/system-monitor/client.mjs'
 import * as radio from '../../plugins/builtin/radio-tower/server.mjs'
+import * as centerHelp from '../../plugins/builtin/center/help.mjs'
+import * as center from '../../plugins/builtin/center/server.mjs'
+import * as houseBoard from '../../plugins/builtin/house/board.mjs'
+import * as house from '../../plugins/builtin/house/server.mjs'
+import { gzipSync } from 'node:zlib'
 
-const HOMELAB = ['mcp-directory', 'radio-tower', 'system-monitor']
+const HOMELAB = ['center', 'house', 'mcp-directory', 'radio-tower', 'system-monitor']
 const who = { userId: 1, profile: 'work' }
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
@@ -29,7 +34,7 @@ async function temp(prefix: string) {
 
 /** A plugin context that records what apply registers. */
 function fakeContext(extra: Record<string, any> = {}) {
-  const rpc = new Map<string, any>(), tools = new Map<string, any>(), actions = new Map<string, any>(), timers: any[] = [], listeners: any[] = []
+  const rpc = new Map<string, any>(), tools = new Map<string, any>(), actions = new Map<string, any>(), timers: any[] = [], listeners: any[] = [], commands = new Map<string, any>()
   const ctx = {
     paths: { dataDir: extra.dataDir || '/nonexistent' },
     config: extra.config || {},
@@ -42,7 +47,8 @@ function fakeContext(extra: Record<string, any> = {}) {
     scheduler: { every: (...args: any[]) => { timers.push(args); return () => undefined } },
     events: { on: (type: string, fn: any) => { listeners.push([type, fn]); return () => undefined } },
   }
-  return { ctx, rpc, tools, actions, timers, listeners }
+  ;(ctx.extensions as any).commands = { register: (command: any) => commands.set(command.name, command) }
+  return { ctx, rpc, tools, actions, timers, listeners, commands }
 }
 
 describe('TestHomelabPlugins_builtin', () => {
@@ -376,5 +382,127 @@ describe('TestRadioTower_plugin', () => {
     const off = fakeContext()
     radio.apply(off.ctx, { env: {} })
     expect(off.listeners).toEqual([])
+  })
+})
+
+/** A .tar.gz like GitHub's: a top folder, a pax global header, and files. */
+function tarGz(files: Record<string, string>) {
+  const blocks: Buffer[] = []
+  const header = (name: string, size: number, type: string) => {
+    const h = Buffer.alloc(512)
+    h.write(name, 0, 100); h.write(size.toString(8).padStart(11, '0'), 124); h.write(type, 156)
+    h.write('ustar', 257)
+    return h
+  }
+  const add = (name: string, body: string, type = '0') => {
+    const data = Buffer.from(body)
+    blocks.push(header(name, data.length, type), data, Buffer.alloc((512 - data.length % 512) % 512))
+  }
+  add('pax_global_header', '52 comment=abc\n', 'g')
+  for (const [name, body] of Object.entries(files)) add(`C.E.N.T.E.R-main/${name}`, body)
+  blocks.push(Buffer.alloc(1024))
+  return gzipSync(Buffer.concat(blocks))
+}
+
+describe('TestCenter_plugin', () => {
+  const files = {
+    'README.md': '# C.E.N.T.E.R\n\nFront page.',
+    'docs/ports.md': '# Ports\n\n| App | Port |\n| Radio Tower | 8170 |',
+    'systems/radio-tower.md': '# Radio Tower\n\nThe house where assistants talk.\n\n## Keys\n\nHermes uses its own desk key.',
+    '.github/secret.md': '# hidden',
+    'tools/run.sh': 'echo no',
+  }
+
+  it('reads Markdown only from the archive, never dot folders or other files', () => {
+    const pages = centerHelp.readTarGz(tarGz(files))
+    expect([...pages.keys()].sort()).toEqual(['README.md', 'docs/ports.md', 'systems/radio-tower.md'])
+    expect(centerHelp.keepPath('../x.md')).toBe('')
+    expect(centerHelp.keepPath('a/.hidden/x.md')).toBe('')
+  })
+
+  it('finds pages by title first and answers /center:ask with links', async () => {
+    const pages = centerHelp.readTarGz(tarGz(files))
+    const hits = centerHelp.searchPages(pages, 'radio key')
+    expect(hits[0]).toMatchObject({ path: 'systems/radio-tower.md', title: 'Radio Tower', group: 'Systems', url: 'https://github.com/Wizard815/C.E.N.T.E.R/blob/main/systems/radio-tower.md' })
+    expect(hits[0].snippet).toBe('Hermes uses its own desk key.')
+    const on = fakeContext()
+    center.apply(on.ctx, { pages: async () => pages })
+    expect([...on.tools.keys()]).toEqual(['search', 'page'])
+    expect([...on.tools.values()].every((tool: any) => tool.readOnly)).toBe(true)
+    await expect(on.commands.get('ask').execute('radio key')).resolves.toContain('[Radio Tower](https://github.com/Wizard815/C.E.N.T.E.R/blob/main/systems/radio-tower.md)')
+    await expect(on.commands.get('ask').execute('')).resolves.toMatch(/^Usage/)
+    const page = await on.tools.get('page').execute({ path: 'docs/ports.md' })
+    expect(page).toMatchObject({ ok: true, data: { title: 'Ports' } })
+    await expect(on.tools.get('page').execute({ path: '../etc/passwd' })).resolves.toMatchObject({ ok: false })
+    expect(await on.commands.get('list').execute()).toContain('**Start here**')
+  })
+
+  it('downloads once, keeps the pages for hours, and keeps old pages when a refresh fails', async () => {
+    let now = 0
+    const fetch = vi.fn(async () => ({ ok: true, status: 200, arrayBuffer: async () => tarGz(files) }))
+    const pages = centerHelp.createHelp({ fetch: fetch as any, now: () => now, ttlMs: 1000 })
+    expect((await pages()).size).toBe(3)
+    await pages()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    now = 5000
+    fetch.mockResolvedValueOnce({ ok: false, status: 503, arrayBuffer: async () => Buffer.alloc(0) } as any)
+    expect((await pages()).size).toBe(3)
+    expect(fetch.mock.calls[0][0]).toBe(centerHelp.DEFAULT_ARCHIVE)
+  })
+})
+
+describe('TestHouse_plugin', () => {
+  const env = {
+    ARGOS_URL: 'http://argos:8080/v1', ARGOS_API_KEY: 'ak',
+    STUDIO_TITAN_URL: 'http://titan:8090', STUDIO_TITAN_KEY: 'tk',
+    STUDIO_AUTO_URL: 'http://auto:8095',
+  }
+  function fakeFetch() {
+    return vi.fn(async (url: string, init: any) => {
+      const json = (status: number, body: any) => ({ status, text: async () => JSON.stringify(body) })
+      if (url === 'http://argos:8080/api/schedule/status?minutes=10') return json(200, { ok: true, connected: true, serving: true, models: [{ id: 'gemma', state: 'ready', busy: 1, apps: ['faith'], kept: true }, { id: 'old', state: 'stopped' }], queue: [], loading: [], recent: [] })
+      if (url === 'http://argos:8080/api/gpu/latest') return json(200, { ok: true, latest: [{ gpu: 0, name: 'MI50', util: 42, mem_used_mb: 20480, mem_total_mb: 32768, temp_c: 61 }], names: { 0: 'left MI50' }, machines: [{ name: 'codebox', gpus: [{ gpu: 0, name: 'T400', util: 0 }] }] })
+      if (url === 'http://titan:8090/v1/runs' && init.method === 'POST') { expect(JSON.parse(init.body)).toMatchObject({ op: 'board', args: {} }); return json(202, { run_id: 'r1', status: 'running' }) }
+      if (url === 'http://titan:8090/v1/runs/r1') return json(200, { run_id: 'r1', status: 'completed', output: 'plex is down since 09:12' })
+      return json(404, { error: { code: 'nope', message: 'not here' } })
+    })
+  }
+
+  it('reads Argos and each app\'s read op only, and says which env vars are missing', async () => {
+    const fetch = fakeFetch()
+    const board = houseBoard.createBoard({ env, fetch: fetch as any, sleep: async () => {} })
+    const value: any = await board()
+    expect(value.argos.gpus.map((g: any) => `${g.machine}|${g.name}`)).toEqual(['|left MI50', 'codebox|T400'])
+    expect(value.argos.models.find((m: any) => m.id === 'gemma')).toMatchObject({ busy: 1, apps: ['faith'], kept: true })
+    expect(value.apps.map((a: any) => [a.id, a.text || a.error])).toEqual([
+      ['titan', 'plex is down since 09:12'],
+      ['auto', 'Set STUDIO_AUTO_URL and STUDIO_AUTO_KEY (a run gateway key with the read scope).'],
+      ['overseer', 'Set STUDIO_OVERSEER_URL and STUDIO_OVERSEER_KEY (a run gateway key with the read scope).'],
+    ])
+    for (const [, init] of fetch.mock.calls as any[]) expect(['GET', 'POST']).toContain(init.method)
+    expect(fetch.mock.calls.filter(([, init]: any) => init.method === 'POST').map(([, init]: any) => JSON.parse(init.body).op)).toEqual(['board'])
+    const text = houseBoard.boardText(value)
+    expect(text).toContain('left MI50: 42% busy, 20.0 GB of 32.0 GB, 61°C')
+    expect(text).toContain('Loaded: gemma (1 busy: faith)')
+    await board()
+    expect(fetch).toHaveBeenCalledTimes(4)
+  })
+
+  it('keeps Argos and app keys out of the answer and says when Argos is not set', async () => {
+    const value: any = await houseBoard.createBoard({ env: { ...env, ARGOS_URL: '' }, fetch: fakeFetch() as any, sleep: async () => {} })()
+    expect(value.argos).toMatchObject({ on: false })
+    expect(JSON.stringify(value)).not.toMatch(/"tk"|"ak"/)
+  })
+
+  it('serves only super admins', async () => {
+    const on = fakeContext()
+    let admin = false
+    house.apply(on.ctx, { board: async () => ({ at: 0, argos: { on: false, error: 'off' }, apps: [] }), requireSuperAdmin: async () => { if (!admin) throw new Error('Only a Studio super admin can see the house board.') } })
+    await expect(on.rpc.get('board')({}, {})).rejects.toThrow(/super admin/)
+    await expect(on.tools.get('status').execute({}, {})).resolves.toMatchObject({ ok: false })
+    admin = true
+    await expect(on.tools.get('status').execute({}, {})).resolves.toMatchObject({ ok: true })
+    expect(on.tools.get('status').readOnly).toBe(true)
+    await expect(on.commands.get('status').execute('', {})).resolves.toContain('**Argos**')
   })
 })

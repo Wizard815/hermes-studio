@@ -103,3 +103,25 @@ test('System plugin: someone who is not a super admin sees why, not numbers', as
   await expect(page.getByTestId('system-view')).toContainText('Only a Studio super admin')
   expect(errors).toEqual([])
 })
+
+test('House board plugin: shows Argos GPUs and models and each app, read-only', async ({ page }) => {
+  const board = {
+    at: Date.now(),
+    argos: { on: true, error: '', serving: true, gpus: [{ machine: '', gpu: 0, name: 'left MI50', util: 42, memUsedMb: 20480, memTotalMb: 32768, tempC: 61, powerW: 120 }],
+      models: [{ id: 'gemma-4-26b', state: 'ready', busy: 1, apps: ['faith'], kept: true }], queue: [], loading: [], recent: [{ who: 'faith', model: 'gemma-4-26b', calls: 3, refused: 0 }] },
+    apps: [
+      { id: 'titan', name: 'T.I.T.A.N', on: true, op: 'board', text: 'plex is down since 09:12' },
+      { id: 'auto', name: 'A.U.T.O', on: false, error: 'Set STUDIO_AUTO_URL and STUDIO_AUTO_KEY (a run gateway key with the read scope).' },
+    ],
+  }
+  const { calls, errors } = await openPlugin(page, 'house', () => board)
+  await expect(page.getByTestId('house-argos')).toContainText('left MI50')
+  await expect(page.getByTestId('house-argos')).toContainText('20.0 GB / 32.0 GB')
+  await expect(page.getByTestId('house-argos')).toContainText('1 busy: faith')
+  await expect(page.getByTestId('house-titan')).toContainText('plex is down since 09:12')
+  await expect(page.getByTestId('house-auto')).toContainText('STUDIO_AUTO_URL')
+  await page.getByTestId('house-refresh').click()
+  await expect.poll(() => calls.filter(call => call.method === 'board').at(-1)?.input).toEqual({ refresh: true })
+  expect(calls.every(call => call.method === 'board')).toBe(true)
+  expect(errors).toEqual([])
+})
