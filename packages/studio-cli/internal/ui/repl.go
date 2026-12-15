@@ -377,7 +377,7 @@ func (r *REPL) Banner() {
 		house = strings.Join(servers, ", ")
 	}
 	fmt.Fprintf(r.Out, "%s\n", r.dim(fmt.Sprintf("model %s · mode %s · folder %s · house: %s", a.Model, a.Policy.Mode(), a.Env.Cwd(), house)))
-	fmt.Fprintf(r.Out, "%s\n\n", r.dim("/help for commands · !cmd runs a shell command · @picture.png attaches it · Ctrl-C stops a reply"))
+	fmt.Fprintf(r.Out, "%s\n\n", r.dim("/help for commands · !cmd runs a shell command · @file attaches it · Ctrl-C stops a reply"))
 }
 
 // Loop runs the chat until the user leaves. first, when set, is sent at once.
@@ -424,7 +424,10 @@ func (r *REPL) Loop(first string, images []string) error {
 		text, attached := r.attachments(line)
 		attached = append(append(images, r.pending...), attached...)
 		images, r.pending = nil, nil
-		msg, err := agent.UserMessage(text, attached)
+		msg, notes, err := r.A.Attach(context.Background(), text, attached)
+		for _, n := range notes {
+			fmt.Fprintln(r.Out, r.dim("  "+n))
+		}
 		if err != nil {
 			fmt.Fprintln(r.Out, r.red(err.Error()))
 			continue
@@ -489,7 +492,7 @@ func (r *REPL) attachments(line string) (string, []string) {
 			}
 		}
 		p := r.A.Env.Abs(strings.TrimRight(f, ",.;:"))
-		if st, err := os.Stat(p); err == nil && !st.IsDir() && tools.IsImagePath(p) && !seen[p] {
+		if st, err := os.Stat(p); err == nil && !st.IsDir() && tools.AttachKind(p) != "" && !seen[p] {
 			seen[p] = true
 			images = append(images, p)
 		}
@@ -601,7 +604,8 @@ const helpText = `Commands
   /context            how full the context is, tokens in and out, cost, speed
   /resume [id]        list saved chats here, or open one
   /ctx save|restore|list [name]   Argos saved contexts (prompt cache by name)
-  /image path         attach a picture to your next message (or write @path, or drop the file on the terminal)
+  /file path          attach a file to your next message (or write @path, or drop it on the terminal):
+                      pictures, sound and video go to the model as they are; PDF, Office and HTML become Markdown
   /thinking [off|lite|full]   how much of the model's thinking you see
   /effort [off|low|medium|high|max …]   how hard the model thinks (reasoning_effort)
   /theme [name]       colours: list the 12 themes, or pick one (forest, castle, light, dark …)
@@ -818,15 +822,21 @@ func (r *REPL) command(line string) (string, bool) {
 		a.Env.SetCwd(dir)
 		a.Rebuild()
 		say("Now in %s.", dir)
-	case "image":
+	case "image", "file", "attach":
 		if rest == "" {
-			say("Usage: /image path/to/picture.png  then type your message. Or write @path in the message.")
+			say("Usage: /file path  then type your message. Or write @path in the message, or drop the file on the terminal. Pictures, sound, video, and documents (PDF, Office, HTML: read as Markdown).")
 			break
 		}
 		p := a.Env.Abs(rest)
-		if _, err := tools.LoadImage(p); err != nil {
-			say("%s", r.red(err.Error()))
+		if st, err := os.Stat(p); err != nil || st.IsDir() {
+			say("%s", r.red("There is no file "+p+"."))
 			break
+		}
+		if tools.AttachKind(p) == tools.KindPicture {
+			if _, err := tools.LoadImage(p); err != nil {
+				say("%s", r.red(err.Error()))
+				break
+			}
 		}
 		r.pending = append(r.pending, p)
 		say("%s", r.dim("Attached to your next message."))

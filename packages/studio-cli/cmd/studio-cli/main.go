@@ -33,7 +33,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.3.3"
+var version = "0.3.4"
 
 const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
 
@@ -55,7 +55,7 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
 
 Flags
   --model NAME        model to use            --mode ask|edits|full|plan   what needs your Yes (default ask)
-  --full, --yolo      same as --mode full     --image FILE   attach a picture (may repeat)
+  --full, --yolo      same as --mode full     --file FILE    attach a picture, sound, video or document (may repeat; --image too)
   --sandbox docker    run bash in a clean-room container that sees only this folder
   --sandbox-image IMG its image               --no-network   the clean room gets no network
   --tools bash        bash and view_image only (default: standard)
@@ -148,6 +148,7 @@ func main() {
 	fs.BoolVar(&noMCP, "no-mcp", false, "")
 	fs.BoolVar(&projectMCP, "project-mcp", false, "")
 	fs.Var(&images, "image", "")
+	fs.Var(&images, "file", "")
 	if err := fs.Parse(args); err != nil {
 		os.Exit(2)
 	}
@@ -415,7 +416,12 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 			emit(map[string]any{"type": "note", "text": s})
 		},
 	}
-	msg, err := agent.UserMessage(prompt, images)
+	msg, notes, err := a.Attach(context.Background(), prompt, images)
+	for _, n := range notes {
+		if format == "text" {
+			fmt.Fprintln(os.Stderr, n)
+		}
+	}
 	if err != nil {
 		fatal(err)
 	}

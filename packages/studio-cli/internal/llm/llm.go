@@ -18,9 +18,17 @@ import (
 
 // Part is one piece of a message that mixes text and pictures.
 type Part struct {
-	Type     string    `json:"type"` // "text" or "image_url"
+	Type     string    `json:"type"` // "text", "image_url", "input_audio" or "video_url"
 	Text     string    `json:"text,omitempty"`
 	ImageURL *ImageURL `json:"image_url,omitempty"`
+	Audio    *Audio    `json:"input_audio,omitempty"`
+	VideoURL *ImageURL `json:"video_url,omitempty"`
+}
+
+// Audio is a sound clip for a model that hears: base64 data and "wav" or "mp3".
+type Audio struct {
+	Data   string `json:"data"`
+	Format string `json:"format"`
 }
 
 // ImageURL holds a data: URL or a web address.

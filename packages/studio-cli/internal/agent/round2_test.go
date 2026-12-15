@@ -15,6 +15,7 @@ import (
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/fakes"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 )
 
 // world is a web page with a planted instruction, and a classifier that spots it.
@@ -365,5 +366,65 @@ func TestAgent_EffortAndCompactLevelComeFromSettings(t *testing.T) {
 	}
 	if Speed(3, time.Second) != "" || Speed(120, 2*time.Second) != "60 tok/s" || Speed(15, 2*time.Second) != "7.5 tok/s" {
 		t.Errorf("speed: %q %q", Speed(120, 2*time.Second), Speed(15, 2*time.Second))
+	}
+}
+
+func TestAgent_AttachSendsEachKindTheWayAModelTakesIt(t *testing.T) {
+	m := fakes.NewModel(fakes.Reply{Text: "Seen."})
+	defer m.Close()
+	a, _ := newAgent(t, testConfig(t, m.URL), Hooks{})
+	dir := a.Env.Cwd()
+	write := func(name, body string) string {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	conv := filepath.Join(t.TempDir(), "markitdown")
+	os.WriteFile(conv, []byte("#!/bin/sh\nprintf '# Manual\\n\\nTorque: 45 Nm\\n' > \"$2\"\n"), 0o700)
+	old := tools.MarkitdownCmd
+	tools.MarkitdownCmd = func() []string { return []string{conv} }
+	defer func() { tools.MarkitdownCmd = old }()
+
+	files := []string{write("note.wav", "RIFF"), write("clip.mp4", "vid"), write("manual.pdf", "%PDF"), write("data.csv", "a,b")}
+	msg, notes, err := a.Attach(context.Background(), "what is in these?", files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(msg.Parts) != 3 || msg.Parts[1].Type != "input_audio" || msg.Parts[1].Audio.Format != "wav" || msg.Parts[2].Type != "video_url" || !strings.HasPrefix(msg.Parts[2].VideoURL.URL, "data:video/mp4;base64,") {
+		t.Fatalf("parts: %+v", msg.Parts)
+	}
+	text := msg.Parts[0].Text
+	for _, want := range []string{"what is in these?", "Markdown copy for reading", "manual.pdf", "[Attached: " + files[3] + "]", "[Attached sound: "} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in %q", want, text)
+		}
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0], "manual.pdf → Markdown") {
+		t.Errorf("notes: %q", notes)
+	}
+	// The copy is a real file the model's read_file can open.
+	i := strings.Index(text, "): ") + 3
+	copy := strings.TrimSuffix(strings.SplitN(text[i:], "\n", 2)[0], "]")
+	if raw, err := os.ReadFile(copy); err != nil || !strings.Contains(string(raw), "Torque: 45 Nm") {
+		t.Fatalf("copy %q: %v", copy, err)
+	}
+	// And the request carries the parts under the names OpenAI-style servers use.
+	if _, err := a.Run(context.Background(), msg); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(m.Seen()[0])
+	for _, want := range []string{`"type":"input_audio"`, `"format":"wav"`, `"type":"video_url"`} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("request lacks %s", want)
+		}
+	}
+
+	// No converter: the chat still goes on, and both the person and the model are told.
+	tools.MarkitdownCmd = func() []string { return nil }
+	msg, notes, err = a.Attach(context.Background(), "read it", files[2:3])
+	if err != nil || len(notes) != 1 || !strings.Contains(notes[0], "not installed") || !strings.Contains(msg.Content, "No Markdown copy could be made") {
+		t.Errorf("no converter: %q %q %v", msg.Content, notes, err)
 	}
 }

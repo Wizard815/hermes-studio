@@ -70,7 +70,7 @@ In the chat:
 | `/compact`, `/context` | shorten the chat now; how full the context is, tokens in and out, cached share, cost, speed in tokens per second |
 | `/resume [id]` | saved chats for this folder |
 | `/ctx save\|restore\|list [name]` | Argos saved contexts, the same saves as Studio's `/ctx` ([saved-context.md](saved-context.md)) |
-| `/image path`, `@path.png` in a message, or drop the file on the terminal | attach a picture (png, jpg, gif, webp, bmp). Other dropped files stay as a path the model can open with its tools |
+| `/file path`, `@path` in a message, or drop the file on the terminal | attach a file (below). `/image` still works |
 | `/init` | have the model write `AGENTS.md` for the folder |
 | `!command` | run a command yourself; the model sees the output |
 | `/name words` | your own commands: Markdown files in `.studio/commands/` or `~/.studio-cli/commands/` (`.claude/commands` is read too); `$ARGUMENTS` is filled in |
@@ -80,6 +80,31 @@ In the chat:
 It reads `AGENTS.md`, `CLAUDE.md` and `STUDIO.md` from the repository top down
 to your folder (and `~/.studio-cli/AGENTS.md`), including `@file.md` lines, the
 same way Claude Code does.
+
+## Files in a message
+
+Attach with `@path`, `/file path`, `--file path`, or by dropping the file on
+the terminal. What happens depends on the kind:
+
+| Kind | What the model gets |
+|---|---|
+| Pictures (png, jpg, gif, webp, bmp) | the picture itself, shrunk when large |
+| Sound (wav, mp3; m4a, ogg, flac, opus, aac through ffmpeg) | the clip itself (`input_audio`), 25 MB at most |
+| Video (mp4, webm, mov, mkv, mpeg) | the clip itself (`video_url`), 20 MB at most |
+| Documents (pdf, docx, pptx, xlsx, xls, html, epub, msg, ipynb, rtf, odt) | a Markdown copy made by [markitdown](markitdown.md), the converter Hermes Studio uses; the message names the copy and the model reads it |
+| Anything else | only its path; the model opens it with its tools |
+
+- **The model must be able to take it.** Studio-cli sends sound and video the
+  way OpenAI-style servers name them. A model or server that can't hear or
+  watch answers with an error, or ignores the clip. llama-server takes sound
+  for models with an audio projector and takes no video at all.
+- **Documents need markitdown** on this machine: `markitdown` on PATH, else
+  `uvx` fetches the version Studio pins (0.1.9). With neither, you are told,
+  and the model gets the path only. `STUDIO_MARKITDOWN=0` turns it off.
+- **A scanned PDF has no text.** You are told; attach the pages as pictures.
+- The copy lands in Studio-cli's temp folder. In the clean room it lands in
+  `.studio-cli-files/` in the working folder, the only place the room sees.
+  Delete it when you are done; add it to `.gitignore` in a repo.
 
 ## Tools
 

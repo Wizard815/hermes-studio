@@ -392,9 +392,15 @@ func estimate(msgs []llm.Message) int {
 	for _, m := range msgs {
 		n += len(m.Content) / 4
 		for _, p := range m.Parts {
-			if p.Type == "image_url" {
+			switch p.Type {
+			case "image_url":
 				n += 1200
-			} else {
+			case "input_audio":
+				// A guess: about 25 tokens a second of 64 kbit sound.
+				n += 300 + len(p.Audio.Data)/250
+			case "video_url":
+				n += 3000
+			default:
 				n += len(p.Text) / 4
 			}
 		}
@@ -428,6 +434,80 @@ func UserMessage(text string, images []string) (llm.Message, error) {
 		m.Parts = append(m.Parts, llm.Part{Type: "image_url", ImageURL: &llm.ImageURL{URL: url}})
 	}
 	return m, nil
+}
+
+// Attach builds a user message from text and files of any kind the model
+// may take. Pictures, sound and video go inside the message. A document
+// (PDF, Office, HTML, EPUB …) is converted to Markdown with markitdown, as
+// Hermes Studio does, and the message names the copy for the model to read.
+// Any other file is only named. notes are lines for the person.
+func (a *Agent) Attach(ctx context.Context, text string, files []string) (msg llm.Message, notes []string, err error) {
+	msg = llm.Message{Role: "user"}
+	var parts []llm.Part
+	var lines []string
+	for _, path := range files {
+		if strings.HasPrefix(path, "data:") {
+			parts = append(parts, llm.Part{Type: "image_url", ImageURL: &llm.ImageURL{URL: path}})
+			continue
+		}
+		switch tools.AttachKind(path) {
+		case tools.KindPicture:
+			url, err := tools.LoadImage(path)
+			if err != nil {
+				return msg, notes, err
+			}
+			parts = append(parts, llm.Part{Type: "image_url", ImageURL: &llm.ImageURL{URL: url}})
+		case tools.KindAudio:
+			data, format, err := tools.LoadAudio(ctx, path)
+			if err != nil {
+				return msg, notes, err
+			}
+			parts = append(parts, llm.Part{Type: "input_audio", Audio: &llm.Audio{Data: data, Format: format}})
+			lines = append(lines, fmt.Sprintf("[Attached sound: %s]", path))
+		case tools.KindVideo:
+			url, err := tools.LoadVideo(path)
+			if err != nil {
+				return msg, notes, err
+			}
+			parts = append(parts, llm.Part{Type: "video_url", VideoURL: &llm.ImageURL{URL: url}})
+			lines = append(lines, fmt.Sprintf("[Attached video: %s]", path))
+		case tools.KindDocument:
+			dir := a.Env.TmpDir
+			if a.Env.Box != nil {
+				dir = filepath.Join(a.Env.Cwd(), ".studio-cli-files") // the clean room sees only this folder
+			}
+			copy, err := tools.MarkdownCopy(ctx, path, dir)
+			if err != nil {
+				notes = append(notes, err.Error()+". The model gets the file's path only.")
+				lines = append(lines, fmt.Sprintf("[Attached: %s. No Markdown copy could be made (%v); read it with whatever the shell has, such as pdftotext.]", path, err))
+				continue
+			}
+			size := int64(0)
+			if st, err := os.Stat(copy); err == nil {
+				size = st.Size()
+			}
+			notes = append(notes, fmt.Sprintf("%s → Markdown, %s", filepath.Base(path), kb(size)))
+			lines = append(lines, fmt.Sprintf("[Attached: %s. Markdown copy for reading (%s): %s]", path, kb(size), copy))
+		default:
+			lines = append(lines, fmt.Sprintf("[Attached: %s]", path))
+		}
+	}
+	if len(lines) > 0 {
+		text = strings.TrimSpace(text + "\n\n" + strings.Join(lines, "\n"))
+	}
+	if len(parts) == 0 {
+		msg.Content = text
+		return msg, notes, nil
+	}
+	msg.Parts = append([]llm.Part{{Type: "text", Text: text}}, parts...)
+	return msg, notes, nil
+}
+
+func kb(n int64) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d bytes", n)
+	}
+	return fmt.Sprintf("%d KB", (n+512)/1024)
 }
 
 // Run sends one user message and works until the model answers. The answer is returned.
