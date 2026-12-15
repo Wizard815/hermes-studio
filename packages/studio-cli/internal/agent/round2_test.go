@@ -361,6 +361,7 @@ func TestAgent_EffortAndCompactLevelComeFromSettings(t *testing.T) {
 			t.Errorf("compact_at %d: %d, want %d", in, got, want)
 		}
 	}
+	cfg.CompactAt = 99
 	if !strings.Contains(a.Meter(), "shorten  at 95% full") {
 		t.Errorf("meter: %s", a.Meter())
 	}
