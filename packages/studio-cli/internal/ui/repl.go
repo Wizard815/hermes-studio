@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,6 +57,18 @@ type REPL struct {
 	frame   int
 	inMu    sync.Mutex // who reads the keyboard: the prompt, or the watcher during a reply
 	typed   int        // keys read since the prompt came up
+
+	bar         *bar      // the text bar at the bottom; nil when the terminal can't have one
+	cancelTurn  func()    // stops the reply being made
+	compacted   int       // times the chat was shortened
+	compactedAt time.Time // when it last was
+}
+
+// stopTurn stops the reply being made (Esc or Ctrl-C on the bar). Call with r.mu held.
+func (r *REPL) stopTurn() {
+	if r.cancelTurn != nil {
+		r.cancelTurn()
+	}
 }
 
 // errWake ends a prompt nobody has typed at, because something arrived for the model.
@@ -159,8 +172,8 @@ var spin = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇
 // empty line, and the next thing written wipes it first, so it can't end up
 // inside a reply. Call with r.mu held.
 func (r *REPL) status() {
-	if !r.tty || !r.busy || r.asking || r.col != 0 {
-		return
+	if !r.tty || !r.busy || r.asking || r.col != 0 || r.bar != nil {
+		return // with the bar up, the bar's rule says what is going on
 	}
 	r.frame++
 	line := fmt.Sprintf("%s %s · %s · context %s of %s · Ctrl-C stops", spin[r.frame%len(spin)], r.doing,
@@ -222,13 +235,17 @@ func (r *REPL) endThink() {
 	}
 }
 
-// Lite thinking shows this much of each thinking block, then "…".
-const liteChars, liteLines = 320, 3
+// Lite thinking shows one line of each thinking block, then "…".
+const liteChars, liteLines = 120, 1
 
 // liteThink returns the part of s that still fits in the lite view.
 func (r *REPL) liteThink(s string) string {
 	if r.thinkN < 0 {
 		return ""
+	}
+	limit := liteChars
+	if r.bar != nil {
+		limit = min(limit, max(r.bar.w-8, 20)) // one line means one row on the screen
 	}
 	var b strings.Builder
 	for _, c := range s {
@@ -238,7 +255,7 @@ func (r *REPL) liteThink(s string) string {
 		if c == '\n' {
 			r.thinkNL++
 		}
-		if r.thinkN >= liteChars || r.thinkNL >= liteLines {
+		if r.thinkN >= limit || r.thinkNL >= liteLines {
 			b.WriteString(" …")
 			r.thinkN = -1
 			break
@@ -332,6 +349,9 @@ func (r *REPL) Hooks() agent.Hooks {
 		Note: func(s string) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
+			if strings.HasPrefix(s, "Shortened old tool output") || strings.HasPrefix(s, "Folded the older part") || strings.HasPrefix(s, "Summarising the older part") {
+				r.compacted, r.compactedAt = r.compacted+1, time.Now() // the footer says so for a while
+			}
 			r.freshLine()
 			r.write(r.dim(s) + "\n")
 		},
@@ -455,6 +475,9 @@ func (r *REPL) readLine(prompt string) (string, error) {
 			}
 		}
 	}
+	if r.bar != nil {
+		return r.bar.readLine(prompt)
+	}
 	r.inMu.Lock()
 	defer r.inMu.Unlock()
 	old, err := term.MakeRaw(r.fd)
@@ -517,6 +540,11 @@ func (r *REPL) Banner() {
 // Loop runs the chat until the user leaves. first, when set, is sent at once.
 func (r *REPL) Loop(first string, images []string) error {
 	r.Banner()
+	if barWanted(r.A.Cfg, r.tty, runtime.GOOS) {
+		if err := r.startBar(); err == nil {
+			defer r.stopBar()
+		}
+	}
 	defer r.leaveRoom()
 	leaving := false
 	for {
@@ -524,6 +552,7 @@ func (r *REPL) Loop(first string, images []string) error {
 		if first != "" {
 			line, first = first, ""
 			fmt.Fprintln(r.Out, r.cyan("› ")+line)
+			r.col = 0
 		} else {
 			var err error
 			line, err = r.readLine(r.cyan("› "))
@@ -731,6 +760,7 @@ func (r *REPL) turn(msg llm.Message) {
 	fmt.Fprintln(r.Out)
 	r.mu.Lock()
 	r.busy, r.since, r.doing = true, start, "waiting for the model"
+	r.cancelTurn = cancel
 	r.mu.Unlock()
 	go func() {
 		tick := time.NewTicker(120 * time.Millisecond)
@@ -741,18 +771,23 @@ func (r *REPL) turn(msg llm.Message) {
 				return
 			case <-tick.C:
 				r.mu.Lock()
+				if r.bar != nil {
+					r.bar.draw()
+				}
 				r.status()
 				r.mu.Unlock()
 			}
 		}
 	}()
-	go r.listen(done)
+	if r.bar == nil {
+		go r.listen(done) // the bar reads the keyboard itself
+	}
 	_, err := r.A.Run(ctx, msg)
 	close(done)
 	signal.Stop(sig)
 	cancel()
 	r.mu.Lock()
-	r.busy = false
+	r.busy, r.cancelTurn = false, nil
 	r.unstatus()
 	r.endThink()
 	if r.md != nil {
@@ -775,6 +810,12 @@ func (r *REPL) turn(msg llm.Message) {
 	}
 	fmt.Fprintln(r.Out, r.dim(status))
 	fmt.Fprintln(r.Out)
+	r.mu.Lock()
+	r.col = 0
+	if r.bar != nil {
+		r.bar.draw()
+	}
+	r.mu.Unlock()
 }
 
 func kilo(n int) string {
@@ -853,8 +894,11 @@ const helpText = `Commands
   /exit               leave
 Also
   !command            run a shell command yourself; the model sees the output
-  line ending in \    carry on typing on the next line
-  Ctrl-C              stop the reply; twice at the prompt leaves
+  line ending in \    carry on typing on the next line (also Alt+Enter or Ctrl-J)
+  Ctrl-C or Esc       stop the reply; Ctrl-C twice at the prompt leaves
+  /  @                the menu under the text bar: commands and their options, files. Up/Down pick, Tab fills in, Enter runs
+  Ctrl-T              thinking shown: off, lite, full       Shift+Tab   mode: plan, ask, edits, lite
+  while it works      type and press Enter: the model gets it at its next step
   /<name> [words]     your own commands: Markdown files in .studio/commands or ~/.studio-cli/commands`
 
 // command handles a slash command. It returns text to send to the model (or ""), and whether to quit.
@@ -1020,7 +1064,7 @@ func (r *REPL) command(line string) (string, bool) {
 	case "thinking":
 		switch rest {
 		case "":
-			say("Thinking shown: %s  (off: none · lite: the first lines · full: all of it). Thinking level sent to the model: /effort.", r.think)
+			say("Thinking shown: %s  (off: none · lite: one line · full: all of it). Thinking level sent to the model: /effort.", r.think)
 		case "off", "lite", "full":
 			r.think = rest
 			a.Cfg.Thinking = rest

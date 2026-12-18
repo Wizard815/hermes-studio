@@ -33,7 +33,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.5.1"
+var version = "0.6.0"
 
 const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
 

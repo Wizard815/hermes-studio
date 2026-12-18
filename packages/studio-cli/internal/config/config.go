@@ -160,6 +160,9 @@ type Config struct {
 	Compact string `json:"compact,omitempty"`
 	// Markdown: false shows replies as the model wrote them, marks and all.
 	Markdown *bool `json:"markdown,omitempty"`
+	// Bar: false turns off the text bar pinned to the bottom of the terminal (the menu and the footer with it);
+	// true turns it on where it is off by default (a Windows console). STUDIO_CLI_BAR=on|off wins.
+	Bar *bool `json:"bar,omitempty"`
 	// LoopCut: false stops Studio-cli from cutting replies that repeat themselves.
 	LoopCut *bool `json:"loop_cut,omitempty"`
 	// Forget: true gives the model a forget tool to drop old tool results itself.
@@ -175,7 +178,7 @@ type Config struct {
 	Coordinator *bool `json:"coordinator,omitempty"`
 	// Effort is sent to the model server as reasoning_effort: minimal, low, medium, high, xhigh or max. Empty sends nothing.
 	Effort string `json:"effort,omitempty"`
-	// Thinking: how much of the model's thinking the screen shows: off, lite (the first lines, default) or full.
+	// Thinking: how much of the model's thinking the screen shows: off, lite (one line, default) or full.
 	Thinking string `json:"thinking,omitempty"`
 	// CompactAt: the chat is shortened when the context is this full, in percent (50 to 95, default 80).
 	CompactAt int               `json:"compact_at,omitempty"`
