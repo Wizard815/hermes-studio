@@ -67,9 +67,12 @@ type bar struct {
 	asked   bool // models were asked for
 	paste   bool
 	pending []byte // an unfinished key sequence or UTF-8 rune
+	panel   *panel // /settings, when it is open
 
 	lines chan string
 	errs  chan error
+	quit  chan struct{} // closed to stop the keyboard reader
+	gone  chan struct{} // closed when it has stopped
 }
 
 // barWanted says whether this terminal gets the bar.
@@ -115,7 +118,7 @@ func (r *REPL) startBar() error {
 	if err != nil {
 		return err
 	}
-	b := &bar{r: r, out: os.Stdout, old: old, label: "› ", lines: make(chan string, 16), errs: make(chan error, 4)}
+	b := &bar{r: r, out: os.Stdout, old: old, label: "› ", lines: make(chan string, 16), errs: make(chan error, 4), quit: make(chan struct{}), gone: make(chan struct{})}
 	r.mu.Lock()
 	r.bar = b
 	r.Out = barOut{b}
@@ -152,13 +155,28 @@ func (r *REPL) stopBar() {
 	b.omu.Lock()
 	io.WriteString(b.out, "\x1b[?2004l\x1b[r\x1b8\x1b[J")
 	b.omu.Unlock()
+	close(b.quit)
+	if canPoll {
+		<-b.gone // so it takes no key meant for whatever runs next
+	}
 	_ = term.Restore(r.fd, b.old)
 }
 
 // read is the keyboard, for as long as the bar is up.
 func (b *bar) read() {
+	defer close(b.gone)
 	buf := make([]byte, 4096)
 	for {
+		if canPoll {
+			select {
+			case <-b.quit:
+				return
+			default:
+			}
+			if !stdinReady(b.r.fd, 100) {
+				continue
+			}
+		}
 		n, err := os.Stdin.Read(buf)
 		b.r.mu.Lock()
 		if b.r.bar != b {
@@ -296,7 +314,12 @@ func (b *bar) insert(s string) {
 	b.changed()
 }
 
-func (b *bar) changed() { b.menuOff, b.moved, b.sel = false, false, 0 }
+func (b *bar) changed() {
+	b.menuOff, b.moved, b.sel = false, false, 0
+	if b.panel != nil {
+		b.panel.sel = 0
+	}
+}
 
 // fresh brings the menu up to date before a key that acts on it: several keys
 // can arrive in one read, with no draw in between.
@@ -309,6 +332,29 @@ func (b *bar) fresh() {
 
 func (b *bar) named(name string) {
 	b.fresh()
+	if p := b.panel; p != nil {
+		n := len(p.shown())
+		switch name {
+		case "up":
+			if n > 0 {
+				p.sel = (min(p.sel, n-1) + n - 1) % n
+			}
+			return
+		case "down":
+			if n > 0 {
+				p.sel = (min(p.sel, n-1) + 1) % n
+			}
+			return
+		case "esc":
+			p.note = ""
+			p.back()
+			return
+		case "backtab", "newline", "paste":
+			if name != "paste" {
+				return
+			}
+		}
+	}
 	switch name {
 	case "up":
 		if len(b.menu) > 0 {
@@ -375,6 +421,19 @@ func (b *bar) named(name string) {
 
 func (b *bar) control(c byte) {
 	b.fresh()
+	if p := b.panel; p != nil {
+		switch c {
+		case '\r':
+			p.note = ""
+			p.enter()
+			return
+		case 0x03: // Ctrl-C closes the settings, whatever page is open
+			b.panel, b.buf, b.cur = nil, nil, 0
+			return
+		case '\t', '\n', 0x10, 0x0e, 0x14, 0x04:
+			return
+		}
+	}
 	switch c {
 	case '\r':
 		b.enter()
@@ -493,6 +552,13 @@ func (b *bar) enter() {
 	b.buf, b.cur, b.menu = nil, 0, nil
 	b.changed()
 	r := b.r
+	switch strings.TrimSpace(line) {
+	case "/settings", "/setup", "/config":
+		if !r.busy {
+			b.openPanel()
+			return
+		}
+	}
 	if t := strings.TrimSpace(line); t != "" && !r.asking && (len(b.hist) == 0 || b.hist[len(b.hist)-1] != t) {
 		b.hist = append(b.hist, t)
 	}
@@ -562,7 +628,7 @@ func (b *bar) readLine(prompt string) (string, error) {
 			return "", err
 		case <-tick.C:
 			r.mu.Lock()
-			wake := len(b.buf) == 0 && !r.busy && !r.asking && r.A.HasInbox()
+			wake := b.panel == nil && len(b.buf) == 0 && !r.busy && !r.asking && r.A.HasInbox()
 			b.draw()
 			r.mu.Unlock()
 			if wake {
@@ -584,6 +650,8 @@ var commands = []command{
 	{"help", "the list of commands", false},
 	{"new", "start a new chat", false},
 	{"clear", "start a new chat", false},
+	{"settings", "a menu: model servers, default model, MCP servers and keys, skills, theme", false},
+	{"assistant", "Hermes Studio's overall coordinator: status, or words it passes to the project that fits", true},
 	{"model", "show or change the model", true},
 	{"models", "list the server's models", false},
 	{"mode", "what needs your Yes: ask, edits, lite, full, plan", true},
@@ -760,6 +828,9 @@ func files(cwd, typed string, onlyDirs bool) []item {
 func (b *bar) suggest() {
 	b.menu, b.kind = nil, ""
 	r := b.r
+	if b.panel != nil {
+		return
+	}
 	if b.menuOff || r.asking || b.cur != len(b.buf) || strings.ContainsRune(string(b.buf), '\n') {
 		return
 	}
@@ -789,9 +860,25 @@ func (b *bar) suggest() {
 	}
 	// A word that starts with @ is a file to attach.
 	at := strings.LastIndexAny(text, " \t") + 1
-	if word := text[at:]; strings.HasPrefix(word, "@") {
+	word := text[at:]
+	switch {
+	case strings.HasPrefix(word, "@"):
 		b.tokAt = len([]rune(text[:at])) + 1
 		b.menu, b.kind = files(cwd, word[1:], false), "file"
+	case !strings.HasPrefix(text, "!") && len(word) >= 3 && strings.ContainsAny(word, "./") && !strings.Contains(word, "://"):
+		// A word that looks like a file name: offer the files it could be.
+		// Only names that start with it, so a sentence's full stop opens nothing.
+		dir, part := filepath.Split(word)
+		var hits []item
+		for _, it := range files(cwd, word, false) {
+			if strings.HasPrefix(strings.ToLower(it.fill), strings.ToLower(dir+part)) && it.fill != word {
+				hits = append(hits, it)
+			}
+		}
+		if len(hits) > 0 && (dir != "" || !strings.HasSuffix(word, ".")) {
+			b.tokAt = len([]rune(text[:at]))
+			b.menu, b.kind = hits, "file"
+		}
 	}
 }
 
@@ -919,20 +1006,46 @@ func (b *bar) rule() string {
 	r := b.r
 	var words string
 	switch {
+	case b.panel != nil && b.panel.edit != nil:
+		words = " " + b.panel.title() + " · Enter saves · Esc cancels "
+	case b.panel != nil:
+		words = " " + b.panel.title() + " · ↑↓ move · Enter picks · Esc back · type to narrow "
 	case r.asking:
 		words = " answer below · Esc cancels "
 	case r.busy:
 		r.frame++
 		words = fmt.Sprintf(" %s %s · %s · Esc stops · type to add a note ", spin[r.frame%len(spin)], r.doing, time.Since(r.since).Round(time.Second))
 	case len(b.buf) == 0:
-		words = " / commands · @ files · ! shell · Tab completes "
+		words = " / commands · @ files · !cmd runs it · ! alone opens your shell · Tab completes "
 	}
-	words = clipRunes(words, b.w-6)
-	line := "──" + words + strings.Repeat("─", max(b.w-2-len([]rune(words)), 0))
+	// The folder the model works in sits at the right end of the rule.
+	where := ""
+	if cwd := r.A.Env.Cwd(); cwd != "" {
+		if home, err := os.UserHomeDir(); err == nil && home != "/" && strings.HasPrefix(cwd, home) {
+			cwd = "~" + cwd[len(home):]
+		}
+		if rs := []rune(cwd); len(rs) > 32 {
+			cwd = "…" + string(rs[len(rs)-31:])
+		}
+		where = " " + cwd + " "
+	}
+	if len([]rune(words))+len([]rune(where))+8 > b.w {
+		where = ""
+	}
+	tail := 0
+	if where != "" {
+		tail = 2
+	}
+	words = clipRunes(words, b.w-6-len([]rune(where)))
+	fill := strings.Repeat("─", max(b.w-2-tail-len([]rune(words))-len([]rune(where)), 0))
+	end := where + strings.Repeat("─", tail)
 	if r.busy && !r.asking {
-		return r.dim("──") + r.gold(words) + r.dim(strings.Repeat("─", max(b.w-2-len([]rune(words)), 0)))
+		return r.dim("──") + r.gold(words) + r.dim(fill+end)
 	}
-	return r.dim(line)
+	if b.panel != nil {
+		return r.dim("──") + r.gold(words) + r.dim(fill+end)
+	}
+	return r.dim("──" + words + fill + end)
 }
 
 // draw paints the bar. Call with r.mu held.
@@ -942,7 +1055,40 @@ func (b *bar) draw() {
 	if len(b.menu) > 0 {
 		b.sel = min(b.sel, len(b.menu)-1)
 	}
-	m := min(len(b.menu), menuMax)
+	menu, sel, most, note := b.menu, b.sel, menuMax, ""
+	label, typed := b.label, string(b.buf)
+	if p := b.panel; p != nil {
+		rows := p.shown()
+		if b.panel == nil { // the page closed itself
+			b.draw()
+			return
+		}
+		menu = make([]item, 0, len(rows))
+		for _, row := range rows {
+			menu = append(menu, item{text: row.text, hint: row.hint})
+		}
+		p.sel = min(p.sel, max(len(menu)-1, 0))
+		sel, most = p.sel, max(min(panelMax, b.h-barFixed-5), 3)
+		note = p.note
+		if p.busy != "" {
+			note = p.busy
+		}
+		label = "narrow › "
+		if p.edit != nil {
+			label = p.edit.label + ": "
+			if p.edit.secret {
+				typed = strings.Repeat("•", len(b.buf))
+			}
+		}
+		if len([]rune(label)) > b.w/2 {
+			note, label = strings.TrimSuffix(label, ": "), "› "
+		}
+	}
+	m := min(len(menu), most)
+	extra := 0
+	if note != "" {
+		extra = 1
+	}
 	b.omu.Lock()
 	defer b.omu.Unlock()
 	var s strings.Builder
@@ -955,7 +1101,7 @@ func (b *bar) draw() {
 		fmt.Fprintf(b.out, "\x1b[r\x1b[%d;1H%s\x1b[H", h, strings.Repeat("\n", h))
 		b.layout(w, h)
 	}
-	if want := barFixed + m; want != b.rows {
+	if want := barFixed + m + extra; want != b.rows {
 		if want > b.rows {
 			d := want - b.rows
 			// Push the chat up out of the rows the menu needs.
@@ -970,42 +1116,49 @@ func (b *bar) draw() {
 	top := b.h - b.rows + 1
 	fmt.Fprintf(&s, "\x1b[%d;1H\x1b[2K%s", top, b.rule())
 	// The line being typed, with a window that follows the cursor when it is long.
-	label := []rune(b.label)
-	room := max(b.w-len(label)-1, 8)
+	lab := []rune(label)
+	room := max(b.w-len(lab)-1, 8)
 	start := 0
 	if b.cur > room-1 {
 		start = b.cur - room + 1
 	}
 	end := min(len(b.buf), start+room)
-	shown := strings.ReplaceAll(string(b.buf[start:end]), "\n", "⏎")
+	shown := strings.ReplaceAll(string([]rune(typed)[start:end]), "\n", "⏎")
 	paint := r.cyan
-	if r.asking {
+	if r.asking || b.panel != nil {
 		paint = r.gold
 	}
-	fmt.Fprintf(&s, "\x1b[%d;1H\x1b[2K%s%s", top+1, paint(b.label), shown)
+	fmt.Fprintf(&s, "\x1b[%d;1H\x1b[2K%s%s", top+1, paint(label), shown)
+	if note != "" {
+		paintNote := r.dim
+		if b.panel != nil && b.panel.bad {
+			paintNote = r.red
+		}
+		fmt.Fprintf(&s, "\x1b[%d;1H\x1b[2K%s", top+2, paintNote("  "+clipRunes(note, b.w-3)))
+	}
 	// The menu, with a window that follows the lit row.
 	first := 0
-	if b.sel >= m {
-		first = b.sel - m + 1
+	if sel >= m {
+		first = sel - m + 1
 	}
 	for i := 0; i < m; i++ {
-		it := b.menu[first+i]
+		it := menu[first+i]
 		text := clipRunes(it.text, b.w-4)
 		hint := clipRunes(it.hint, b.w-6-len([]rune(text)))
 		row := "  " + text
-		if first+i == b.sel {
+		if first+i == sel {
 			row = r.gold("▸ " + text)
 		}
 		if hint != "" {
 			row += "  " + r.dim(hint)
 		}
-		if i == m-1 && len(b.menu) > first+m {
-			row += r.dim(fmt.Sprintf("  (+%d more)", len(b.menu)-first-m))
+		if i == m-1 && len(menu) > first+m {
+			row += r.dim(fmt.Sprintf("  (+%d more)", len(menu)-first-m))
 		}
-		fmt.Fprintf(&s, "\x1b[%d;1H\x1b[2K%s", top+2+i, row)
+		fmt.Fprintf(&s, "\x1b[%d;1H\x1b[2K%s", top+2+extra+i, row)
 	}
 	fmt.Fprintf(&s, "\x1b[%d;1H\x1b[2K%s", b.h, b.footer())
-	b.curRow, b.curCol = top+1, len(label)+(b.cur-start)+1
+	b.curRow, b.curCol = top+1, len(lab)+(b.cur-start)+1
 	s.WriteString(b.home() + "\x1b[?25h")
 	io.WriteString(b.out, s.String())
 }

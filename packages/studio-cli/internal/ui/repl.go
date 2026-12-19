@@ -312,6 +312,11 @@ func (r *REPL) Hooks() agent.Hooks {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			r.freshLine()
+			r.doing = "running " + name
+			if name == "bash" {
+				r.write(r.bashHead(args))
+				return
+			}
 			first, more, _ := strings.Cut(strings.TrimSpace(summary), "\n")
 			if more != "" {
 				first += r.dim(fmt.Sprintf(" … +%d lines", strings.Count(more, "\n")+1))
@@ -372,6 +377,36 @@ func (r *REPL) Hooks() agent.Hooks {
 		},
 		Ask: r.ask,
 	}
+}
+
+// bashHead shows a bash call: what it is for in plain words when the model
+// said so, then the command itself on its own dim line, cut to the window.
+func (r *REPL) bashHead(args json.RawMessage) string {
+	var in struct {
+		Description string `json:"description"`
+		Command     string `json:"command"`
+		Background  bool   `json:"background"`
+	}
+	_ = json.Unmarshal(args, &in)
+	what := clipLine(strings.TrimSpace(in.Description), 90)
+	if what == "" {
+		what = "bash"
+	}
+	if in.Background {
+		what += r.dim("  (in the background)")
+	}
+	width := 100
+	if r.bar != nil {
+		width = r.bar.w
+	} else if r.tty {
+		width = r.width()
+	}
+	lines := strings.Split(strings.TrimSpace(in.Command), "\n")
+	cmd := clipLine(lines[0], max(width-6, 20))
+	if len(lines) > 1 {
+		cmd = clipLine(lines[0], max(width-18, 20)) + fmt.Sprintf(" … +%d lines", len(lines)-1)
+	}
+	return r.gold("● ") + r.bold(what) + "\n" + r.dim("  $ "+cmd) + "\n"
 }
 
 func clipLine(s string, n int) string {
@@ -828,6 +863,7 @@ func kilo(n int) string {
 // shell runs the user's own command and shows it to the model next turn.
 func (r *REPL) shell(command string) {
 	if command == "" {
+		r.ownShell()
 		return
 	}
 	cmd := exec.Command("bash", "-c", command)
@@ -839,6 +875,45 @@ func (r *REPL) shell(command string) {
 	}
 	fmt.Fprintln(r.Out, text)
 	r.A.Messages = append(r.A.Messages, llm.Message{Role: "user", Content: "[I ran this myself: `" + command + "`]\n" + tools.Clip(text, 20000)})
+}
+
+// ownShell hands the terminal to the person's own shell, in the chat's
+// folder, until they leave it. Nothing typed there goes to the model.
+func (r *REPL) ownShell() {
+	if !r.tty {
+		fmt.Fprintln(r.Out, r.dim("A shell needs a terminal. Use !command."))
+		return
+	}
+	sh := os.Getenv("SHELL")
+	if sh == "" {
+		sh = "bash"
+	}
+	hadBar := r.bar != nil
+	var hist []string
+	if hadBar {
+		hist = r.bar.hist
+	}
+	r.stopBar()
+	fmt.Println(r.dim("Your own shell, in " + r.A.Env.Cwd() + ". The model sees nothing here. Type exit to come back."))
+	cmd := exec.Command(sh)
+	cmd.Dir = r.A.Env.Cwd()
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmd.Env = append(os.Environ(), "STUDIO_CLI_SHELL=1")
+	err := cmd.Run()
+	if hadBar {
+		if e := r.startBar(); e != nil {
+			fmt.Fprintln(r.Out, r.dim(e.Error()))
+		} else {
+			r.bar.hist, r.bar.hpos = hist, len(hist)
+		}
+	}
+	if err != nil {
+		if _, exited := err.(*exec.ExitError); !exited {
+			fmt.Fprintln(r.Out, r.red("The shell did not start: "+err.Error()))
+			return
+		}
+	}
+	fmt.Fprintln(r.Out, r.dim("Back in the chat."))
 }
 
 // customCommand finds /name in the command folders (Markdown files; $ARGUMENTS is filled in).
@@ -872,6 +947,9 @@ func (r *REPL) customCommand(name, args string) (string, bool) {
 const helpText = `Commands
   /help               this list
   /new, /clear        start a new chat
+  /settings           a menu: model servers and keys, default model, MCP servers, skills, theme
+  /assistant [words]  Hermes Studio's overall coordinator: status, or words it passes to the project that fits
+  !command            run it yourself (the model sees the output)   ! alone  your own shell until you type exit
   /model [name]       show or change the model   /models  list the server's models
   /mode [ask|edits|lite|full|plan]   what needs your Yes
   /trust              the auditor flagged something and you checked it: stop asking before every change
@@ -912,6 +990,28 @@ func (r *REPL) command(line string) (string, bool) {
 		return "", true
 	case "help", "?":
 		say("%s", helpText)
+	case "assistant", "assisstant", "asst":
+		// Hermes Studio's overall coordinator (All projects): it sorts your words to the project that fits.
+		if a.Studio == nil {
+			say("%s", r.red("/assistant talks to Hermes Studio, and no Studio is linked. Set STUDIO_URL and STUDIO_TOKEN, then start Studio-cli again."))
+			break
+		}
+		if rest == "" {
+			rest = "status"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		reply, err := a.Studio.Overall(ctx, rest)
+		cancel()
+		if err != nil {
+			say("%s", r.red(err.Error()))
+			break
+		}
+		say("%s %s", r.gold("●"), r.bold("Studio's assistant"))
+		for _, l := range strings.Split(strings.TrimSpace(reply), "\n") {
+			say("  %s", l)
+		}
+	case "settings", "setup", "config":
+		say("The settings menu needs the text bar, which is off here. Run `studio-cli setup` in a shell, or edit %s.", a.Cfg.Path)
 	case "new", "clear":
 		a.Reset()
 		say("%s", r.dim("New chat."))

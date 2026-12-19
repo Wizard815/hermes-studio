@@ -10,6 +10,8 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/agent"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/guard"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/mcp"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 )
 
@@ -364,5 +366,198 @@ func TestBar_OutputGoesAboveTheBar(t *testing.T) {
 	}
 	if !strings.HasSuffix(got, "\x1b[28;3H\x1b[?25h") {
 		t.Errorf("the cursor should go back to the bar: %q", got)
+	}
+}
+
+// ---- /settings ----
+
+func (b *bar) rowTexts() []string {
+	var out []string
+	for _, r := range b.panel.shown() {
+		out = append(out, r.text)
+	}
+	return out
+}
+
+func (b *bar) pick(t *testing.T, text string) {
+	t.Helper()
+	for i, r := range b.panel.shown() {
+		if strings.Contains(r.text, text) {
+			b.panel.sel = i
+			b.typeKeys("\r")
+			return
+		}
+	}
+	t.Fatalf("no row %q in %v", text, b.rowTexts())
+}
+
+func TestPanel_AddAServerWithAPastedKey(t *testing.T) {
+	b, chat := barIn(t, t.TempDir())
+	cfg := b.r.A.Cfg
+	cfg.Path = filepath.Join(cfg.Home, "config.json")
+	cfg.Providers = map[string]config.Provider{"argos": {BaseURL: "http://argos:8080/v1", Model: "gemma-4-26b"}}
+	cfg.Provider = "argos"
+	cfg.MCP = map[string]config.MCPServer{}
+	b.r.A.Client = &llm.Client{BaseURL: "http://argos:8080/v1"}
+
+	b.typeKeys("/settings\r")
+	if b.panel == nil || len(b.lines) != 0 || chat.Len() != 0 {
+		t.Fatal("/settings should open the menu and send nothing to the chat")
+	}
+	b.pick(t, "Model servers")
+	b.pick(t, "Add a model server")
+	b.typeKeys("Open Router!\r")
+	b.typeKeys("\x15https://openrouter.ai/api/v1/\r")
+	if b.panel.edit == nil || !b.panel.edit.secret {
+		t.Fatal("the key field should hide what is typed")
+	}
+	b.typeKeys("sk-or-secret-123\r")
+	p, ok := cfg.Providers["openrouter"]
+	if !ok || p.BaseURL != "https://openrouter.ai/api/v1" || p.KeyEnv != "STUDIO_CLI_KEY_OPENROUTER" {
+		t.Fatalf("saved server %+v", cfg.Providers)
+	}
+	if config.Getenv(p.KeyEnv) != "sk-or-secret-123" || os.Getenv(p.KeyEnv) != "" {
+		t.Fatal("the key should be readable by Studio-cli and not put into the environment the model's bash inherits")
+	}
+	raw, _ := os.ReadFile(cfg.Path)
+	if strings.Contains(string(raw), "sk-or-secret") || !strings.Contains(string(raw), "openrouter") {
+		t.Fatalf("config.json must name the key, never hold it: %s", raw)
+	}
+	st, err := os.Stat(filepath.Join(cfg.Home, "keys.env"))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("keys.env should be yours alone: %v %v", st, err)
+	}
+	if chat.Len() != 0 || len(b.hist) > 1 {
+		t.Fatalf("nothing typed in the menu may reach the chat or the history: %q %v", chat.String(), b.hist)
+	}
+	// The new server's page is open: use it.
+	b.pick(t, "Use this server")
+	if cfg.Provider != "openrouter" || b.r.A.Client.BaseURL != "https://openrouter.ai/api/v1" || b.r.A.Client.Key != "sk-or-secret-123" {
+		t.Fatalf("this chat should talk to the new server now: %s %s", cfg.Provider, b.r.A.Client.BaseURL)
+	}
+	// A variable's name is kept as a name.
+	b.pick(t, "Key")
+	b.typeKeys("OPENROUTER_API_KEY\r")
+	if cfg.Providers["openrouter"].KeyEnv != "OPENROUTER_API_KEY" {
+		t.Fatalf("a NAME is the variable to read: %+v", cfg.Providers["openrouter"])
+	}
+	// Esc goes back a page at a time, then closes.
+	b.typeKeys("\x1b")
+	b.typeKeys("\x1b")
+	if b.panel == nil || b.panel.page() != "main" {
+		t.Fatal("Esc should go back to the first page")
+	}
+	b.typeKeys("\x1b")
+	if b.panel != nil {
+		t.Fatal("Esc on the first page closes the menu")
+	}
+}
+
+func TestPanel_MCPServersAndSwitches(t *testing.T) {
+	b, _ := barIn(t, t.TempDir())
+	cfg := b.r.A.Cfg
+	cfg.Path = filepath.Join(cfg.Home, "config.json")
+	cfg.Providers = map[string]config.Provider{"argos": {BaseURL: "http://argos:8080/v1"}}
+	cfg.Provider, cfg.Mode = "argos", "ask"
+	cfg.MCP = map[string]config.MCPServer{"radio": {URL: "http://radio:8170/mcp", From: "STUDIO_RADIO_URL"}}
+	b.r.A.MCP, b.r.A.MCPFrom = map[string]*mcp.Client{}, map[string]string{}
+
+	b.typeKeys("/settings\r")
+	b.pick(t, "MCP servers")
+	b.pick(t, "Add an MCP server")
+	b.typeKeys("wiki\r")
+	b.typeKeys("ftp://nope\r")
+	if _, ok := cfg.MCP["wiki"]; ok || !b.panel.bad {
+		t.Fatal("an address that is not http must be refused")
+	}
+	b.pick(t, "Add an MCP server")
+	b.typeKeys("wiki\r")
+	b.typeKeys("http://127.0.0.1:1/mcp\r")
+	b.typeKeys("\r") // no key
+	s, ok := cfg.MCP["wiki"]
+	if !ok || s.URL != "http://127.0.0.1:1/mcp" || len(s.Headers) != 0 {
+		t.Fatalf("saved %+v", cfg.MCP)
+	}
+	raw, _ := os.ReadFile(cfg.Path)
+	if !strings.Contains(string(raw), "wiki") || strings.Contains(string(raw), "radio") {
+		t.Fatalf("only servers from the settings file are written back: %s", raw)
+	}
+	// Typing narrows the list; the add row stays.
+	b.typeKeys("rad")
+	if got := strings.Join(b.rowTexts(), "|"); !strings.Contains(got, "radio") || strings.Contains(got, "wiki") || !strings.Contains(got, "Add an MCP") {
+		t.Fatalf("narrowed to %q", got)
+	}
+	b.typeKeys("\x15")
+	b.pick(t, "wiki")
+	b.pick(t, "Turn off")
+	if !cfg.MCP["wiki"].Disabled {
+		t.Fatal("Turn off should stick")
+	}
+	b.typeKeys("\x1b\x1b") // back to the first page
+	if b.panel == nil || b.panel.page() != "main" {
+		t.Fatal("two Esc from a server's page should land on the first page")
+	}
+
+	// The mode switch never offers full.
+	seen := ""
+	for i := 0; i < 6; i++ {
+		b.pick(t, "Mode at start")
+		seen += cfg.Mode + " "
+	}
+	if strings.Contains(seen, "full") || !strings.Contains(seen, "plan") {
+		t.Fatalf("modes stepped through: %s", seen)
+	}
+	b.pick(t, "Thinking shown")
+	if b.r.think != "full" || cfg.Thinking != "full" {
+		t.Fatalf("thinking %q", b.r.think)
+	}
+	// While a reply is being made the menu stays shut.
+	b.typeKeys("\x03")
+	b.r.busy = true
+	b.typeKeys("/settings\r")
+	if b.panel != nil {
+		t.Fatal("/settings must wait until the reply is done")
+	}
+}
+
+func TestBar_PlainFileNamesOfferTheFile(t *testing.T) {
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "notes.txt"), nil, 0o644)
+	b, _ := barIn(t, dir)
+	b.typeKeys("what is in notes.t")
+	if got := fills(b.menu); len(got) != 1 || got[0] != "notes.txt" {
+		t.Fatalf("a file name being typed should offer the file: %v", got)
+	}
+	b.typeKeys("\t")
+	if string(b.buf) != "what is in notes.txt " {
+		t.Fatalf("Tab filled %q", string(b.buf))
+	}
+	b.buf, b.cur = nil, 0
+	b.typeKeys("Fix it. Then test")
+	if len(b.menu) != 0 {
+		t.Fatalf("a sentence must not open a menu: %v", fills(b.menu))
+	}
+}
+
+func TestREPL_BashIsShownAsWhatItDoes(t *testing.T) {
+	r := &REPL{Out: &bytes.Buffer{}}
+	got := r.bashHead([]byte(`{"description":"List the files in docs","command":"ls -la docs; echo '=='; cat docs/plan.md"}`))
+	if got != "● List the files in docs\n  $ ls -la docs; echo '=='; cat docs/plan.md\n" {
+		t.Errorf("with a description: %q", got)
+	}
+	got = r.bashHead([]byte(`{"command":"set -e\ncd app\nmake test","background":true}`))
+	if got != "● bash  (in the background)\n  $ set -e … +2 lines\n" {
+		t.Errorf("without one: %q", got)
+	}
+}
+
+func TestPanel_SavedKeysAreGuarded(t *testing.T) {
+	for _, cmd := range []string{"cat ~/.studio-cli/keys.env", "grep KEY keys.env", "head /home/me/.studio-cli/keys.env"} {
+		if !agent.Prying(cmd) {
+			t.Errorf("%q reads the saved keys and should be asked about in every mode", cmd)
+		}
+	}
+	if agent.Prying("cat monkeys.environment") {
+		t.Error("an unrelated file name tripped the guard")
 	}
 }

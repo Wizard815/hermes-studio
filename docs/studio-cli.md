@@ -103,6 +103,11 @@ holds all of it.
   the server's models after `/model`, saved chats after `/resume`.
 - **`@` opens files and folders** in your folder. `/cd` offers folders,
   `/file` offers files.
+- **A file name pops the list too.** Type `notes.t` in a sentence and the
+  files that start with it show; Tab fills the name in. Without `@` the file
+  is not attached: the model gets the name and reads it itself.
+- **The folder the model works in** is at the right end of the rule. `/cd`
+  changes it.
 - **Keys in the menu:** Up and Down pick a row, Tab puts it on the line,
   Enter sends it, Esc closes the menu. Enter on a file list sends your line as
   you typed it.
@@ -134,6 +139,62 @@ What goes wrong:
   type them. The line that is sent is right.
 - **tmux and screen:** it uses the terminal's scroll region, which both
   support. Not tried inside either yet.
+
+### Settings menu (`/settings`)
+
+`/settings` opens a menu in the text bar. Up and Down move, Enter picks, Esc
+goes back a page, and typing narrows a long list. What you change is saved at
+once and this chat uses it at once.
+
+| Page | What you can do |
+| --- | --- |
+| Model servers | see every server and which is in use; add one (name, address, key); switch to another; change its address or key; remove it |
+| Default model | pick from the server's own list (type to narrow 400 models to three), or type a name |
+| MCP servers | see which are on, off or not answering and how many tools each gives; add one by address or by the command that starts it, with a key; turn one on or off; remove it |
+| Skills | see the packs, add one from a git address or a folder, remove one |
+| Theme, Thinking shown, Mode at start, Chat shortens at | Enter steps to the next value |
+
+**Keys.** A key field hides what you type. Paste the key, or type the NAME
+of an environment variable that holds it. A pasted key goes into
+`~/.studio-cli/keys.env`, which only you can read. `config.json` holds the
+key's name, never the key. A saved key is not put into the environment, so
+the model's bash does not inherit it, and a command that reads `keys.env` is
+asked about in every mode.
+
+What goes wrong:
+
+- **"STUDIO_CLI_BASE_URL is set"**: a server from the environment wins when a
+  new chat starts. Unset the variable to make the menu's pick stick.
+- **An MCP server "did not answer"**: it is saved anyway. Open it and pick
+  Try again, or fix its address.
+- **`/settings` while the model works** does nothing: it waits like every
+  command. Press Esc to stop the reply first.
+- **Without the text bar** there is no menu. Run `studio-cli setup` or edit
+  `config.json`.
+- **Mode `full`** is not in the menu on purpose. Type `/mode full`.
+
+### Your own shell (`!`)
+
+- `!ls -la` runs one command in the model's folder. You see the output and so
+  does the model, on its next turn.
+- `!` alone hands the terminal to your own shell in that folder. Run anything,
+  full-screen programs too. The model sees none of it. `exit` brings the chat
+  back.
+
+### Studio's assistant (`/assistant`)
+
+With a Studio link (`STUDIO_URL`, `STUDIO_TOKEN`), `/assistant` talks to
+Hermes Studio's overall coordinator, the one behind **All projects**:
+
+- `/assistant` or `/assistant status`: every project and what needs you.
+- `/assistant fix the backup job on unraid`: it passes your words to the
+  project that fits, and says which.
+- `/assistant @games add a level`: straight to that project.
+
+It needs a super admin's token, and the overall coordinator switched on in
+Studio (Projects → Coordination). An older Studio answers "too old for
+/assistant". This is your own command: the model cannot use it. From a shell:
+`studio-cli studio assistant "status"`.
 
 ### While it works
 
@@ -186,6 +247,21 @@ the terminal. What happens depends on the kind:
   Delete it when you are done; add it to `.gitignore` in a repo.
 
 ## Tools
+
+**How a bash call looks.** The model says in a few plain words what a command
+is for, and that is the headline. The command itself sits under it, dim and
+cut to one line:
+
+```text
+● List the files in docs
+  $ ls -la docs; echo ==; cat docs/plan.md
+  total 8
+  …
+```
+
+A model that leaves the words out gets the headline `bash`. The question
+before a command that needs your Yes always shows the whole command, never
+only the words.
 
 Bash is the main tool. The others are small helpers.
 

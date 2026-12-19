@@ -222,6 +222,7 @@ func Load() (*Config, error) {
 		s.From = "config"
 		c.MCP[name] = s
 	}
+	loadKeys(c.Home)
 	c.env()
 	if c.Mode == "" {
 		c.Mode = "ask"
@@ -314,7 +315,7 @@ func (c *Config) homelab() {
 			return
 		}
 		s := MCPServer{URL: strings.TrimRight(u, "/") + "/mcp", From: urlEnv}
-		if os.Getenv(keyEnv) != "" {
+		if Getenv(keyEnv) != "" {
 			s.Headers = map[string]string{"Authorization": "Bearer ${" + keyEnv + "}"}
 		}
 		c.MCP[name] = s
@@ -353,7 +354,7 @@ func envOr(name, def string) string {
 
 // Expand fills ${NAME} from the environment.
 func Expand(s string) string {
-	return os.Expand(s, func(name string) string { return os.Getenv(name) })
+	return os.Expand(s, Getenv)
 }
 
 // Active returns the provider in use, its key and its name.
@@ -369,7 +370,7 @@ func (c *Config) Active() (Provider, string, string, error) {
 	}
 	key := ""
 	if p.KeyEnv != "" {
-		key = os.Getenv(p.KeyEnv)
+		key = Getenv(p.KeyEnv)
 	}
 	return p, key, name, nil
 }

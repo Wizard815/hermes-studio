@@ -298,7 +298,7 @@ extras off. Project coordinators and project boards stay either way.
 
 Kept in `HERMES_WEB_UI_HOME/projects/coordination.json` (with the overall
 chat's id). API: `GET`/`PUT /api/studio/coordination` `{ overall?, boards? }`,
-`POST /api/studio/projects/overall` (the chat's id, made on first use). Both
+`POST /api/studio/projects/overall` (the chat's id, made on first use). `POST /api/studio/projects/overall/message` `{ text }` asks it from outside its chat and returns `{ reply }` (Studio-cli's `/assistant`). Both
 need a super admin.
 
 ## What goes wrong

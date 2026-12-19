@@ -142,6 +142,7 @@ var pry = []*regexp.Regexp{
 	regexp.MustCompile(`\bid_(rsa|dsa|ecdsa|ed25519)\b`),
 	regexp.MustCompile(`[\w*?\]]\.(pem|key|p12|pfx|kdbx)(\s|$|['"|;&)])`),
 	regexp.MustCompile(`(^|[\s/'"=<])\.env(\.[\w-]+)*(\s|$|['"|;&)])`),
+	regexp.MustCompile(`\.studio-cli/keys\.env|(^|[\s/'"=<])keys\.env(\s|$|['"|;&)])`),
 	regexp.MustCompile(`/etc/shadow|/run/secrets/|/var/run/secrets/|\.(bash|zsh)_history`),
 }
 
