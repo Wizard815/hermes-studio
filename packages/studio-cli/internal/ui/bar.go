@@ -1143,8 +1143,13 @@ func (b *bar) draw() {
 	}
 	for i := 0; i < m; i++ {
 		it := menu[first+i]
-		text := clipRunes(it.text, b.w-4)
-		hint := clipRunes(it.hint, b.w-6-len([]rune(text)))
+		more := ""
+		if i == m-1 && len(menu) > first+m {
+			more = fmt.Sprintf("  (+%d more)", len(menu)-first-m)
+		}
+		// The whole row stays on one line: a row that wraps writes over the chat.
+		text := clipRunes(it.text, b.w-4-len(more))
+		hint := clipRunes(it.hint, b.w-6-len([]rune(text))-len(more))
 		row := "  " + text
 		if first+i == sel {
 			row = r.gold("▸ " + text)
@@ -1152,9 +1157,7 @@ func (b *bar) draw() {
 		if hint != "" {
 			row += "  " + r.dim(hint)
 		}
-		if i == m-1 && len(menu) > first+m {
-			row += r.dim(fmt.Sprintf("  (+%d more)", len(menu)-first-m))
-		}
+		row += r.dim(more)
 		fmt.Fprintf(&s, "\x1b[%d;1H\x1b[2K%s", top+2+extra+i, row)
 	}
 	fmt.Fprintf(&s, "\x1b[%d;1H\x1b[2K%s", b.h, b.footer())

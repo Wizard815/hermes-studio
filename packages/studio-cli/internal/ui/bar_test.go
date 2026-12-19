@@ -561,3 +561,23 @@ func TestPanel_SavedKeysAreGuarded(t *testing.T) {
 		t.Error("an unrelated file name tripped the guard")
 	}
 }
+
+func TestBar_NoRowIsWiderThanTheWindow(t *testing.T) {
+	b, _ := barIn(t, t.TempDir())
+	b.w, b.h = 60, 30
+	b.r.fd = -1 // no real terminal: keep the made-up size
+	screen := b.out.(*bytes.Buffer)
+	for _, typed := range []string{"/", "t", "\x15/settings\r"} {
+		b.typeKeys(typed)
+		screen.Reset()
+		b.draw()
+		for _, row := range strings.Split(screen.String(), "\x1b[2K")[1:] {
+			if i := strings.Index(row, "\x1b["); i >= 0 {
+				row = row[:i]
+			}
+			if n := len([]rune(row)); n > 60 {
+				t.Errorf("after %q a row is %d wide in a 60 column window: %q", typed, n, row)
+			}
+		}
+	}
+}
