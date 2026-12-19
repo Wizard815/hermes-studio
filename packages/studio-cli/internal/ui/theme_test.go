@@ -73,7 +73,7 @@ func TestUI_LiteThinkingShowsTheStartOnly(t *testing.T) {
 	h.Reasoning(strings.Repeat("x", 2000))
 	h.Text("Done.")
 	got := out.String()
-	if !strings.HasPrefix(got, "✻ The user wants the tests fixed.\nFirst I read the file.\nThen I run them. …\n") || !strings.HasSuffix(got, "Done.") || strings.Contains(got, "xxx") {
+	if !strings.HasPrefix(got, "✻ The user wants the tests fixed. …\n") || !strings.HasSuffix(got, "Done.") || strings.Contains(got, "xxx") {
 		t.Errorf("lite: %q", got)
 	}
 

@@ -1552,6 +1552,19 @@ export class ProjectService {
     return { sessionId }
   }
 
+  /**
+   * The person asks the overall coordinator from outside the chat page
+   * (Studio-cli's /assistant). The same turn as in its chat, with the answer
+   * handed back instead of written into the chat.
+   */
+  async overallAsk(text: unknown, caller: { id?: string | number | null; role?: string | null } | null = null): Promise<{ reply: string }> {
+    if (!readCoordination().overall) fail('The overall coordinator is switched off. Turn it on in Projects → Coordination.', 409)
+    const input = typeof text === 'string' ? text.trim() : ''
+    if (!input) fail('Say what you want: a message, `status`, or `@<project> text`.', 400)
+    if (input.length > 8000) fail('That message is too long for the overall coordinator (8,000 characters at most).', 400)
+    return { reply: await this.overallTurn(input, caller) }
+  }
+
   /** The overall coordinator: routes the person's words to a project, whose coordinator takes it from there. */
   /** The project a message names: a local project's name, or a remote one's (or its Studio's label, when it has one project). */
   private namedProject(text: string, projects: Project[], remote: Array<{ peer: string; studio: string; id: string; name: string }>): { local?: Project; remote?: (typeof remote)[number]; studio?: string } | null {

@@ -134,3 +134,17 @@ func projectsErr(err error) error {
 	}
 	return err
 }
+
+// Overall sends one message to Studio's overall coordinator (All projects)
+// and returns its answer: `status`, `@<project> text`, or plain words it
+// routes to the project that fits.
+func (c *Client) Overall(ctx context.Context, text string) (string, error) {
+	out, err := c.do(ctx, "POST", "/api/studio/projects/overall/message", map[string]any{"text": text}, 2*time.Minute)
+	if err != nil {
+		if strings.Contains(err.Error(), "404") || strings.Contains(err.Error(), "Not Found") {
+			return "", fmt.Errorf("this Studio is too old for /assistant. Update Studio, then try again")
+		}
+		return "", err
+	}
+	return str(out["reply"]), nil
+}

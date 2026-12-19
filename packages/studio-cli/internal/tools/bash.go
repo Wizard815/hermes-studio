@@ -165,7 +165,7 @@ func Bash(env *Env) *Tool {
 				"build, test, call APIs (curl, jq) and use any installed program. The working folder carries over between calls (cd sticks); "+
 				"shell variables do not. Do several lookups in one call (cmd1; echo ==; cmd2). Long output is cut in the middle and saved to a file. "+
 				"For a server or anything that keeps running or takes minutes, set background true; check it with bash_job, and wait for it with bash_job action wait (not with sleep).",
-			`{"type":"object","properties":{"command":{"type":"string","description":"The bash command or script."},"timeout":{"type":"integer","description":"Seconds before it is stopped. Default 120, at most 1800."},"background":{"type":"boolean","description":"Start it and come back at once."}},"required":["command"]}`),
+			`{"type":"object","properties":{"description":{"type":"string","description":"Three to eight plain words on what this does, for the person watching. Example: List the files in docs."},"command":{"type":"string","description":"The bash command or script."},"timeout":{"type":"integer","description":"Seconds before it is stopped. Default 120, at most 1800."},"background":{"type":"boolean","description":"Start it and come back at once."}},"required":["command"]}`),
 		Summary: func(args json.RawMessage) string {
 			var a in
 			_ = json.Unmarshal(args, &a)

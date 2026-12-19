@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -56,6 +57,18 @@ type REPL struct {
 	frame   int
 	inMu    sync.Mutex // who reads the keyboard: the prompt, or the watcher during a reply
 	typed   int        // keys read since the prompt came up
+
+	bar         *bar      // the text bar at the bottom; nil when the terminal can't have one
+	cancelTurn  func()    // stops the reply being made
+	compacted   int       // times the chat was shortened
+	compactedAt time.Time // when it last was
+}
+
+// stopTurn stops the reply being made (Esc or Ctrl-C on the bar). Call with r.mu held.
+func (r *REPL) stopTurn() {
+	if r.cancelTurn != nil {
+		r.cancelTurn()
+	}
 }
 
 // errWake ends a prompt nobody has typed at, because something arrived for the model.
@@ -159,8 +172,8 @@ var spin = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇
 // empty line, and the next thing written wipes it first, so it can't end up
 // inside a reply. Call with r.mu held.
 func (r *REPL) status() {
-	if !r.tty || !r.busy || r.asking || r.col != 0 {
-		return
+	if !r.tty || !r.busy || r.asking || r.col != 0 || r.bar != nil {
+		return // with the bar up, the bar's rule says what is going on
 	}
 	r.frame++
 	line := fmt.Sprintf("%s %s · %s · context %s of %s · Ctrl-C stops", spin[r.frame%len(spin)], r.doing,
@@ -222,13 +235,17 @@ func (r *REPL) endThink() {
 	}
 }
 
-// Lite thinking shows this much of each thinking block, then "…".
-const liteChars, liteLines = 320, 3
+// Lite thinking shows one line of each thinking block, then "…".
+const liteChars, liteLines = 120, 1
 
 // liteThink returns the part of s that still fits in the lite view.
 func (r *REPL) liteThink(s string) string {
 	if r.thinkN < 0 {
 		return ""
+	}
+	limit := liteChars
+	if r.bar != nil {
+		limit = min(limit, max(r.bar.w-8, 20)) // one line means one row on the screen
 	}
 	var b strings.Builder
 	for _, c := range s {
@@ -238,7 +255,7 @@ func (r *REPL) liteThink(s string) string {
 		if c == '\n' {
 			r.thinkNL++
 		}
-		if r.thinkN >= liteChars || r.thinkNL >= liteLines {
+		if r.thinkN >= limit || r.thinkNL >= liteLines {
 			b.WriteString(" …")
 			r.thinkN = -1
 			break
@@ -295,6 +312,11 @@ func (r *REPL) Hooks() agent.Hooks {
 			r.mu.Lock()
 			defer r.mu.Unlock()
 			r.freshLine()
+			r.doing = "running " + name
+			if name == "bash" {
+				r.write(r.bashHead(args))
+				return
+			}
 			first, more, _ := strings.Cut(strings.TrimSpace(summary), "\n")
 			if more != "" {
 				first += r.dim(fmt.Sprintf(" … +%d lines", strings.Count(more, "\n")+1))
@@ -332,6 +354,9 @@ func (r *REPL) Hooks() agent.Hooks {
 		Note: func(s string) {
 			r.mu.Lock()
 			defer r.mu.Unlock()
+			if strings.HasPrefix(s, "Shortened old tool output") || strings.HasPrefix(s, "Folded the older part") || strings.HasPrefix(s, "Summarising the older part") {
+				r.compacted, r.compactedAt = r.compacted+1, time.Now() // the footer says so for a while
+			}
 			r.freshLine()
 			r.write(r.dim(s) + "\n")
 		},
@@ -352,6 +377,36 @@ func (r *REPL) Hooks() agent.Hooks {
 		},
 		Ask: r.ask,
 	}
+}
+
+// bashHead shows a bash call: what it is for in plain words when the model
+// said so, then the command itself on its own dim line, cut to the window.
+func (r *REPL) bashHead(args json.RawMessage) string {
+	var in struct {
+		Description string `json:"description"`
+		Command     string `json:"command"`
+		Background  bool   `json:"background"`
+	}
+	_ = json.Unmarshal(args, &in)
+	what := clipLine(strings.TrimSpace(in.Description), 90)
+	if what == "" {
+		what = "bash"
+	}
+	if in.Background {
+		what += r.dim("  (in the background)")
+	}
+	width := 100
+	if r.bar != nil {
+		width = r.bar.w
+	} else if r.tty {
+		width = r.width()
+	}
+	lines := strings.Split(strings.TrimSpace(in.Command), "\n")
+	cmd := clipLine(lines[0], max(width-6, 20))
+	if len(lines) > 1 {
+		cmd = clipLine(lines[0], max(width-18, 20)) + fmt.Sprintf(" … +%d lines", len(lines)-1)
+	}
+	return r.gold("● ") + r.bold(what) + "\n" + r.dim("  $ "+cmd) + "\n"
 }
 
 func clipLine(s string, n int) string {
@@ -455,6 +510,9 @@ func (r *REPL) readLine(prompt string) (string, error) {
 			}
 		}
 	}
+	if r.bar != nil {
+		return r.bar.readLine(prompt)
+	}
 	r.inMu.Lock()
 	defer r.inMu.Unlock()
 	old, err := term.MakeRaw(r.fd)
@@ -517,6 +575,11 @@ func (r *REPL) Banner() {
 // Loop runs the chat until the user leaves. first, when set, is sent at once.
 func (r *REPL) Loop(first string, images []string) error {
 	r.Banner()
+	if barWanted(r.A.Cfg, r.tty, runtime.GOOS) {
+		if err := r.startBar(); err == nil {
+			defer r.stopBar()
+		}
+	}
 	defer r.leaveRoom()
 	leaving := false
 	for {
@@ -524,6 +587,7 @@ func (r *REPL) Loop(first string, images []string) error {
 		if first != "" {
 			line, first = first, ""
 			fmt.Fprintln(r.Out, r.cyan("› ")+line)
+			r.col = 0
 		} else {
 			var err error
 			line, err = r.readLine(r.cyan("› "))
@@ -731,6 +795,7 @@ func (r *REPL) turn(msg llm.Message) {
 	fmt.Fprintln(r.Out)
 	r.mu.Lock()
 	r.busy, r.since, r.doing = true, start, "waiting for the model"
+	r.cancelTurn = cancel
 	r.mu.Unlock()
 	go func() {
 		tick := time.NewTicker(120 * time.Millisecond)
@@ -741,18 +806,23 @@ func (r *REPL) turn(msg llm.Message) {
 				return
 			case <-tick.C:
 				r.mu.Lock()
+				if r.bar != nil {
+					r.bar.draw()
+				}
 				r.status()
 				r.mu.Unlock()
 			}
 		}
 	}()
-	go r.listen(done)
+	if r.bar == nil {
+		go r.listen(done) // the bar reads the keyboard itself
+	}
 	_, err := r.A.Run(ctx, msg)
 	close(done)
 	signal.Stop(sig)
 	cancel()
 	r.mu.Lock()
-	r.busy = false
+	r.busy, r.cancelTurn = false, nil
 	r.unstatus()
 	r.endThink()
 	if r.md != nil {
@@ -775,6 +845,12 @@ func (r *REPL) turn(msg llm.Message) {
 	}
 	fmt.Fprintln(r.Out, r.dim(status))
 	fmt.Fprintln(r.Out)
+	r.mu.Lock()
+	r.col = 0
+	if r.bar != nil {
+		r.bar.draw()
+	}
+	r.mu.Unlock()
 }
 
 func kilo(n int) string {
@@ -787,6 +863,7 @@ func kilo(n int) string {
 // shell runs the user's own command and shows it to the model next turn.
 func (r *REPL) shell(command string) {
 	if command == "" {
+		r.ownShell()
 		return
 	}
 	cmd := exec.Command("bash", "-c", command)
@@ -798,6 +875,45 @@ func (r *REPL) shell(command string) {
 	}
 	fmt.Fprintln(r.Out, text)
 	r.A.Messages = append(r.A.Messages, llm.Message{Role: "user", Content: "[I ran this myself: `" + command + "`]\n" + tools.Clip(text, 20000)})
+}
+
+// ownShell hands the terminal to the person's own shell, in the chat's
+// folder, until they leave it. Nothing typed there goes to the model.
+func (r *REPL) ownShell() {
+	if !r.tty {
+		fmt.Fprintln(r.Out, r.dim("A shell needs a terminal. Use !command."))
+		return
+	}
+	sh := os.Getenv("SHELL")
+	if sh == "" {
+		sh = "bash"
+	}
+	hadBar := r.bar != nil
+	var hist []string
+	if hadBar {
+		hist = r.bar.hist
+	}
+	r.stopBar()
+	fmt.Println(r.dim("Your own shell, in " + r.A.Env.Cwd() + ". The model sees nothing here. Type exit to come back."))
+	cmd := exec.Command(sh)
+	cmd.Dir = r.A.Env.Cwd()
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmd.Env = append(os.Environ(), "STUDIO_CLI_SHELL=1")
+	err := cmd.Run()
+	if hadBar {
+		if e := r.startBar(); e != nil {
+			fmt.Fprintln(r.Out, r.dim(e.Error()))
+		} else {
+			r.bar.hist, r.bar.hpos = hist, len(hist)
+		}
+	}
+	if err != nil {
+		if _, exited := err.(*exec.ExitError); !exited {
+			fmt.Fprintln(r.Out, r.red("The shell did not start: "+err.Error()))
+			return
+		}
+	}
+	fmt.Fprintln(r.Out, r.dim("Back in the chat."))
 }
 
 // customCommand finds /name in the command folders (Markdown files; $ARGUMENTS is filled in).
@@ -831,6 +947,9 @@ func (r *REPL) customCommand(name, args string) (string, bool) {
 const helpText = `Commands
   /help               this list
   /new, /clear        start a new chat
+  /settings           a menu: model servers and keys, default model, MCP servers, skills, theme
+  /assistant [words]  Hermes Studio's overall coordinator: status, or words it passes to the project that fits
+  !command            run it yourself (the model sees the output)   ! alone  your own shell until you type exit
   /model [name]       show or change the model   /models  list the server's models
   /mode [ask|edits|lite|full|plan]   what needs your Yes
   /trust              the auditor flagged something and you checked it: stop asking before every change
@@ -853,8 +972,11 @@ const helpText = `Commands
   /exit               leave
 Also
   !command            run a shell command yourself; the model sees the output
-  line ending in \    carry on typing on the next line
-  Ctrl-C              stop the reply; twice at the prompt leaves
+  line ending in \    carry on typing on the next line (also Alt+Enter or Ctrl-J)
+  Ctrl-C or Esc       stop the reply; Ctrl-C twice at the prompt leaves
+  /  @                the menu under the text bar: commands and their options, files. Up/Down pick, Tab fills in, Enter runs
+  Ctrl-T              thinking shown: off, lite, full       Shift+Tab   mode: plan, ask, edits, lite
+  while it works      type and press Enter: the model gets it at its next step
   /<name> [words]     your own commands: Markdown files in .studio/commands or ~/.studio-cli/commands`
 
 // command handles a slash command. It returns text to send to the model (or ""), and whether to quit.
@@ -868,6 +990,28 @@ func (r *REPL) command(line string) (string, bool) {
 		return "", true
 	case "help", "?":
 		say("%s", helpText)
+	case "assistant", "assisstant", "asst":
+		// Hermes Studio's overall coordinator (All projects): it sorts your words to the project that fits.
+		if a.Studio == nil {
+			say("%s", r.red("/assistant talks to Hermes Studio, and no Studio is linked. Set STUDIO_URL and STUDIO_TOKEN, then start Studio-cli again."))
+			break
+		}
+		if rest == "" {
+			rest = "status"
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		reply, err := a.Studio.Overall(ctx, rest)
+		cancel()
+		if err != nil {
+			say("%s", r.red(err.Error()))
+			break
+		}
+		say("%s %s", r.gold("●"), r.bold("Studio's assistant"))
+		for _, l := range strings.Split(strings.TrimSpace(reply), "\n") {
+			say("  %s", l)
+		}
+	case "settings", "setup", "config":
+		say("The settings menu needs the text bar, which is off here. Run `studio-cli setup` in a shell, or edit %s.", a.Cfg.Path)
 	case "new", "clear":
 		a.Reset()
 		say("%s", r.dim("New chat."))
@@ -1020,7 +1164,7 @@ func (r *REPL) command(line string) (string, bool) {
 	case "thinking":
 		switch rest {
 		case "":
-			say("Thinking shown: %s  (off: none · lite: the first lines · full: all of it). Thinking level sent to the model: /effort.", r.think)
+			say("Thinking shown: %s  (off: none · lite: one line · full: all of it). Thinking level sent to the model: /effort.", r.think)
 		case "off", "lite", "full":
 			r.think = rest
 			a.Cfg.Thinking = rest

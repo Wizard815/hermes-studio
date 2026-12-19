@@ -224,6 +224,21 @@ describe('TestLite_overall', () => {
     expect(games.coordinatorSessionId).toBeTruthy()
   })
 
+  it('answers a message from outside its chat (Studio-cli /assistant) and says no when switched off', async () => {
+    const fake = fakeRuntime()
+    const svc = service(fake, null, [], [])
+    await svc.create({ name: 'Games', folder: '/srv/games', instructions: 'Godot platformer and puzzle games', coordinatorMode: 'lite' })
+    await svc.create({ name: 'Homelab', folder: '/srv/homelab', instructions: 'Unraid containers, backups and docker' })
+    expect((await svc.overallAsk('status')).reply).toContain('- Games (lite)')
+    expect((await svc.overallAsk('  add a new puzzle level to the godot game ')).reply).toContain('Games → Started a new thread')
+    await expect(svc.overallAsk('   ')).rejects.toMatchObject({ status: 400 })
+    await expect(svc.overallAsk({ text: 'status' })).rejects.toMatchObject({ status: 400 })
+    await expect(svc.overallAsk('x'.repeat(8001))).rejects.toMatchObject({ status: 400 })
+    saveCoordination({ overall: false })
+    await expect(svc.overallAsk('status')).rejects.toMatchObject({ status: 409 })
+    saveCoordination({ overall: true })
+  })
+
   it('can be switched off, and so can Boards', async () => {
     const svc = service()
     expect(readCoordination()).toMatchObject({ overall: true, boards: true })

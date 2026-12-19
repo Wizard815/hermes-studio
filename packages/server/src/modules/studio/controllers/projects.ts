@@ -242,3 +242,11 @@ export async function saveCoordinationSettings(ctx: Context) {
 export async function overallChat(ctx: Context) {
   try { ctx.body = await projectService().overallChat(ctx.state.user?.id ?? null) } catch (error) { fail(ctx, error) }
 }
+
+/** One message for the overall coordinator from outside its chat (Studio-cli's /assistant); the answer comes back. */
+export async function overallAsk(ctx: Context) {
+  try {
+    const user = ctx.state.user
+    ctx.body = await projectService().overallAsk(body(ctx).text, user ? { id: user.id ?? null, role: user.role ?? null } : null)
+  } catch (error) { fail(ctx, error) }
+}

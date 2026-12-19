@@ -185,7 +185,7 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 	if cfg.Guard.URL != "" {
 		a.Shield = &guard.Shield{URL: cfg.Guard.URL, Threshold: cfg.Guard.Threshold}
 		if cfg.Guard.KeyEnv != "" {
-			a.Shield.Key = os.Getenv(cfg.Guard.KeyEnv)
+			a.Shield.Key = config.Getenv(cfg.Guard.KeyEnv)
 		}
 	}
 	first, backup, err := MCPSources(ctx, cfg)
@@ -231,6 +231,32 @@ func (a *Agent) ConnectMCP(ctx context.Context, servers map[string]config.MCPSer
 		if s.From == "Studio" {
 			a.MCPFrom[name] = "Studio"
 		}
+	}
+}
+
+// UseProvider points the chat at the model server the settings name now.
+func (a *Agent) UseProvider() error {
+	p, key, _, err := a.Cfg.Active()
+	if err != nil {
+		return err
+	}
+	headers := map[string]string{}
+	for k, v := range p.Headers {
+		headers[k] = config.Expand(v)
+	}
+	if a.Cfg.Priority != "" {
+		headers["X-Argos-Priority"] = a.Cfg.Priority
+	}
+	a.Client = &llm.Client{BaseURL: p.BaseURL, Key: key, Headers: headers}
+	return nil
+}
+
+// DropMCP closes one MCP server for this chat.
+func (a *Agent) DropMCP(name string) {
+	if c := a.MCP[name]; c != nil {
+		c.Close()
+		delete(a.MCP, name)
+		delete(a.MCPFrom, name)
 	}
 }
 

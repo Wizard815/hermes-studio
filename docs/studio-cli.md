@@ -63,7 +63,7 @@ In the chat:
 | `/mode ask\|edits\|lite\|full\|plan` | what needs your Yes (below) |
 | `/trust` | the auditor flagged something and you checked it: stop asking before every change |
 | `/tools`, `/mcp`, `/skills` | what the model has |
-| `/thinking off\|lite\|full` | how much of the model's thinking you see: none, the first lines (default), all of it |
+| `/thinking off\|lite\|full` | how much of the model's thinking you see: none, one line (default), all of it. Ctrl-T steps through them |
 | `/effort low\|medium\|high\|max` | how hard the model thinks (`reasoning_effort`); `off` sends nothing. Also `minimal`, `xhigh`. A server that doesn't know a level says so |
 | `/compact at 70` | shorten the chat by itself at 70% full (50 to 95; default 80) |
 | `/coordinator on\|off` | may chats on this PC read and ask each other |
@@ -81,16 +81,130 @@ In the chat:
 | a line ending in `\` | carry on typing on the next line |
 | type a line and Enter while it works | the model gets it at its next step, between tool calls. No need to stop the reply |
 
+### The text bar
+
+The bottom of the terminal is yours: a rule, the line you type on, and a
+footer. The chat scrolls above it, and your terminal's own scrollback still
+holds all of it.
+
+```text
+── / commands · @ files · ! shell · Tab completes ─────────────────────────
+› /th
+▸ /thinking  how much of the model's thinking you see: off, lite, full
+  /theme  colours
+ ━━━─────┊─ 31% of 64.0k · shortens at 80% · gemma-4-26b · mode ask · auditor on · thinking lite
+```
+
+- **`/` opens the list of commands**, with your own commands from
+  `.studio/commands` and `~/.studio-cli/commands`. Typing narrows it: names
+  that start with what you typed come first, then names that hold it.
+- **After a command and a space, its options show**: the modes after
+  `/mode`, `off lite full` after `/thinking`, the themes, the effort levels,
+  the server's models after `/model`, saved chats after `/resume`.
+- **`@` opens files and folders** in your folder. `/cd` offers folders,
+  `/file` offers files.
+- **A file name pops the list too.** Type `notes.t` in a sentence and the
+  files that start with it show; Tab fills the name in. Without `@` the file
+  is not attached: the model gets the name and reads it itself.
+- **The folder the model works in** is at the right end of the rule. `/cd`
+  changes it.
+- **Keys in the menu:** Up and Down pick a row, Tab puts it on the line,
+  Enter sends it, Esc closes the menu. Enter on a file list sends your line as
+  you typed it.
+- **The footer** shows a line that fills as the context fills. The `┊` mark
+  is where the chat shortens itself (`/compact at N` moves it). The words
+  beside it say `shortens at 80%`, then `shortens soon` in red from ten points
+  before, then `just shortened` for two minutes after. Then the model, the
+  mode, the auditor (`off`, `on`, or `careful (/trust)` after it flagged
+  something) and how much thinking you see. A narrow window drops pieces from
+  the right.
+- **Other keys:** Esc or Ctrl-C stops a reply. Ctrl-T steps the thinking
+  shown through off, lite and full. Shift+Tab steps the mode through plan,
+  ask, edits and lite; `full` is never one key away, type `/mode full`.
+  Alt+Enter, Ctrl-J or a `\` at the end of the line starts a new line. Up and
+  Down on an empty menu go through what you sent before. A paste keeps its
+  line breaks and is not sent until you press Enter.
+- **Off switch:** `"bar": false` in the settings or `STUDIO_CLI_BAR=off`
+  gives the old prompt back. The bar is also off when the output is not a
+  terminal, when `TERM=dumb`, and in a window under 13 rows or 30 columns.
+
+What goes wrong:
+
+- **Windows:** not tried, so it is off there. `"bar": true` or
+  `STUDIO_CLI_BAR=on` turns it on.
+- **Resizing the window** rolls what is on the screen up into the scrollback
+  and starts from a clean screen. The old bar's lines can be left in the
+  scrollback.
+- **Wide characters** (CJK, some emoji) put the cursor a column off while you
+  type them. The line that is sent is right.
+- **tmux and screen:** it uses the terminal's scroll region, which both
+  support. Not tried inside either yet.
+
+### Settings menu (`/settings`)
+
+`/settings` opens a menu in the text bar. Up and Down move, Enter picks, Esc
+goes back a page, and typing narrows a long list. What you change is saved at
+once and this chat uses it at once.
+
+| Page | What you can do |
+| --- | --- |
+| Model servers | see every server and which is in use; add one (name, address, key); switch to another; change its address or key; remove it |
+| Default model | pick from the server's own list (type to narrow 400 models to three), or type a name |
+| MCP servers | see which are on, off or not answering and how many tools each gives; add one by address or by the command that starts it, with a key; turn one on or off; remove it |
+| Skills | see the packs, add one from a git address or a folder, remove one |
+| Theme, Thinking shown, Mode at start, Chat shortens at | Enter steps to the next value |
+
+**Keys.** A key field hides what you type. Paste the key, or type the NAME
+of an environment variable that holds it. A pasted key goes into
+`~/.studio-cli/keys.env`, which only you can read. `config.json` holds the
+key's name, never the key. A saved key is not put into the environment, so
+the model's bash does not inherit it, and a command that reads `keys.env` is
+asked about in every mode.
+
+What goes wrong:
+
+- **"STUDIO_CLI_BASE_URL is set"**: a server from the environment wins when a
+  new chat starts. Unset the variable to make the menu's pick stick.
+- **An MCP server "did not answer"**: it is saved anyway. Open it and pick
+  Try again, or fix its address.
+- **`/settings` while the model works** does nothing: it waits like every
+  command. Press Esc to stop the reply first.
+- **Without the text bar** there is no menu. Run `studio-cli setup` or edit
+  `config.json`.
+- **Mode `full`** is not in the menu on purpose. Type `/mode full`.
+
+### Your own shell (`!`)
+
+- `!ls -la` runs one command in the model's folder. You see the output and so
+  does the model, on its next turn.
+- `!` alone hands the terminal to your own shell in that folder. Run anything,
+  full-screen programs too. The model sees none of it. `exit` brings the chat
+  back.
+
+### Studio's assistant (`/assistant`)
+
+With a Studio link (`STUDIO_URL`, `STUDIO_TOKEN`), `/assistant` talks to
+Hermes Studio's overall coordinator, the one behind **All projects**:
+
+- `/assistant` or `/assistant status`: every project and what needs you.
+- `/assistant fix the backup job on unraid`: it passes your words to the
+  project that fits, and says which.
+- `/assistant @games add a level`: straight to that project.
+
+It needs a super admin's token, and the overall coordinator switched on in
+Studio (Projects → Coordination). An older Studio answers "too old for
+/assistant". This is your own command: the model cannot use it. From a shell:
+`studio-cli studio assistant "status"`.
+
 ### While it works
 
-- **A status line** sits under the output while the model is quiet: what it is
-  doing (waiting, thinking, running bash), for how long, and how full the
-  context is. It is only ever drawn on an empty line and wiped before the next
-  output.
+- **The rule above the text bar** says what the model is doing (waiting,
+  thinking, running bash) and for how long. Without the bar, a status line
+  sits under the output instead.
 - **Type while it works.** A line you type and send goes to the model at its
-  next step. What you type shows up wherever the cursor is, sometimes in the
-  middle of the output; the model still gets the whole line. `/commands` wait
-  until the reply is done. Not on Windows.
+  next step. `/commands` wait until the reply is done. Without the bar, what
+  you type shows up wherever the cursor is, sometimes in the middle of the
+  output; the model still gets the whole line.
 - **Background jobs wake the model.** When a `bash` job started with
   `background: true` ends by itself, the model is told (exit code, time, last
   15 lines), in the middle of a reply or at a prompt you have not typed at.
@@ -133,6 +247,21 @@ the terminal. What happens depends on the kind:
   Delete it when you are done; add it to `.gitignore` in a repo.
 
 ## Tools
+
+**How a bash call looks.** The model says in a few plain words what a command
+is for, and that is the headline. The command itself sits under it, dim and
+cut to one line:
+
+```text
+● List the files in docs
+  $ ls -la docs; echo ==; cat docs/plan.md
+  total 8
+  …
+```
+
+A model that leaves the words out gets the headline `bash`. The question
+before a command that needs your Yes always shows the whole command, never
+only the words.
 
 Bash is the main tool. The others are small helpers.
 
@@ -931,6 +1060,8 @@ holds `sessions/` and `skills/`):
   `medium`, `high`, `xhigh`, `max`); empty sends nothing. `/effort` changes it
   for one chat, `STUDIO_CLI_EFFORT` for one run.
 - `thinking`: `off`, `lite` or `full`: how much thinking the screen shows.
+- `bar`: `false` turns the text bar off, `true` turns it on where it is off
+  by default (Windows). `STUDIO_CLI_BAR=on|off` does the same for one run.
 - `compact_at`: how full the context gets, in percent, before the chat is
   shortened (50 to 95).
 - `theme`: one of twelve. `default` (your terminal's own colours), `light`
@@ -1000,8 +1131,9 @@ holds `sessions/` and `skills/`):
 - In Studio: a settings page for the Studio-cli agent (today the plugin's two
   settings), house add-ons for a chat on a Studio model, and Studio's clean
   room around it.
-- Parallel tool calls. A split screen, so what you type while it works
-  doesn't land in the middle of the output.
+- Parallel tool calls.
+- In the text bar: a model picker on a key, opening long tool output again
+  (it is cut after a few lines), an editor for long messages, mouse clicks.
 - Project hooks (with a trust question), a `/hooks` command.
 - A switch on Studio's MCP page for the gateway (today it is the settings
   route), and picking a Studio profile from Studio-cli (it uses the active one).
@@ -1071,7 +1203,7 @@ level column). Three more runs on `qwen/qwen4-35b-a3b`:
 
 ## Where the ideas came from
 
-0.3 took ideas, not code, from other harnesses. Each part was written new in
+0.3 and later took ideas, not code, from other harnesses. Each part was written new in
 Go for this program.
 
 | Part | Idea from | Licence there |
@@ -1080,6 +1212,7 @@ Go for this program.
 | the loop cutter | [Word Salad Chopper](https://github.com/wenyaxie023/WordSaladChopper) (the paper's idea; ours compares text only) | MIT |
 | hooks as programs in `hooks.d/<stage>/` | [wedow/harness](https://github.com/wedow/harness) | MIT |
 | the meter line, `forget` | [freehand](https://github.com/mlwood-dev/freehand) | MIT |
+| the text bar: `/` and `@` menus, the footer, Esc stops, Ctrl-T, Shift+Tab, a line typed while it works steers the reply | [pi](https://github.com/earendil-works/pi) | MIT |
 | skill packs | [superpowers](https://github.com/obra/superpowers), [anthropics/skills](https://github.com/anthropics/skills) (installed by you, not shipped) | MIT; Apache-2.0 and per-skill |
 
 **An hour of test-and-fix rounds, 2026-12-13.** Fourteen rounds, about 235 runs,
