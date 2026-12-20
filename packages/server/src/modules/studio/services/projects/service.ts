@@ -1546,14 +1546,22 @@ export class ProjectService {
     // but an ask or a question is acted on; those go to Full with Lite's picks, or, while Argos
     // is busy, to the project's Lite (its small model or ranker).
     const first = await copWithRanker(text, docs, env ?? process.env, fetcher ?? fetch, this.liteLast(project), this.now()) ?? wordMove()
-    if (first.move !== 'ask' && first.move !== 'full') return doMove(first, 'auto', true)
+    // Code acts alone only where it is safest: status, small talk, ideas, and a send the words
+    // are sure of. Everything else is Full's (on the replay: 24 wrong sends of 792, Lite alone 38).
+    const top = wordScores(text, docs)[0]
+    // (word scores stay small with few threads: there, a send from the word rules counts as sure)
+    const sure = first.move === 'send' && (docs.length <= 5 || (top?.id === first.id && top.score >= rankerCopRules(env ?? process.env).sure))
+    if (['status', 'none', 'idea', 'chat'].includes(first.move) || sure) return doMove(first, 'auto', true)
     if (await this.argosBusy(project) || from !== 'person') return lite()
     const picks = (first.move === 'ask' ? first.ids || [] : wordScores(text, docs).slice(0, 3).map(item => item.id))
       .map(id => view.threads.find(thread => thread.id === id)).filter(Boolean).map(thread => `${thread!.id} (${thread!.title})`)
     await this.liteLog(project.id, `Auto handed the person's message to Full: ${text.slice(0, 120)}`)
+    const read = this.liteRead(project, text)
     return { hint: first.move === 'ask'
       ? `Auto: the word rules could not tell where the person's last message goes${picks.length ? `; likely threads: ${picks.join(', ')}` : ''}. Decide yourself: message one, start a thread, or answer. If you can't tell either, ask the person with numbered choices.`
-      : `Auto: the word rules read the person's last message as a question for you, not a thread${picks.length ? ` (closest threads: ${picks.join(', ')})` : ''}. Answer it, or message a thread if it is about one.` }
+      : first.move === 'full'
+        ? `Auto: the word rules read the person's last message as a question for you, not a thread${picks.length ? ` (closest threads: ${picks.join(', ')})` : ''}. Answer it, or message a thread if it is about one.`
+        : `Auto: handed to you to decide. ${read || ''} If you can't tell where it goes, ask the person with numbered choices.`.trim() }
   }
 
   private async liteIdea(project: Project, text: string, from: string, title: string): Promise<string> {

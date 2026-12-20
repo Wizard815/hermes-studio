@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { askPicks, checkMove, copPrecheck, wordScores, copWithModel, copWithRanker, decide, rankerCopRules, rankerMove, scoreDocs, isChatter, looksLikeTask, looksLikeWork, type CopMove, type LiteDoc, type LiteLast } from '../../packages/server/src/modules/studio/services/projects/lite'
+import { askPicks, sharesWords, checkMove, copPrecheck, wordScores, copWithModel, copWithRanker, decide, rankerCopRules, rankerMove, scoreDocs, isChatter, looksLikeTask, looksLikeWork, type CopMove, type LiteDoc, type LiteLast } from '../../packages/server/src/modules/studio/services/projects/lite'
 
 // Replay of a real project's coordinator traffic (fixtures/lite-homelab-replay.json: 74 of the
 // person's messages from the HomeLab-Projects project, with what its coordinator really did).
@@ -57,12 +57,37 @@ function outcome(move: CopMove): Outcome {
  * message went, and the message, and names one move. The real Full has tools and the whole chat;
  * this is the routing part only. `guesses`: Auto's word guesses when Simple was not sure.
  */
+/** The chat so far for Full: the person's recent messages and where each went (reset per router). */
+let history: string[] = []
+
+/**
+ * Code check on Full's sends (Lite's rules as a second opinion): Full's send stands when Lite's
+ * word rules (with the check ranker) agree, when it continues the last thread, or when it shares
+ * a word with the thread and Lite has no other send. Otherwise Full asks, naming both.
+ */
+async function gateFull(got: Outcome, text: string, docs: LiteDoc[], last: LiteLast | null, now: number): Promise<Outcome> {
+  if (got.kind !== 'route') return got
+  const check = { STUDIO_LITE_RANKER_CHECK_MODEL: process.env.LIVE_CHECK_MODEL || '', STUDIO_LITE_RANKER_CHECK_URL: process.env.LIVE_CHECK_URL || '', STUDIO_LITE_RANKER_TIMEOUT_MS: process.env.LIVE_RANKER_TIMEOUT_MS || '30000' }
+  const lite = await checkMove(text, docs, rankerMove(text, docs, wordScores(text, docs), rankerCopRules({}), last, now), check, fetcher, last, now)
+  if (lite.move === 'send' && lite.id === got.id) return got
+  if (lite.move === 'send') return { kind: 'ask', ids: [got.id, lite.id] }
+  if (process.env.LIVE_GATE === 'loose') {
+    if (got.id === last?.id) return got
+    if (sharesWords(text, docs.find(doc => doc.id === got.id))) return got
+  } else if (lite.move === 'ask' && lite.ids?.includes(got.id)) {
+    // Strict: Full only breaks Lite's ties (a pick Lite offered itself).
+    return got
+  }
+  return { kind: 'ask', ids: [got.id, ...(lite.move === 'ask' ? lite.ids || [] : [])].filter((id, index, all) => all.indexOf(id) === index).slice(0, 3) }
+}
+
 async function fullRoute(model: string, text: string, docs: LiteDoc[], last: LiteLast | null, now: number, guesses: string[] = [], read = ''): Promise<Outcome> {
   const list = docs.map(doc => `${doc.id} · ${doc.title} · ${doc.text.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')
   const lastLine = last && docs.some(doc => doc.id === last.id) ? `Your last move: sent the person's previous message to ${last.id} (${docs.find(doc => doc.id === last.id)!.title}), ${Math.round((now - last.at) / 60000)} min ago.` : 'No message was sent to a thread recently.'
   const system = 'You are the coordinator of a project. Each piece of work runs in its own thread. For each message from the person you pick one move:\nSEND <thread id> — it adds to, answers, or steers that open thread\nNEW — new work that needs its own thread\nANSWER — a question or chat you answer yourself (no thread needed)\nSTATUS — the person asks how the work is going\n' + (process.env.LIVE_FULL_OLD ? '' : 'ASK <thread id> <thread id> — you can\'t tell where it goes: ask the person, naming the likely threads\nRoute carefully. A short message right after one you sent to a thread usually continues that thread. When a message could go to more than one thread, or you can\'t tell whether it is new work, ASK instead of guessing. A wrong send costs more than a question.\n') + 'Answer with the move only, one line.'
-  const user = `Open threads (id · title · brief):\n${list}\n\n${lastLine}${guesses.length ? `\nWord matching guessed: ${guesses.join(', ')} (not sure).` : ''}${read ? `\n${read}` : ''}\n\nThe person's message:\n${text.slice(0, 1500)}`
-  const res = await fetcher(`${OR}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, max_tokens: 20, temperature: 0, reasoning: { enabled: false }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) })
+  const chat = history.length && process.env.LIVE_FULL_CHAT ? `The chat so far (newest last):\n${history.slice(-6).join('\n')}\n\n` : ''
+  const user = `Open threads (id · title · brief):\n${list}\n\n${chat}${lastLine}${guesses.length ? `\nWord matching guessed: ${guesses.join(', ')} (not sure).` : ''}${read ? `\n${read}` : ''}\n\nThe person's message:\n${text.slice(0, 1500)}`
+  const res = await fetcher(`${OR}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, ...(process.env.LIVE_FULL_THINK ? { max_tokens: 2000, reasoning: { effort: process.env.LIVE_FULL_THINK } } : { max_tokens: 20, reasoning: { enabled: false } }), temperature: 0, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) })
   const body = await res.json() as any
   if (!res.ok) throw new Error(`${model}: ${res.status} ${JSON.stringify(body).slice(0, 200)}`)
   const said = String(body?.choices?.[0]?.message?.content || '').trim()
@@ -91,6 +116,7 @@ function liteRead(text: string, docs: LiteDoc[], last: LiteLast | null, now: num
 
 async function route(router: string, text: string, docs: LiteDoc[], last: LiteLast | null, now: number): Promise<Outcome> {
   // Full mode runs no checks in code: the model sees every message.
+  if (router.startsWith('fullg:')) return gateFull(await fullRoute(router.slice(6), text, docs, last, now, [], liteRead(text, docs, last, now)), text, docs, last, now)
   if (router.startsWith('full:')) return fullRoute(router.slice(5), text, docs, last, now, [], process.env.LIVE_FULL_OLD ? '' : liteRead(text, docs, last, now))
   if (isChatter(text) && !copPrecheck(text)) return { kind: 'none' }
   const pre = copPrecheck(text, [])
@@ -99,15 +125,22 @@ async function route(router: string, text: string, docs: LiteDoc[], last: LiteLa
   if (pre?.kind === 'status') return { kind: 'status' }
   if (pre?.kind === 'new') return { kind: 'new' }
   if (pre?.kind === 'idea') return { kind: 'idea' }
-  if (router.startsWith('auto:')) {
+  if (router.startsWith('autog:') || router.startsWith('auto:') || router.startsWith('autof:')) {
+    const gated = router.startsWith('autog:')
+    const sureOnly = router.startsWith('autof:')
+    const model = router.slice(router.indexOf(':') + 1)
     // Auto: the word rules first; a sure move is acted on. Ask or a question: Full (Argos idle) with their picks.
     // Lite first (word rules plus the check ranker when set); every move but ask and question is acted on.
     const check = { STUDIO_LITE_RANKER_CHECK_MODEL: process.env.LIVE_CHECK_MODEL || '', STUDIO_LITE_RANKER_CHECK_URL: process.env.LIVE_CHECK_URL || '', STUDIO_LITE_RANKER_TIMEOUT_MS: process.env.LIVE_RANKER_TIMEOUT_MS || '30000' }
     const first = await checkMove(text, docs, rankerMove(text, docs, wordScores(text, docs), rankerCopRules({}), last, now), check, fetcher, last, now)
-    if (first.move !== 'ask' && first.move !== 'full') return outcome(first)
+    // autof: acts alone only on status, small talk and ideas, and on sends the words are sure of.
+    const top = wordScores(text, docs)[0]
+    const sure = first.move === 'send' && top?.id === first.id && top.score >= rankerCopRules({}).sure
+    if (sureOnly ? (['status', 'none', 'idea', 'chat'].includes(first.move) || sure) : (first.move !== 'ask' && first.move !== 'full')) return outcome(first)
     const ids = first.move === 'ask' ? first.ids || [] : wordScores(text, docs).slice(0, 3).map(item => item.id)
     const guesses = ids.map(id => `${id} (${docs.find(doc => doc.id === id)?.title})`)
-    return fullRoute(router.slice(5), text, docs, last, now, first.move === 'ask' ? guesses : [], liteRead(text, docs, last, now))
+    const full = await fullRoute(model, text, docs, last, now, first.move === 'ask' ? guesses : [], liteRead(text, docs, last, now))
+    return gated ? gateFull(full, text, docs, last, now) : full
   }
   // Simple: the same word rules as Lite, no ranker and no check.
   if (router === 'simple') return outcome(rankerMove(text, docs, wordScores(text, docs), rankerCopRules({}), last, now))
@@ -151,7 +184,7 @@ const right = (item: Item, got: Outcome) => item.want === 'route'
 
 describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project replay', () => {
   it('routes the replay', async () => {
-    const routers = [...(process.env.LIVE_SKIP_SIMPLE ? [] : ['simple', 'simple-old']), ...(process.env.LIVE_FULL || '').split(',').filter(Boolean).flatMap(model => [`full:${model}`, `auto:${model}`]), ...(process.env.LIVE_LOGIC || '').split(',').filter(Boolean).map(k => `logic:${k}`), ...RANKERS.map(model => `ranker:${model}`), ...COPS.map(model => `cop:${model}`)]
+    const routers = [...(process.env.LIVE_SKIP_SIMPLE ? [] : ['simple', 'simple-old']), ...(process.env.LIVE_FULL || '').split(',').filter(Boolean).flatMap(model => (process.env.LIVE_FULL_KINDS || 'full,auto').split(',').map(kind => `${kind}:${model}`)), ...(process.env.LIVE_LOGIC || '').split(',').filter(Boolean).map(k => `logic:${k}`), ...RANKERS.map(model => `ranker:${model}`), ...COPS.map(model => `cop:${model}`)]
     const total = fixture.items.length
     const from = Number(process.env.LIVE_SCORE_FROM || 0)
     const scored = total - from
@@ -164,6 +197,7 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
       let last: LiteLast | null = null
       // A thread a message started is open for the next message, even within the same minute.
       const opened = new Set<string>()
+      history = []
       let good = 0
       let wrong = 0
       let safe = 0
@@ -190,6 +224,11 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
             if (short && !ok && got.kind === 'route') shortWrong++
           }
           if (item.started) opened.add(item.started)
+          {
+            const name = (id?: string) => docs.find(doc => doc.id === id)?.title || id || ''
+            const went = got.kind === 'route' ? `sent to ${got.id} (${name(got.id)})` : got.kind === 'new' ? 'started a new thread' : got.kind === 'ask' ? 'asked which thread' : got.kind === 'full' ? 'answered in the chat' : got.kind
+            history.push(`- person: ${item.t.replace(/\s+/g, ' ').slice(0, 160)} → you ${went}`)
+          }
           const target = got.kind === 'route' ? got.id : got.kind === 'new' ? item.started || '' : ''
           if (target) {
             sent.set(target, [...(sent.get(target) || []), item.t])

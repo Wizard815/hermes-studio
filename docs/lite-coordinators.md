@@ -240,9 +240,10 @@ In every run, nothing was typed into a blocked thread and nothing was resolved.
 ## Auto
 
 Auto runs Lite's rules first (word scores, or the ranker when
-`STUDIO_LITE_RANKER_MODEL` is set, plus the check ranker). Every move but an
-ask or a question is acted on at once, with no model. When the rules would
-ask, or read the message as a question for the coordinator:
+`STUDIO_LITE_RANKER_MODEL` is set, plus the check ranker). Code acts alone
+only where it is safest: status, small talk, ideas, and a send the words are
+sure of (score at least `STUDIO_LITE_RANKER_SURE`, or any word-rule send in a
+project with 5 threads or fewer). Everything else:
 
 - **Argos is busy** (requests queued, a model loading, serving off, or the
   coordinator's model not loaded; `GET ARGOS_URL/api/schedule/status`, cached
@@ -256,8 +257,22 @@ Simple is now the same word rules with no ranker and no check (it asks with
 numbered choices). Full gets Lite's read of each message as a hint (a guess,
 never an order) and a rule to ask with numbered choices instead of guessing.
 
-Replay, 792 mixed real and rewritten messages (Full = qwen4-35b-a3b, routing
-only; Full's numbers move about ±15 between runs):
+Pick a Full model that asks. On the 792 mixed messages (routing only, Lite's
+read as a hint, the ask rule; numbers move about ±15 between runs):
+
+| Full model | Right | Asked, right pick offered | Wrong thread |
+| --- | --- | --- | --- |
+| gemma-4-26b-a4b | 306 | 178 | 24 |
+| qwen4-35b-a3b | 368 | 24 | 191 |
+| Lite alone, for scale | 305 | 95 | 38 |
+| Auto with gemma-4-26b-a4b | 280 | 196 | 24 |
+
+qwen4-35b-a3b almost never asks; it guesses. A code check on Full's sends
+(they stand only when Lite agrees or picks between Lite's own choices) cut its
+wrong sends to 59 but cost right ones; with gemma it isn't needed. Giving Full
+the recent chat (its own past moves) made it worse: it repeats them.
+
+Before this round (qwen4-35b-a3b, no ask rule, no Lite read):
 
 | Mode | Right before → after | Wrong thread before → after |
 | --- | --- | --- |
