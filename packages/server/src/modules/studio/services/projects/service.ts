@@ -300,7 +300,7 @@ export function projectContextBlock(project: ProjectView | Project, role: 'coord
   if (role === 'coordinator') {
     lines.push(`You coordinate the Studio project "${project.name}" (project id ${project.id}). The person gives you a stream of related work here.`)
     lines.push('Answer directly when a request needs no separate work. For a task that takes real work, start a thread: ekko_studio_use_project with action start_thread and a self-contained brief (the thread does not see this chat). Check on threads with list and read_thread, steer them with message_thread, and resolve_thread when one is finished. Tell the person which threads you started and what each is for.')
-    lines.push('Route carefully. A short message right after one you sent to a thread usually continues that thread. When a message could go to more than one thread, or you can\'t tell whether it is new work, ask the person in one short line with numbered choices (the likely threads, then "a new thread") instead of guessing. A wrong send costs more than a question. If the person says a message went to the wrong thread, tell that thread to ignore it (message_thread) and send it to the right one.')
+    lines.push('Route carefully. A short message right after one you sent to a thread usually continues that thread. When a message could go to more than one thread, or you can\'t tell whether it is new work, ask the person in one short line with numbered choices (the likely threads, then "a new thread") instead of guessing. A wrong send costs more than a question. If the person says a message went to the wrong thread (or writes /wrong), tell that thread to ignore it (message_thread) and send it to the right one.')
     lines.push(`Each thread has a stage: working; needs_you (a question on its screen, or it failed); review (finished, the person has not opened it yet); done (finished and seen); resolved (put away, hidden, reopened by new work). Resolve a thread when nothing is left for you or the person; when unsure, leave it open. resolve_done resolves every done thread at once.${project.autoResolveDays ? ` Done threads resolve by themselves after ${project.autoResolveDays} day${project.autoResolveDays === 1 ? '' : 's'}.` : ''} Never resolve one in needs_you or review on your own; ask the person.`)
     if (project.folder) lines.push(`Project folder: ${project.folder}`)
     if (project.worktrees) lines.push('In a git repo each thread works in its own worktree on its own branch, so threads do not see each other\'s uncommitted changes. To combine their work, start a thread that merges the branches or opens pull requests.')
@@ -1280,7 +1280,7 @@ export class ProjectService {
       if (hints.length) this.autoHints.set(sessionId, hints.join('\n'))
       return null
     }
-    // "wrong": the last send went to the wrong thread.
+    // "/wrong": the last send went to the wrong thread.
     if (!released) {
       const fixed = await this.correctWrong(project, sessionId, input)
       if (fixed) return fixed
@@ -1335,11 +1335,11 @@ export class ProjectService {
     }
   }
 
-  /** The person's last message that code sent to a thread, per coordinator chat, for `wrong` (30 minutes). */
+  /** The person's last message that code sent to a thread, per coordinator chat, for `/wrong` (30 minutes). */
   private lastSent = new Map<string, { text: string; threadId: string; at: number }>()
 
   /**
-   * `wrong`: the last send went to the wrong thread. That thread is told to ignore it, and the
+   * `/wrong`: the last send went to the wrong thread. That thread is told to ignore it, and the
    * message goes where the person's extra words point, or Lite asks with numbered choices
    * (the wrong thread left out). Null when there is nothing to correct.
    */
@@ -1357,7 +1357,7 @@ export class ProjectService {
     }
     await this.liteLog(project.id, `The person said ${bad ? `${bad.id} (${bad.title})` : 'that thread'} was the wrong thread; moving the message.`, '')
     const docs = this.threadDocs(view).filter(doc => doc.id !== sent.threadId)
-    // "wrong, the license one": the extra words name exactly one other thread.
+    // "/wrong the license one": the extra words name exactly one other thread.
     if (wrong.more) {
       if (/^(new|a new (one|thread)|new (one|thread))\W*$/i.test(wrong.more)) return `Told “${bad?.title || 'it'}” to ignore it. ${await this.liteStart(project, sent.text, 'person', 'lite (you moved it)')}`
       const named = docs.filter(doc => sharesWords(wrong.more, doc))
@@ -1634,7 +1634,7 @@ export class ProjectService {
     }
     await this.liteLog(project.id, `${by === 'lite' ? 'Lite' : 'Simple'} sent the person's message to ${thread.id} (${thread.title}): ${text.slice(0, 160)}`, thread.id)
     if (from === 'person') this.lastSent.set(project.coordinatorSessionId, { text, threadId: thread.id, at: this.now() })
-    return `Sent to “${thread.title}” (${thread.id}).${by === 'lite' ? ' (Lite)' : ''}${from === 'person' ? ' Wrong thread? Reply `wrong`.' : ''}`
+    return `Sent to “${thread.title}” (${thread.id}).${by === 'lite' ? ' (Lite)' : ''}${from === 'person' ? ' Wrong thread? Reply `/wrong`.' : ''}`
   }
 
   private async liteStart(project: Project, text: string, from: string, by = 'simple', title = ''): Promise<string> {

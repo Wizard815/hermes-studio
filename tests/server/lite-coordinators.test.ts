@@ -727,7 +727,7 @@ describe('TestLite_rankerCop', () => {
     expect(context).toContain('ask the person in one short line with numbered choices')
   })
 
-  it('wrong: the thread is told to ignore it, and the message moves where the person says or Lite asks', async () => {
+  it('/wrong: the thread is told to ignore it, and the message moves where the person says or Lite asks', async () => {
     const fake = fakeRuntime()
     const fetcher = (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch
     const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1' }, fetcher)
@@ -737,20 +737,23 @@ describe('TestLite_rankerCop', () => {
     const sid = project.coordinatorSessionId
     const sent = await svc.liteTurn(sid, 'the safari login test is red again')
     expect(sent).toContain(`(${login.id})`)
-    expect(sent).toContain('Wrong thread? Reply `wrong`.')
-    // "wrong, the herdr one": the old thread hears to ignore it, the herdr thread gets the message.
+    expect(sent).toContain('Wrong thread? Reply `/wrong`.')
+    // "/wrong the herdr one": the old thread hears to ignore it, the herdr thread gets the message.
     const before = fake.messages.length
-    const moved = await svc.liteTurn(sid, 'wrong, the herdr one')
+    const moved = await svc.liteTurn(sid, '/wrong the herdr one')
     expect(moved).toContain(`(${panes.id})`)
     expect(fake.messages.slice(before).some((item: any) => JSON.stringify(item).includes('Please ignore my last message'))).toBe(true)
-    // Plain "wrong": numbered choices without the wrong thread, then a number moves it.
+    // Plain "/wrong": numbered choices without the wrong thread, then a number moves it.
     expect(await svc.liteTurn(sid, 'the herdr panes upgrade needs a new layout')).toContain(`(${panes.id})`)
-    const asked = await svc.liteTurn(sid, 'wrong')
+    const asked = await svc.liteTurn(sid, '/wrong')
     expect(asked).toContain('Where should it go?')
     expect(asked).not.toMatch(/\d\. Upgrade herdr/)
     expect(await svc.liteTurn(sid, '1')).toContain(`(${login.id})`)
     // Nothing sent lately: "wrong" is just a message.
-    expect(wrongThread('wrong, it is the license one')).toEqual({ more: 'the license one' })
-    expect(wrongThread('the wrong colour on the panel')).toBeNull()
+    expect(wrongThread('/wrong it is the license one')).toEqual({ more: 'the license one' })
+    expect(wrongThread('/WRONG')).toEqual({ more: '' })
+    // Only the command: plain words never count as a correction.
+    expect(wrongThread('wrong, the herdr one')).toBeNull()
+    expect(wrongThread('wrong colour on the panel')).toBeNull()
   })
 })

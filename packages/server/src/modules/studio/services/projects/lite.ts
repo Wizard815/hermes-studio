@@ -196,6 +196,7 @@ export const LITE_HELP = [
   '- Write normally: it goes to the open thread whose words match best, or starts a new thread when none fits.',
   '- `@<thread id or number> text` sends it to that thread. `new: text` always starts a new thread.',
   '- `status` lists the threads. `resolve done` puts away the done ones.',
+  '- `/wrong` moves the last message Lite sent (add words to say where: `/wrong the license one`, `/wrong new`).',
   '- `/full` hands back to the big model, `/lite` a small decision model, `/simple` words only, `/auto` Lite\'s rules first and a model only when they would ask.',
 ].join('\n')
 
@@ -868,12 +869,12 @@ export function answerAsk(ask: LiteAsk | null | undefined, input: string, now = 
 }
 
 /**
- * "wrong", "not that one", "undo", "move it": the person says the last send went to the wrong
- * thread. Returns the extra words ("wrong, it's the license one" -> "it's the license one"), or
- * null when the message is not a correction.
+ * `/wrong`: the person says the last send went to the wrong thread. Only the command, so a
+ * message like "wrong colour on the panel" is never read as a correction. Returns the extra
+ * words ("/wrong the license one" -> "the license one"), or null.
  */
 export function wrongThread(input: string): { more: string } | null {
-  const m = String(input || '').trim().match(/^\W*(?:no[,.!\s]+)?(?:wrong(?: thread| one| place| chat)?|not (?:that|this|the right) (?:one|thread)|that'?s (?:the )?wrong(?: thread| one)?|undo(?: that)?|move (?:it|that)(?: to)?)\b[\s,.:;!-]*(.*)$/i)
+  const m = String(input || '').trim().match(/^\/wrong\b[\s,.:;!-]*([\s\S]*)$/i)
   if (!m) return null
   const more = m[1].replace(/^(it'?s|its|it is|that'?s|for|meant for|goes to|should go to|to)\s+/i, '').trim()
   return { more }
