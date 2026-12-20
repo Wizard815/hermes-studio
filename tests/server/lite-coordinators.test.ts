@@ -24,7 +24,7 @@ vi.mock('../../packages/server/src/modules/studio/public/sessions', () => ({
 
 import { ProjectStore } from '../../packages/server/src/modules/studio/services/projects/store'
 import { ProjectService, projectContextBlock, type ProjectRuntime } from '../../packages/server/src/modules/studio/services/projects/service'
-import { answerAsk, ASK_MS, wordScores, autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, rankWithArgos, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words, type LiteDoc } from '../../packages/server/src/modules/studio/services/projects/lite'
+import { answerAsk, ASK_MS, wrongThread, wordScores, autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, rankWithArgos, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words, type LiteDoc } from '../../packages/server/src/modules/studio/services/projects/lite'
 import { readCoordination, requireBoards, saveCoordination, setCoordinationPath } from '../../packages/server/src/modules/studio/services/projects/coordination'
 
 function fakeRuntime() {
@@ -725,5 +725,32 @@ describe('TestLite_rankerCop', () => {
     const context = await svc.contextFor(full.coordinatorSessionId)
     expect(context).toContain(`it continues ${panes.id}`)
     expect(context).toContain('ask the person in one short line with numbered choices')
+  })
+
+  it('wrong: the thread is told to ignore it, and the message moves where the person says or Lite asks', async () => {
+    const fake = fakeRuntime()
+    const fetcher = (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch
+    const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1' }, fetcher)
+    const project = await svc.create({ name: 'Moves', folder: '/srv/moves', coordinatorMode: 'lite', liteModel: 'ranker' })
+    const login = await svc.startThread(project.id, { brief: 'Fix the Safari login test' })
+    const panes = await svc.startThread(project.id, { brief: 'Upgrade herdr panes and the license file' })
+    const sid = project.coordinatorSessionId
+    const sent = await svc.liteTurn(sid, 'the safari login test is red again')
+    expect(sent).toContain(`(${login.id})`)
+    expect(sent).toContain('Wrong thread? Reply `wrong`.')
+    // "wrong, the herdr one": the old thread hears to ignore it, the herdr thread gets the message.
+    const before = fake.messages.length
+    const moved = await svc.liteTurn(sid, 'wrong, the herdr one')
+    expect(moved).toContain(`(${panes.id})`)
+    expect(fake.messages.slice(before).some((item: any) => JSON.stringify(item).includes('Please ignore my last message'))).toBe(true)
+    // Plain "wrong": numbered choices without the wrong thread, then a number moves it.
+    expect(await svc.liteTurn(sid, 'the herdr panes upgrade needs a new layout')).toContain(`(${panes.id})`)
+    const asked = await svc.liteTurn(sid, 'wrong')
+    expect(asked).toContain('Where should it go?')
+    expect(asked).not.toMatch(/\d\. Upgrade herdr/)
+    expect(await svc.liteTurn(sid, '1')).toContain(`(${login.id})`)
+    // Nothing sent lately: "wrong" is just a message.
+    expect(wrongThread('wrong, it is the license one')).toEqual({ more: 'the license one' })
+    expect(wrongThread('the wrong colour on the panel')).toBeNull()
   })
 })

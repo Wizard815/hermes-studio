@@ -386,6 +386,15 @@ Run it: `LIVE_RANKER=1 LIVE_RANKERS=<ids> LIVE_COPS=<ids> NODE_USE_ENV_PROXY=1 n
 `LIVE_SCORE_FROM=<n>` replays every message but scores only from message n on
 (tune on the first part, grade on the rest).
 
+### `wrong`: moving a message
+
+Every send Lite, Simple or Auto makes ends with "Wrong thread? Reply `wrong`."
+Within 30 minutes, `wrong` (or "not that one", "undo", "move it") tells that
+thread to ignore the message and asks where it should go, with numbered
+choices that leave the wrong thread out. "wrong, the license one" moves it
+straight to the one other thread those words name; "wrong, new" starts a
+thread. Full is told to do the same with its tools.
+
 ### Short asks and asking back
 
 Most of what a person types is short: "what prs are waiting?", "push that

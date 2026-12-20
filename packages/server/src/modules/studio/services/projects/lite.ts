@@ -866,3 +866,15 @@ export function answerAsk(ask: LiteAsk | null | undefined, input: string, now = 
   // "the license one", "for the mod kit": added to the first message, routed again.
   return { kind: 'more', text }
 }
+
+/**
+ * "wrong", "not that one", "undo", "move it": the person says the last send went to the wrong
+ * thread. Returns the extra words ("wrong, it's the license one" -> "it's the license one"), or
+ * null when the message is not a correction.
+ */
+export function wrongThread(input: string): { more: string } | null {
+  const m = String(input || '').trim().match(/^\W*(?:no[,.!\s]+)?(?:wrong(?: thread| one| place| chat)?|not (?:that|this|the right) (?:one|thread)|that'?s (?:the )?wrong(?: thread| one)?|undo(?: that)?|move (?:it|that)(?: to)?)\b[\s,.:;!-]*(.*)$/i)
+  if (!m) return null
+  const more = m[1].replace(/^(it'?s|its|it is|that'?s|for|meant for|goes to|should go to|to)\s+/i, '').trim()
+  return { more }
+}
