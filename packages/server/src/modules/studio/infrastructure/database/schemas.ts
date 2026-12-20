@@ -285,6 +285,8 @@ export const SESSIONS_SCHEMA: Record<string, string> = {
   nested_under: 'TEXT',
   /** Chat notes (docs/chat-notes.md): JSON list of {label, value, updated_at, by}, pinned in the chat's prompt. */
   chat_notes: 'TEXT',
+  /** Connectors switches (docs/chat-tools.md): JSON {toolsets, mcp} this chat has off. Applies from its next message. */
+  chat_tools_off: 'TEXT',
   history_revision: 'INTEGER NOT NULL DEFAULT 0',
   task_summary_revision: 'INTEGER NOT NULL DEFAULT 0',
   task_summary_updated_at: 'INTEGER NOT NULL DEFAULT 0',

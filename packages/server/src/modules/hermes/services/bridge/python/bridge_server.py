@@ -15,6 +15,7 @@ from bridge_pool import AgentPool
 from bridge_runtime import (
     _agent_root,
     _apply_profile_env,
+    _chat_tool_choices,
     _ensure_agent_imports,
     _hermes_home,
     _install_stop_signal_handlers,
@@ -100,6 +101,7 @@ class BridgeServer:
                 background_delegation_enabled,
                 gateway_runtime=req.get("gateway_runtime"),
                 permission_mode=req.get("permission_mode"),
+                tools_off=req.get("tools_off"),
             )
             if req.get("wait"):
                 timeout = float(req.get("timeout", 0) or 0)
@@ -132,6 +134,7 @@ class BridgeServer:
                 workspace=req.get("workspace"),
                 background_delegation_enabled=background_delegation_enabled,
                 gateway_runtime=req.get("gateway_runtime"),
+                tools_off=req.get("tools_off"),
             )
 
         if action == "provider_credentials":
@@ -425,11 +428,18 @@ class BridgeServer:
             "mcp_server_test":     lambda: self._mcp_server_test(req, runtime),
             "mcp_tools_list":      lambda: self._mcp_tools_list(req, profile, runtime),
             "mcp_reload":          lambda: self._mcp_reload(req, profile, runtime),
+            "mcp_chat_tools":      lambda: self._mcp_chat_tools(profile),
         }
         handler = dispatch.get(action)
         if handler:
             return handler()
         return {"error": f"unknown MCP action: {action}", "ok": False}
+
+    @staticmethod
+    def _mcp_chat_tools(profile: str) -> dict[str, Any]:
+        """The chat Connectors list (docs/chat-tools.md): what this profile has on."""
+        with _profile_env(profile):
+            return _chat_tool_choices()
 
     def _refresh_plugin_mcps(self, profile, runtime) -> None:
         """Reuse per-server removal, and refresh only Studio-owned plugin transports."""

@@ -34,6 +34,8 @@ import ImagePreviewOverlay from './ImagePreviewOverlay.vue'
 import { readDraft, writeDraft, reloadComposerDrafts, migratePendingDraft } from '@/composables/useComposerDraft'
 import ScreenshotButton from './ScreenshotButton.vue'
 import RepoPackButton from './RepoPackButton.vue'
+import ChatConnectorsModal from './ChatConnectorsModal.vue'
+import { fetchChatToolsOff } from '@/api/studio/chat-tools'
 import { isEmojiToggleCommand, replyStyle, setReplyStyle, toggleEmojiReplies } from '@/utils/reply-style'
 import { REPLY_STYLES, normalizeReplyStyle } from '../../../../../shared/reply-style'
 
@@ -607,7 +609,30 @@ function startResize(e: MouseEvent) {
   document.addEventListener('mouseup', onMouseUp)
 }
 
+// Composer settings → Connectors (docs/chat-tools.md): MCP servers and Hermes tools on or off for this chat.
+const showConnectors = ref(false)
+const connectorsOff = ref(0)
+const connectorsSessionId = computed(() => {
+  const session = composerSession.value
+  return session && isHermesSession(session) ? session.id : null
+})
+watch(connectorsSessionId, async (id) => {
+  connectorsOff.value = 0
+  if (!id) return
+  try {
+    const off = await fetchChatToolsOff(id)
+    if (connectorsSessionId.value === id) connectorsOff.value = off.toolsets.length + off.mcp.length
+  } catch {
+    // The count is a hint only; the box shows any error when opened.
+  }
+}, { immediate: true })
+
 const inputSettingsOptions = computed<DropdownOption[]>(() => [
+  ...(connectorsSessionId.value ? [{
+    label: connectorsOff.value ? t('chatTools.menuOff', { count: connectorsOff.value }) : t('chatTools.menu'),
+    key: 'connectors',
+    icon: () => h('span', { class: 'settings-connectors-icon', 'aria-hidden': 'true' }, '⚇'),
+  }] : []),
   {
     label: t('realtimeVoice.mode'),
     key: 'voiceMode',
@@ -691,6 +716,11 @@ onMounted(() => {
 })
 
 function handleInputSettingsSelect(key: string | number) {
+  if (key === 'connectors') {
+    showConnectors.value = true
+    return
+  }
+
   if (key === 'voiceMode') {
     if (!props.draft && chatStore.activeSessionId) emit('voiceClick')
     return
@@ -1959,6 +1989,11 @@ function openAttachmentPreview(attachment: Attachment) {
         </div>
       </template>
     </NModal>
+    <ChatConnectorsModal
+      v-model:show="showConnectors"
+      :session-id="connectorsSessionId"
+      @changed="count => (connectorsOff = count)"
+    />
   </div>
 </template>
 

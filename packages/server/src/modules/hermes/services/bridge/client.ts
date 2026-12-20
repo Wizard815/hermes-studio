@@ -60,6 +60,8 @@ export interface AgentBridgeChatOptions {
    * Empty/undefined = use config.yaml default. */
   reasoning_effort?: string
   permission_mode?: 'full_access' | 'ask'
+  /** The chat's Connectors switches (docs/chat-tools.md): toolsets and `mcp-<server>` names it has off. */
+  tools_off?: string[]
 }
 
 export type AgentBridgeMessage =
@@ -554,6 +556,7 @@ export class AgentBridgeClient {
         : {}),
       ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
       ...(options.permission_mode ? { permission_mode: options.permission_mode } : {}),
+      ...(options.tools_off ? { tools_off: options.tools_off } : {}),
     })
   }
 
@@ -562,7 +565,7 @@ export class AgentBridgeClient {
     messages: unknown[],
     instructions?: string,
     profile?: string,
-    options: Pick<AgentBridgeChatOptions, 'model' | 'provider' | 'workspace' | 'background_delegation_enabled'> = {},
+    options: Pick<AgentBridgeChatOptions, 'model' | 'provider' | 'workspace' | 'background_delegation_enabled' | 'tools_off'> = {},
   ): Promise<AgentBridgeContextEstimate> {
     return this.request<AgentBridgeContextEstimate>({
       action: 'context_estimate',
@@ -576,6 +579,7 @@ export class AgentBridgeClient {
       ...(options.background_delegation_enabled !== undefined
         ? { background_delegation_enabled: options.background_delegation_enabled }
         : {}),
+      ...(options.tools_off ? { tools_off: options.tools_off } : {}),
     })
   }
 
@@ -842,6 +846,11 @@ export class AgentBridgeClient {
 
   mcpPluginsChanged(servers: string[], removed: string[]): Promise<AgentBridgeResponse> {
     return this.request({ action: 'mcp_plugins_changed', servers, removed }, { serialize: true, timeoutMs: 180_000 })
+  }
+
+  /** What a chat's Connectors switches can turn off (docs/chat-tools.md): the profile's on toolsets and MCP servers. */
+  mcpChatTools(profile?: string): Promise<McpActionResponse> {
+    return this.request({ action: 'mcp_chat_tools', ...(profile ? { profile } : {}) })
   }
 
   mcpList(profile?: string): Promise<McpActionResponse> {

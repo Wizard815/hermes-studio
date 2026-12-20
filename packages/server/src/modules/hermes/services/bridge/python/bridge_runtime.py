@@ -419,6 +419,73 @@ def _tool_search_setting(cfg: Any) -> str:
     return text if text in ("auto", "on", "off") else "auto"
 
 
+_CHAT_TOOLSET_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}$")
+_CHAT_TOOLS_OFF_MAX = 200
+
+
+def _chat_tools_off(raw: Any) -> list[str] | None:
+    """Studio's per-chat switches (docs/chat-tools.md) as sorted toolset names: Hermes toolsets
+    by name, MCP servers as ``mcp-<server>``. None when the caller sent nothing (keep the chat's)."""
+    if raw is None:
+        return None
+    if not isinstance(raw, (list, tuple)):
+        return []
+    names = {item.strip() for item in raw if isinstance(item, str) and _CHAT_TOOLSET_NAME_RE.match(item.strip())}
+    return sorted(names)[:_CHAT_TOOLS_OFF_MAX]
+
+
+def _with_chat_tools_off(disabled: list[str] | None, off: list[str] | None) -> list[str] | None:
+    """The profile's ``agent.disabled_toolsets`` plus the chat's own off list."""
+    if not off:
+        return disabled
+    merged = list(disabled or [])
+    merged += [name for name in off if name not in merged]
+    return merged
+
+
+def _chat_tool_choices() -> dict[str, Any]:
+    """What a chat may switch off (docs/chat-tools.md): the toolsets and MCP servers this
+    profile has on for the bridge's platform, with tool counts. Off in the profile = not listed."""
+    _ensure_agent_imports()
+    from hermes_cli.config import load_config
+    from toolsets import get_toolset, resolve_toolset
+
+    try:
+        from tools.toolsets import enabled_mcp_server_names
+    except ImportError:  # older Hermes
+        enabled_mcp_server_names = None
+    cfg = load_config()
+    mcp_names = set(enabled_mcp_server_names(cfg)) if enabled_mcp_server_names else {
+        str(name) for name, server in (cfg.get("mcp_servers") or {}).items()
+        if isinstance(server, dict) and str(server.get("enabled", True)).lower() not in {"false", "0", "no", "off"}}
+    enabled = _load_enabled_toolsets()
+    disabled = set(_load_disabled_toolsets() or [])
+
+    def count(name: str) -> int:
+        try:
+            return len(resolve_toolset(name))
+        except Exception:
+            return 0
+
+    toolsets = []
+    for name in sorted(enabled or []):
+        if name in mcp_names or name.startswith("hermes-") or name in disabled:
+            continue
+        tools = count(name)
+        if not tools:
+            continue
+        info = get_toolset(name) or {}
+        description = str(info.get("description") or "") if isinstance(info, dict) else ""
+        toolsets.append({"name": name, "description": description, "tools": tools})
+    servers = [
+        {"name": name, "toolset": f"mcp-{name}", "tools": count(f"mcp-{name}")}
+        for name in sorted(mcp_names)
+        if (enabled is None or name in enabled or f"mcp-{name}" in enabled)
+        and name not in disabled and f"mcp-{name}" not in disabled
+    ]
+    return {"ok": True, "toolsets": toolsets, "mcp": servers}
+
+
 def _tool_load_info(tools: Any, cfg: Any) -> dict[str, Any]:
     """How many tools a chat really has: visible ones plus the ones tool search hides.
 
