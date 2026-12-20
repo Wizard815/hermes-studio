@@ -97,6 +97,36 @@ keeps ranker scores so the rules can be tuned for free, and
 `GMT_LIVE_EMBED_URL="<url>|<embedding model>"` adds the embedding step
 (`GMT_LIVE_SHORTLIST`, default 12).
 
+### A ranker on a CPU
+
+Tested 2026-12-20 on a 4-core cloud box, llama.cpp CPU build, Q8_0 GGUFs,
+Qwen3-Embedding-0.6B first, then the ranker on the shortlist (64 asks):
+
+| Ranker | Right | Wall time per ask |
+|---|---|---|
+| Qwen3-Reranker-0.6B, tool instruction (below) | 78% | ~15 s (24 tools) |
+| Qwen3-VL-Reranker-2B, tool instruction | 77% | ~15 s |
+| R3-rerank-0.6b (Tencent, skill routing), tool instruction | 75% | ~8 s |
+| R3-rerank-0.6b as shipped | 73% | ~8 s |
+| Qwen3-Reranker-0.6B as shipped | 72% | ~8 s |
+| SkillRouter-Reranker-0.6B | 72% | ~8 s |
+| words only | 75% | none |
+
+Small rankers barely beat words; only the 8B ones (Nemotron 89%) do. The
+embedding step keeps them quick: the ranker scored 72% on 12-24 tools, the
+same as on all 303. A bigger CPU is faster than these numbers.
+
+The instruction matters: Qwen3 rerankers ship with "Given a web search
+query...". Rewrite the GGUF's rerank template with llama.cpp's
+`gguf-py/gguf/scripts/gguf_new_metadata.py --chat-template
+'[{"name":"rerank","template":"<|im_start|>system\nJudge whether the Document
+meets the requirements based on the Query and the Instruct provided. Note that
+the answer can only be \"yes\" or \"no\".<|im_end|>\n<|im_start|>user\n<Instruct>:
+Given a request to an AI assistant, judge whether this tool is the one that
+does what the request asks\n<Query>: {query}\n<Document>: {document}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"}]'`.
+A converted fine-tune must keep "qwen3-reranker" in its folder name, or
+llama.cpp's converter drops the yes/no head and every score is 0.
+
 ## Hermes chats in Studio
 
 - `/getmytools` in a Hermes chat turns it on or off for the chat's profile.
