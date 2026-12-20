@@ -12,6 +12,7 @@ import (
 	"sync"
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/vault"
 )
 
 // Kinds decide what needs Wizard's Yes (see agent/permission.go).
@@ -72,6 +73,36 @@ type Env struct {
 	ReadMax int
 	// ReadAlso lists folders the file tools may read even when a clean room confines them (skills).
 	ReadAlso []string
+	// Keys opens vault keys for one command (bash's "keys"): the agent asks the
+	// person when it must and returns name -> value. nil means there is no vault.
+	Keys   func(ctx context.Context, names []string, command string) (map[string]string, error)
+	handed map[string]string // every key handed out this chat, scrubbed from what the model sees
+}
+
+// Hand notes keys handed to a command, so their values are masked in output.
+func (e *Env) Hand(keys map[string]string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.handed == nil {
+		e.handed = map[string]string{}
+	}
+	for k, v := range keys {
+		e.handed[k] = v
+	}
+}
+
+// Scrub masks every key handed out this chat in text.
+func (e *Env) Scrub(text string) string {
+	e.mu.Lock()
+	h := make(map[string]string, len(e.handed))
+	for k, v := range e.handed {
+		h[k] = v
+	}
+	e.mu.Unlock()
+	if len(h) == 0 {
+		return text
+	}
+	return vault.Scrub(text, h)
 }
 
 // NewEnv starts in dir.

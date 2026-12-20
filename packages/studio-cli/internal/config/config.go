@@ -239,6 +239,8 @@ type Config struct {
 	// (title, accent, prompt, warn, dim) with "#rrggbb" or a 0-255 colour number.
 	// Coordinator: false turns off the chats tool and `studio-cli coordinator`: chats on this PC then can't read or ask each other.
 	Coordinator *bool `json:"coordinator,omitempty"`
+	// Keys: false turns off the key vault for agents (the keys tool and bash's keys); `studio-cli key` still works.
+	Keys *bool `json:"keys,omitempty"`
 	// Effort is sent to the model server as reasoning_effort: minimal, low, medium, high, xhigh or max. Empty sends nothing.
 	Effort string `json:"effort,omitempty"`
 	// Thinking: how much of the model's thinking the screen shows: off, lite (one line, default) or full.
@@ -597,4 +599,14 @@ func (c *Config) MarkdownOn() bool {
 		return v != "off" && v != "0" && v != "false"
 	}
 	return c.Markdown == nil || *c.Markdown
+}
+
+// KeysOn reports whether agents may use the key vault (docs/agent-keys.md).
+// On unless the config says false or STUDIO_CLI_KEYS is off.
+func (c *Config) KeysOn() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("STUDIO_CLI_KEYS"))) {
+	case "off", "false", "0", "no":
+		return false
+	}
+	return c.Keys == nil || *c.Keys
 }

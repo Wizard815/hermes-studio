@@ -58,6 +58,8 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
                                   add-on system prompts: added to every chat (also in /settings)
   studio-cli studio chats | read <chat> | ask <chat> "text" | start "text"   your Hermes Studio's chats
   studio-cli studio projects | tell <project>[@<studio>] "text"   its projects; a note for a project's coordinator
+  studio-cli key add <NAME> [--note TEXT] [--allow ask|always|never] | list | allow <NAME> <rule> | note <NAME> TEXT | rm <NAME>
+                                  keys for agents (HA_TOKEN …): typed hidden, kept encrypted, used only as $NAME in a command
   studio-cli acp                  speak the Agent Client Protocol on stdin/stdout (Hermes Studio, Zed)
 
 Flags
@@ -132,6 +134,8 @@ func main() {
 		case "mcp":
 			mcpCommand(args[1:])
 			return
+		case "key", "keys":
+			os.Exit(keyCmd(args[1:], os.Stdin, os.Stdout, os.Stderr))
 		}
 	}
 	coord := len(args) > 0 && args[0] == "coordinator"

@@ -48,6 +48,7 @@ import { projectRoutes } from '../modules/studio/routes/projects'
 import { chatMessageRoutes } from '../modules/studio/routes/chat-messages'
 import { savedContextRoutes } from '../modules/studio/routes/saved-context'
 import { chatNoteRoutes } from '../modules/studio/routes/chat-notes'
+import { agentKeyRoutes } from '../modules/studio/routes/agent-keys'
 import { chatBoardRoutes } from '../modules/studio/routes/chat-board'
 import { federationPublicRoutes, peerRoutes } from '../modules/studio/routes/peers'
 import { runLimitRoutes } from '../modules/studio/routes/run-limits'
@@ -188,6 +189,7 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(chatMessageRoutes.routes())
   app.use(savedContextRoutes.routes())
   app.use(chatNoteRoutes.routes())
+  app.use(agentKeyRoutes.routes())
   app.use(chatBoardRoutes.routes())
   app.use(peerRoutes.routes())
   app.use(runLimitRoutes.routes())

@@ -375,8 +375,61 @@ func (r *REPL) Hooks() agent.Hooks {
 				r.write("  " + mark + " " + t.Text + "\n")
 			}
 		},
-		Ask: r.ask,
+		Ask:       r.ask,
+		AskSecret: r.askSecret,
 	}
+}
+
+// askSecret has the person type a key the agent asked for. What they type is
+// hidden, kept out of the history and goes straight to the vault.
+func (r *REPL) askSecret(ctx context.Context, s agent.SecretAsk) (string, error) {
+	r.mu.Lock()
+	r.endThink()
+	r.freshLine()
+	r.write("\n" + r.gold("🔑 ") + r.bold("The agent asks for a key: "+s.Name) + "\n")
+	if s.Why != "" {
+		r.write("    for: " + s.Why + "\n")
+	}
+	if s.Where != "" {
+		r.write("    where to get it: " + s.Where + "\n")
+	}
+	r.write(r.dim("  Paste it and press Enter. It is hidden, kept encrypted in the vault, and the model never sees it. Enter alone says no.") + "\n")
+	r.asking = true
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.asking = false
+		r.mu.Unlock()
+	}()
+	line, err := r.readSecret(r.gold("key › "))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+// readSecret reads one line without showing it.
+func (r *REPL) readSecret(prompt string) (string, error) {
+	if !r.tty {
+		return r.readLine(prompt)
+	}
+	if r.bar != nil {
+		r.mu.Lock()
+		r.bar.secret = true
+		r.mu.Unlock()
+		defer func() {
+			r.mu.Lock()
+			r.bar.secret = false
+			r.mu.Unlock()
+		}()
+		return r.bar.readLine(prompt)
+	}
+	r.inMu.Lock()
+	defer r.inMu.Unlock()
+	fmt.Fprint(r.Out, prompt)
+	b, err := term.ReadPassword(r.fd)
+	fmt.Fprintln(r.Out)
+	return string(b), err
 }
 
 // bashHead shows a bash call: what it is for in plain words when the model

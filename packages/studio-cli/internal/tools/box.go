@@ -105,20 +105,36 @@ func (b *Box) Close() {
 }
 
 // exec builds a docker exec for a script.
-func (b *Box) exec(ctx context.Context, cwd, script string, timeout time.Duration) *exec.Cmd {
+func (b *Box) exec(ctx context.Context, cwd, script string, timeout time.Duration, keys ...map[string]string) *exec.Cmd {
 	if b.ws != nil {
 		return b.wsCommand(ctx, cwd, script, timeout)
 	}
-	args := []string{"exec", "-i", "-w", cwd, b.Name}
+	args := []string{"exec", "-i", "-w", cwd}
+	// Keys go in as -e NAME with the value in docker's own environment, so
+	// they never show in a process list.
+	var env []string
+	for _, k := range keys {
+		for name, value := range k {
+			args = append(args, "-e", name)
+			env = append(env, name+"="+value)
+		}
+	}
+	args = append(args, b.Name)
 	if timeout > 0 {
 		// Stopping docker's client does not stop the program inside, so it carries its own limit.
 		args = append(args, "timeout", "-k", "2", fmt.Sprint(int(timeout.Seconds())+1))
 	}
 	args = append(args, "bash", "-c", script)
+	var cmd *exec.Cmd
 	if ctx == nil {
-		return exec.Command(b.docker, args...)
+		cmd = exec.Command(b.docker, args...)
+	} else {
+		cmd = exec.CommandContext(ctx, b.docker, args...)
 	}
-	return exec.CommandContext(ctx, b.docker, args...)
+	if len(env) > 0 {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	return cmd
 }
 
 // Describe is the line for the system prompt.

@@ -68,6 +68,7 @@ type bar struct {
 	paste   bool
 	pending []byte // an unfinished key sequence or UTF-8 rune
 	panel   *panel // /settings, when it is open
+	secret  bool   // a key is being typed: shown as dots, never echoed or kept
 
 	lines chan string
 	errs  chan error
@@ -552,6 +553,16 @@ func (b *bar) enter() {
 	b.buf, b.cur, b.menu = nil, 0, nil
 	b.changed()
 	r := b.r
+	if b.secret {
+		// A key: never in the history, never on screen.
+		r.freshLine()
+		r.write(r.cyan(b.label) + r.dim(fmt.Sprintf("(hidden, %d characters)", len([]rune(line)))) + "\n")
+		select {
+		case b.lines <- line:
+		default:
+		}
+		return
+	}
 	switch strings.TrimSpace(line) {
 	case "/settings", "/setup", "/config":
 		if !r.busy {
@@ -1057,6 +1068,9 @@ func (b *bar) draw() {
 	}
 	menu, sel, most, note := b.menu, b.sel, menuMax, ""
 	label, typed := b.label, string(b.buf)
+	if b.secret {
+		typed = strings.Repeat("•", len(b.buf))
+	}
 	if p := b.panel; p != nil {
 		rows := p.shown()
 		if b.panel == nil { // the page closed itself

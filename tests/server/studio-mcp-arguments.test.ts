@@ -151,6 +151,15 @@ describe('Studio MCP: arguments are checked before Studio is called', () => {
     expect(bad.hits).toEqual([])
   })
 
+  it('keys actions go to Studio\'s agent keys tool route with the chat and the turn\'s context, and nothing else', async () => {
+    const out = await mcp.call('ekko_studio_use_keys', { action: 'fetch', context_id: 'ctx-1', arguments: { name: 'HA_TOKEN', url: 'http://ha.local:8123/api/states' } })
+    expect(out.error).toBe('')
+    expect(out.hits).toEqual(['POST /api/studio/agent-keys/tool/fetch {"name":"HA_TOKEN","url":"http://ha.local:8123/api/states","context_id":"ctx-1","sessionId":""}'])
+    const bad = await mcp.call('ekko_studio_use_keys', { action: 'value', arguments: { name: 'HA_TOKEN' } })
+    expect(bad.error).toMatch(/action must be one of: list, ask, fetch/)
+    expect(bad.hits).toEqual([])
+  })
+
   it('sandbox actions go to Studio\'s sandbox tool route, and nothing else', async () => {
     const out = await mcp.call('ekko_studio_use_sandbox', { action: 'create', arguments: { distro: 'fedora', purpose: 'try the install script' } })
     expect(out.error).toBe('')

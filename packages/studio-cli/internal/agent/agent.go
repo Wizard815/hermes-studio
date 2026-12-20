@@ -27,6 +27,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/runs"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/studio"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/vault"
 )
 
 // Question is a permission question for the user.
@@ -58,6 +59,8 @@ type Hooks struct {
 	Note      func(string)
 	Usage     func(u llm.Usage, context int)
 	Todos     func([]tools.Todo)
+	// AskSecret has the person type a key into a hidden prompt (the keys tool's ask). nil: nobody can.
+	AskSecret func(ctx context.Context, s SecretAsk) (string, error)
 }
 
 // Agent is one chat.
@@ -102,6 +105,9 @@ type Agent struct {
 	meter      meter.Tracker
 	started    time.Time
 	calls      loopcut.CallTracker
+
+	Vault *vault.Vault    // the key vault (docs/agent-keys.md); nil when keys are off
+	keyOK map[string]bool // keys the person said Yes to for this whole chat
 }
 
 // Options start an agent.
@@ -184,6 +190,8 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 	a.Runs = cfg.RunApps()
 	a.Wake = make(chan struct{}, 1)
 	a.Env.OnJobEnd = a.jobEnded
+	a.keyOK = map[string]bool{}
+	a.openVault()
 	if cfg.Guard.URL != "" {
 		a.Shield = &guard.Shield{URL: cfg.Guard.URL, Threshold: cfg.Guard.Threshold}
 		if cfg.Guard.KeyEnv != "" {
@@ -323,6 +331,9 @@ func (a *Agent) buildTools() {
 	}
 	if len(a.Runs) > 0 {
 		list = append(list, a.runsTool())
+	}
+	if a.Vault != nil && !a.sub {
+		list = append(list, a.keysTool())
 	}
 	if !a.sub && a.archivePath() != "" && a.fastCompact() {
 		list = append(list, a.recallTool())

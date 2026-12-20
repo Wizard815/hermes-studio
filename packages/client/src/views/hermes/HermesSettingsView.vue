@@ -12,6 +12,7 @@ import UiSkillsSettings from '@/components/hermes/settings/UiSkillsSettings.vue'
 import RunLimitsSettings from '@/components/hermes/settings/RunLimitsSettings.vue'
 import WatcherSettings from '@/components/hermes/settings/WatcherSettings.vue'
 import CleanRoomSettings from '@/components/hermes/settings/CleanRoomSettings.vue'
+import AgentKeysSettings from '@/components/hermes/settings/AgentKeysSettings.vue'
 import ApprovalAlertsSettings from '@/components/hermes/settings/ApprovalAlertsSettings.vue'
 import AndroidAppSettings from '@/components/hermes/settings/AndroidAppSettings.vue'
 import MemorySettings from '@/components/hermes/settings/MemorySettings.vue'
@@ -25,7 +26,7 @@ import { isStoredSuperAdmin } from '@/api/client'
 import { useProfilesStore } from '@/stores/hermes/profiles'
 import { useSettingsStore } from '@/stores/hermes/settings'
 
-type HermesSettingsTab = 'agent' | 'memory' | 'session' | 'watcher' | 'android-app' | 'cleanrooms' | 'tools' | 'terminal' | 'subagents' | 'maintenance'
+type HermesSettingsTab = 'agent' | 'memory' | 'session' | 'keys' | 'watcher' | 'android-app' | 'cleanrooms' | 'tools' | 'terminal' | 'subagents' | 'maintenance'
 // Super administrators only: the watcher and clean rooms (Studio's own), and tabs backed by Hermes Agent's API.
 const HERMES_AGENT_TABS = ['watcher', 'android-app', 'cleanrooms', 'tools', 'terminal', 'subagents', 'maintenance'] as const
 const canUseHermesAgent = isStoredSuperAdmin()
@@ -38,7 +39,8 @@ const settingsStore = useSettingsStore()
 const activeTab = ref<HermesSettingsTab>('agent')
 
 function normalizeTab(value: unknown): HermesSettingsTab {
-  if (value === 'memory' || value === 'session') return value
+  // Keys are each person's own (docs/agent-keys.md), so every signed-in person has the tab.
+  if (value === 'memory' || value === 'session' || value === 'keys') return value
   if (canUseHermesAgent && (HERMES_AGENT_TABS as readonly unknown[]).includes(value)) return value as HermesSettingsTab
   return 'agent'
 }
@@ -94,6 +96,9 @@ onMounted(() => {
           </NTabPane>
           <NTabPane name="session" :tab="t('settings.tabs.session')">
             <SessionSettings />
+          </NTabPane>
+          <NTabPane name="keys" :tab="t('agentKeys.tab')" display-directive="show:lazy">
+            <AgentKeysSettings />
           </NTabPane>
           <template v-if="canUseHermesAgent">
             <NTabPane name="watcher" :tab="t('watcher.settings.tab')" display-directive="show:lazy">

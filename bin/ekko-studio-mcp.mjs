@@ -260,7 +260,8 @@ async function requestEnvelope(path, options = {}) {
     ...(profile ? { 'X-Hermes-Profile': profile } : {}),
     ...(runCredential ? { 'X-Studio-Run-Context': runCredential.context_id } : {}),
   }
-  const fetchRequest = path === '/api/studio/mobile-calendar/request' || path === '/api/studio/mobile-health/request' || path === '/api/studio/clarifications/request' ? fetchMobileConsent : fetch
+  // These can wait for the person's answer in the chat (up to five minutes).
+  const fetchRequest = path === '/api/studio/mobile-calendar/request' || path === '/api/studio/mobile-health/request' || path === '/api/studio/clarifications/request' || path === '/api/studio/agent-keys/tool/ask' || path === '/api/studio/agent-keys/tool/fetch' ? fetchMobileConsent : fetch
   const response = await fetchRequest(`${baseUrl()}${appendQuery(path, options.query)}`, {
     method,
     headers,
@@ -1627,6 +1628,23 @@ const tools = [
       }, ['action']),
   },
   {
+    name: 'ekko_studio_use_keys',
+    toolset: 'use',
+    description: 'Your person\'s saved keys (API tokens, passwords; docs/agent-keys.md). You never see a value. Actions: list (names, notes, the hosts each may go to, and ready: whether this chat may use it now), ask (name like HA_TOKEN, why, where they get it: the person pastes it on Studio\'s Settings → Keys page, never in the chat; pass context_id and Studio shows them a card and waits), fetch (name, url, method, headers, body: Studio makes the HTTP call with the key added as the person set it, only to that key\'s hosts, and gives you the answer with the key masked; redirects are not followed). A key set to ask needs the person\'s Yes once per chat: pass context_id so Studio can ask them in this chat. Never ask the person to paste a key into the chat, and never try to read a key some other way.',
+    inputSchema: inputSchema({
+        action: {
+          type: 'string',
+          enum: ['list', 'ask', 'fetch'],
+          description: 'What to do.',
+        },
+        arguments: {
+          type: 'object',
+          description: 'The fields for that action, e.g. {"name": "HA_TOKEN", "why": "edit the dashboards", "where": "HA → Profile → Security → Long-lived access tokens"} for ask or {"name": "HA_TOKEN", "url": "http://ha.local:8123/api/states", "method": "GET"} for fetch.',
+        },
+        context_id: { type: 'string', maxLength: 200, description: "The current turn's interaction context_id from Studio's instructions, so Studio can ask the person in this chat (ask, and fetch with a key set to ask)." },
+      }, ['action']),
+  },
+  {
     name: 'ekko_studio_use_board',
     toolset: 'use',
     description: 'The chat boards: kanban boards with one lane per chat on them. You can use only boards this chat is on: the ones your person put it on, or else "All chats", which every chat on no other board is on (your person manages boards on the Boards page). Your lane is this chat\'s and only you (and your person) change its cards; you read every lane, so check them before touching something another chat works on. Stages: owner (your person decides: put questions for them here), waiting (on another chat on the board: give waiting_on, its id), doing, next, done. Actions: boards (the boards this chat is on, with their chats), read (lane: a chat id or "this", stage: both optional), add (title, stage, detail, waiting_on), update (card: its id, and any of title, detail, stage, waiting_on), remove (card). When this chat is on more than one board, give board (its name) to read or add. Keep your lane true as you work: move cards, add questions to owner, mark done. Use ekko_studio_use_chats to nudge a chat you wait on; the board is the written record.',
@@ -2696,6 +2714,17 @@ async function callToolInner(name, args = {}, signal) {
         method: 'POST',
         signal,
         body: { ...fields, sessionId: String(process.env.HERMES_STUDIO_SESSION_ID || args.session_id || '') },
+      })))
+    }
+    case 'ekko_studio_use_keys': {
+      // Studio checks the chat is the caller's, the key's hosts and the person's Yes; values never come back.
+      const action = String(args.action || '')
+      if (!['list', 'ask', 'fetch'].includes(action)) throw new Error(`Unknown keys action: ${args.action}`)
+      const fields = args.arguments && typeof args.arguments === 'object' ? args.arguments : {}
+      return jsonText(await request(`/api/studio/agent-keys/tool/${action}`, withAuthArgs(args, {
+        method: 'POST',
+        signal,
+        body: { ...fields, ...(args.context_id ? { context_id: String(args.context_id) } : {}), sessionId: String(process.env.HERMES_STUDIO_SESSION_ID || args.session_id || '') },
       })))
     }
     case 'ekko_studio_use_board': {

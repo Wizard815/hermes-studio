@@ -31,6 +31,7 @@ and keep this file small enough to fit into every task context.
 - `docs/lite-coordinators.md` - Full, Lite (small decision model), Simple (words, no model) and Auto (Simple first) project coordinators, `/full` `/lite` `/simple` `/auto`, the overall All projects coordinator, switches for it and chat Boards.
 - `docs/project-commits.md` - board cards list their thread's or PR's commits; hover for a caveman summary from Argos, saved per SHA.
 - `docs/saved-context.md` - saved contexts: `/ctx save|restore|list` and the agents' tool keep a chat's prompt cache by name in Argos; long chats save when quiet and load back when reopened; `/ctx new`.
+- `docs/agent-keys.md` - agent keys: tokens and passwords pasted on Settings → Keys or `studio-cli key add`, sealed at rest, used by agents only with the person's allow (per key, per chat), never shown to the model (`ekko_studio_use_keys` fetch, bash `keys`).
 - `docs/chat-notes.md` - chat notes: small labelled notes pinned to one chat's prompt (survive compression); chat menu box and `ekko_studio_use_chat_notes`.
 - `docs/chat-board.md` - Boards: All chats (every chat on no other board) and boards you make and put chats on (one lane per chat, only it edits), project boards, sidebar Boards page, `ekko_studio_use_board`.
 - `docs/agent-limits.md` - run limits: cost, tokens, time and loop detector per run, for every chat type.
