@@ -21,11 +21,18 @@ const ICON_GLYPHS: Record<string, string> = {
   note: '📝', bolt: '⚡', home: '🏠', heart: '❤️', pill: '💊', dumbbell: '🏋️',
 }
 
+/** Colours are named the Android way (#AARRGGBB, e.g. glass #33ffffff); CSS reads 8 digits as #RRGGBBAA. */
+function cssColor(hex: string): string {
+  if (!/^#[0-9a-f]{8}$/i.test(hex)) return hex
+  const byte = (at: number) => parseInt(hex.slice(at, at + 2), 16)
+  return `rgba(${byte(3)}, ${byte(5)}, ${byte(7)}, ${(byte(1) / 255).toFixed(2)})`
+}
+
 const style = computed(() => {
   const n = props.node
   const vars: Record<string, string> = {}
-  if (n.color) vars['--node-ink'] = NODE_COLORS[n.color]
-  if (n.bg) vars['--node-fill'] = NODE_COLORS[n.bg]
+  if (n.color) vars['--node-ink'] = cssColor(NODE_COLORS[n.color])
+  if (n.bg) vars['--node-fill'] = cssColor(NODE_COLORS[n.bg])
   const size = n.size ? TEXT_SIZE_SP[n.size] : n.type === 'icon' ? 19 : n.type === 'button' ? 15 : n.type === 'chip' ? 13 : 15
   vars['--node-size'] = `${size}px`
   vars['--node-gap'] = `${n.gap ?? 0}px`

@@ -34,3 +34,10 @@ describe('custom widget layout preview', () => {
     expect(wrapper.html()).not.toContain('javascript')
   })
 })
+
+describe('preview colours', () => {
+  it('draws Android #AARRGGBB colours (glass) as see-through white, not cyan', () => {
+    const wrapper = mount(WidgetLayoutPreview, { props: { node: { id: '0', type: 'chip', text: 'x', bg: 'glass' } } })
+    expect(wrapper.attributes('style')).toContain('--node-fill: rgba(255, 255, 255, 0.20)')
+  })
+})
