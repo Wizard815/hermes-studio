@@ -289,6 +289,19 @@ picks the move. It needs `STUDIO_LITE_RANKER_MODEL`. The code checks
 5. **Nothing fits:** a question goes to Full (it wants an answer, not a
    thread); work, or anything of 8 words or more, starts a thread; the rest is asked.
 
+Error checks, in code:
+
+- A send must share at least one word with the thread, unless the score is
+  very high (1.6 times `STUDIO_LITE_RANKER_SURE`).
+- "a new repo", "its own app", "a sub page": new work, never sent to an old thread.
+- A one- or two-word typo fix ("user?*") sends nothing.
+- A longer follow-up must still fit the last thread (a fair score or a shared word).
+- When the follow-up rule and the ranker point at different threads, Lite asks.
+- **Second ranker** (`STUDIO_LITE_RANKER_CHECK_MODEL`, optional
+  `STUDIO_LITE_RANKER_CHECK_URL`): the same rules run on its scores, and a
+  send stands only when both would send to the same thread. Otherwise Lite
+  asks, naming both picks. Short follow-ups are not checked.
+
 The last thread comes from the Lite log (`thread` on each entry). When the
 ranker doesn't answer, Simple decides.
 
@@ -301,10 +314,12 @@ matters.
 | Router | Right | Safe | Wrong thread | Cost for 74 |
 | --- | --- | --- | --- | --- |
 | Simple (words) | 15 | 47 | 10 | $0 |
-| Ranker cop, Qwen3-Reranker-0.6B | 35 | 14 | 22 | $0.04 |
 | Ranker cop, Qwen3-Reranker-8B | 37 | 12 | 23 | $0.04 |
-| Ranker cop, Nemotron 3.5 Rerank 8B | 32 | 19 | 5 | $0.007 |
 | Ranker cop, Cohere Rerank 4 Fast | 33 | 22 | 8 | $0.15 |
+| Ranker cop, Nemotron 3.5 Rerank 8B (before error checks) | 32 | 19 | 5 | $0.007 |
+| Ranker cop, Nemotron 3.5 Rerank 8B, error checks | 34 | 20 | 1 | $0.003 |
+| Same, plus Qwen3-Reranker-8B as second ranker | 34 | 20 | 1 | $0.01 |
+| Qwen3-Reranker-8B, Nemotron as second ranker | 26 | 41 | 1 | $0.05 |
 | Lite traffic cop, gemma-3-4b | 13 | 16 | 41 | $0.004 |
 
 The logic was tuned on this same set, so expect fewer right on new traffic.

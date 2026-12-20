@@ -688,6 +688,18 @@ export const QUICK_MS = 3 * 60_000
 
 export interface RankerRules { sure: number; fit: number; margin: number }
 
+/** "make a new repo", "a new app": new work, whatever thread it sounds like. */
+const NEW_THING = /\b(new|another|separate|its own|own|sub) ?(repo|repository|app|project|container|service|page|tab|tool|thread|dashboard|plugin)\b/i
+/** A one- or two-word fix of the last message ("user?*", "*thread"). */
+const CORRECTION = /^\W*\*\s*\S+(\s+\S+)?\s*$|^\s*\S+(\s+\S+)?\s*\*\W*$/
+
+/** Error check: a send must share a word with the thread, or the ranker must be very sure. */
+export function sharesWords(query: string, doc: LiteDoc | undefined): boolean {
+  if (!doc) return false
+  const have = new Set([...words(doc.title), ...words(doc.text)])
+  return words(query).some(word => have.has(word))
+}
+
 /** The ranker cop's thresholds (scores 0..1): STUDIO_LITE_RANKER_SURE, STUDIO_LITE_RANKER_MIN, STUDIO_LITE_RANKER_MARGIN. */
 export function rankerCopRules(env: NodeJS.ProcessEnv = process.env): RankerRules {
   const num = (name: string, fallback: number) => {
@@ -705,10 +717,12 @@ export function rankerCopRules(env: NodeJS.ProcessEnv = process.env): RankerRule
 export function rankerMove(query: string, docs: LiteDoc[], scores: LiteScore[], rules: RankerRules, last?: LiteLast | null, now = Date.now()): CopMove {
   const text = String(query || '').trim()
   if (/^\W*\?+\W*$/.test(text)) return { move: 'status', say: '' }
+  // A typo fix of the message before: nothing new to send.
+  if (CORRECTION.test(text)) return { move: 'none', say: '' }
   const [best, second] = scores
   const clear = !!best && (!second || best.score >= second.score * rules.margin)
   const doc = best ? docs.find(item => item.id === best.id) : undefined
-  const fresh = !!doc && looksNew(text, doc)
+  const fresh = (!!doc && looksNew(text, doc)) || NEW_THING.test(text)
   const content = words(text)
   const since = last && docs.some(item => item.id === last.id) ? now - last.at : Infinity
   const question = QUESTION.test(text) && !ASKS_WORK.test(text) && !looksLikeTask(text) && !PROBLEM.test(text)
@@ -717,14 +731,22 @@ export function rankerMove(query: string, docs: LiteDoc[], scores: LiteScore[], 
   const follow = (since <= FOLLOW_UP_MS && (content.length <= 6 || BACK.test(text)))
     || (since <= ANSWER_MS && ANSWER.test(text) && content.length <= 8)
     // "also ..." a minute or two after the last message: more for the same thread.
-    || (since <= QUICK_MS && /^\W*also\b/i.test(text))
-  if (follow && !(best && best.id !== last!.id && best.score >= rules.sure && clear)) return { move: 'send', id: last!.id, say: '' }
+    // "also ..." a minute or two after the last message: more for the same thread, if it shares a word.
+    || (since <= QUICK_MS && /^\W*also\b/i.test(text) && !NEW_THING.test(text) && sharesWords(text, docs.find(item => item.id === last!.id)))
+  // A longer follow-up must still fit the last thread a little (its score, or a shared word).
+  const lastScore = follow ? scores.find(item => item.id === last!.id)?.score ?? 0 : 0
+  const fits = follow && (content.length <= 6 || lastScore >= rules.fit || sharesWords(text, docs.find(item => item.id === last!.id)))
+  if (fits) {
+    // The follow-up and the ranker disagree: ask, never guess.
+    if (best && best.id !== last!.id && best.score >= rules.sure && clear) return { move: 'ask', say: '', ids: [last!.id, best.id] }
+    return { move: 'send', id: last!.id, say: '' }
+  }
   // 2. A clear winner, unless it reads like new work the thread covers little of.
-  if (best && best.score >= rules.sure && clear && !fresh) return { move: 'send', id: best.id, say: '' }
+  if (best && best.score >= rules.sure && clear && !fresh && (best.score >= rules.sure * 1.6 || sharesWords(text, doc))) return { move: 'send', id: best.id, say: '' }
   // 3. Two threads fit about the same and well enough: ask.
   if (best && second && best.score >= rules.sure && !clear && !question) return { move: 'ask', say: '', ids: scores.filter(item => item.score * rules.margin > best.score).slice(0, 4).map(item => item.id) }
   // 4. A fair, clear fit that is not new work: send.
-  if (best && best.score >= rules.fit && clear && !fresh && !question && !(work && content.length >= 15)) return { move: 'send', id: best.id, say: '' }
+  if (best && best.score >= rules.fit && clear && !fresh && !question && !(work && content.length >= 15) && sharesWords(text, doc)) return { move: 'send', id: best.id, say: '' }
   // 5. Nothing fits well: a question wants an answer (Full), work wants a thread.
   if (question) return { move: 'full', say: '' }
   if (work || content.length >= 8) return { move: 'start', title: '', say: '' }
@@ -736,5 +758,23 @@ export async function copWithRanker(query: string, docs: LiteDoc[], env: NodeJS.
   if (!docs.length) return QUESTION.test(query) && !looksLikeTask(query) && !PROBLEM.test(query) ? { move: 'full', say: '' } : { move: 'start', title: '', say: '' }
   const scores = await rankWithArgos(query, docs, env, fetcher)
   if (!scores) return null
-  return rankerMove(query, docs, scores, rankerCopRules(env), last, now)
+  const move = rankerMove(query, docs, scores, rankerCopRules(env), last, now)
+  return checkMove(query, docs, move, env, fetcher, last, now)
+}
+
+/**
+ * Error check (STUDIO_LITE_RANKER_CHECK_MODEL): a second ranker scores the
+ * threads too, and the same rules run on its scores. A send stands only when
+ * both would send to the same thread; otherwise Lite asks (naming both picks).
+ * Short follow-ups to the last thread are not checked: rankers can't read
+ * "like that?". No answer from the check ranker: the send stands.
+ */
+export async function checkMove(query: string, docs: LiteDoc[], move: CopMove, env: NodeJS.ProcessEnv, fetcher: typeof fetch, last?: LiteLast | null, now = Date.now()): Promise<CopMove> {
+  const model = String(env.STUDIO_LITE_RANKER_CHECK_MODEL || '').trim()
+  if (!model || move.move !== 'send' || (move.id === last?.id && words(query).length <= 6)) return move
+  const check = await rankWithArgos(query, docs, { ...env, STUDIO_LITE_RANKER_MODEL: model, STUDIO_LITE_RANKER_URL: env.STUDIO_LITE_RANKER_CHECK_URL || env.STUDIO_LITE_RANKER_URL }, fetcher)
+  if (!check?.length) return move
+  const second = rankerMove(query, docs, check, rankerCopRules(env), last, now)
+  if (second.move === 'send' && second.id === move.id) return move
+  return { move: 'ask', say: '', ids: [...new Set([move.id, ...(second.move === 'send' ? [second.id] : [])])] }
 }

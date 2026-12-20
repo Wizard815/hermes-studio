@@ -566,14 +566,34 @@ describe('TestLite_rankerCop', () => {
     expect(rankerMove('?', docs, at(0.03, 0.01), rules)).toEqual({ move: 'status', say: '' })
   })
 
-  it('a quick follow-up goes where the last message went, unless another thread clearly fits', () => {
+  it('a quick follow-up goes where the last message went, and asks when another thread clearly fits', () => {
     const last = { id: 'a', at: now - 60_000 }
     expect(rankerMove('like in queue but not sent?', docs, at(0.05, 0.2), rules, last, now)).toEqual({ move: 'send', id: 'a', say: '' })
     expect(rankerMove('sure, go with the second one', docs, at(0.01, 0.02), rules, { id: 'a', at: now - 2 * 3600_000 }, now)).toEqual({ move: 'send', id: 'a', say: '' })
-    expect(rankerMove('the safari login test is red again', docs, at(0.01, 0.95), rules, last, now)).toEqual({ move: 'send', id: 'b', say: '' })
+    // Follow-up and ranker disagree: ask, never guess.
+    expect(rankerMove('the safari login test is red again', docs, at(0.01, 0.95), rules, last, now)).toEqual({ move: 'ask', say: '', ids: ['a', 'b'] })
     // Too late for a follow-up, and a thread that is gone never gets one.
     expect(rankerMove('like in queue but not sent?', docs, at(0.05, 0.02), rules, { id: 'a', at: now - 3600_000 }, now)).not.toMatchObject({ move: 'send', id: 'a' })
     expect(rankerMove('like that?', docs, at(0.01, 0.02), rules, { id: 'gone', at: now - 1000 }, now)).not.toMatchObject({ move: 'send' })
+  })
+
+  it('error checks: typo fixes, new things, and sends that share no word with the thread', () => {
+    expect(rankerMove('user?*', docs, at(0.9, 0.1), rules)).toEqual({ move: 'none', say: '' })
+    expect(rankerMove('make a new repo for the workshop runner images', docs, at(0.9, 0.1), rules)).toMatchObject({ move: 'start' })
+    // A fair score but not one shared word: not sent.
+    expect(rankerMove('the thing from before', docs, at(0.3, 0.05), rules)).not.toMatchObject({ move: 'send' })
+    expect(rankerMove('the workshop thing from before', docs, at(0.3, 0.05), rules)).toEqual({ move: 'send', id: 'a', say: '' })
+  })
+
+  it('a second ranker must agree on a send, else Lite asks', async () => {
+    const ranker = (scores: Record<string, number[]>) => (async (_url: string, init: any) => {
+      const body = JSON.parse(init.body)
+      return new Response(JSON.stringify({ results: scores[body.model].map((relevance_score, index) => ({ index, relevance_score })) }), { status: 200 })
+    }) as unknown as typeof fetch
+    const env = { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_RANKER_MODEL: 'one', STUDIO_LITE_RANKER_CHECK_MODEL: 'two' }
+    expect(await copWithRanker('the workshop queue drops runs', docs, env, ranker({ one: [0.9, 0.1], two: [0.8, 0.1] }))).toEqual({ move: 'send', id: 'a', say: '' })
+    expect(await copWithRanker('the workshop queue drops runs', docs, env, ranker({ one: [0.9, 0.1], two: [0.1, 0.9] }))).toEqual({ move: 'ask', say: '', ids: ['a', 'b'] })
+    expect(await copWithRanker('the workshop queue drops runs', docs, { ...env, STUDIO_LITE_RANKER_CHECK_MODEL: '' }, ranker({ one: [0.9, 0.1] }))).toEqual({ move: 'send', id: 'a', say: '' })
   })
 
   it('reads the thresholds from env and is null when the ranker does not answer', async () => {

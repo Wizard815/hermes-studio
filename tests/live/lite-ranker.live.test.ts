@@ -69,7 +69,9 @@ async function route(router: string, text: string, docs: LiteDoc[], last: LiteLa
   const kind = router.slice(0, split)
   const model = router.slice(split + 1)
   if (kind === 'ranker') {
-    const env = { STUDIO_LITE_RANKER_MODEL: model, STUDIO_LITE_RANKER_URL: OR, STUDIO_LITE_RANKER_TIMEOUT_MS: '30000' }
+    // "first+check": the second ranker is the error check (STUDIO_LITE_RANKER_CHECK_MODEL).
+    const [first, check = ''] = model.split('+')
+    const env = { STUDIO_LITE_RANKER_MODEL: first, STUDIO_LITE_RANKER_CHECK_MODEL: check, STUDIO_LITE_RANKER_URL: OR, STUDIO_LITE_RANKER_TIMEOUT_MS: '30000' }
     const move = await copWithRanker(text, docs, env, fetcher, last, now)
     if (!move) throw new Error(`${model}: no answer`)
     return outcome(move)
