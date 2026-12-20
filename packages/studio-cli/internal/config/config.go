@@ -167,6 +167,8 @@ type Config struct {
 	LoopCut *bool `json:"loop_cut,omitempty"`
 	// Forget: true gives the model a forget tool to drop old tool results itself.
 	Forget bool `json:"forget,omitempty"`
+	// PromptsOff names add-on prompts (files in <home>/prompts) that are not added to chats.
+	PromptsOff []string `json:"prompts_off,omitempty"`
 	// HooksEnv names secret-looking env vars that hooks may still see.
 	HooksEnv []string `json:"hooks_env,omitempty"`
 	// TrustedMCP lists project .mcp.json files the user said yes to.
@@ -489,6 +491,21 @@ func (c *Config) SetKey(key string, value any) error {
 		return err
 	}
 	return os.WriteFile(c.Path, append(raw, '\n'), 0o600)
+}
+
+// SetPromptOn turns an add-on prompt on or off (prompts_off) and saves it.
+func (c *Config) SetPromptOn(name string, on bool) error {
+	off := []string{}
+	for _, n := range c.PromptsOff {
+		if n != name {
+			off = append(off, n)
+		}
+	}
+	if !on {
+		off = append(off, name)
+	}
+	c.PromptsOff = off
+	return c.SetKey("prompts_off", off)
 }
 
 // ProjectMCP reads a project's .mcp.json (Claude Code's format).

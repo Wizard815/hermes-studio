@@ -45,6 +45,8 @@ type Spec struct {
 type Client struct {
 	Spec  Spec
 	Tools []Tool
+	// Instructions is what the server said about itself when it started (initialize's instructions).
+	Instructions string
 
 	mu      sync.Mutex
 	id      int
@@ -94,13 +96,20 @@ func Connect(ctx context.Context, spec Spec) (*Client, error) {
 	}
 	ictx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if _, err := c.call(ictx, "initialize", map[string]any{
+	init, err := c.call(ictx, "initialize", map[string]any{
 		"protocolVersion": "2025-03-26",
 		"capabilities":    map[string]any{},
 		"clientInfo":      map[string]any{"name": "studio-cli", "version": "1"},
-	}); err != nil {
+	})
+	if err != nil {
 		c.Close()
 		return nil, err
+	}
+	var hello struct {
+		Instructions string `json:"instructions"`
+	}
+	if json.Unmarshal(init, &hello) == nil {
+		c.Instructions = hello.Instructions
 	}
 	_ = c.notify(ictx, "notifications/initialized")
 	raw, err := c.call(ictx, "tools/list", map[string]any{})
@@ -137,6 +146,11 @@ func (c *Client) Close() {
 func (c *Client) Call(ctx context.Context, tool string, args json.RawMessage) (Result, error) {
 	if len(args) == 0 {
 		args = json.RawMessage("{}")
+	}
+	for _, t := range c.Tools {
+		if t.Name == tool {
+			args = FitArgs(t.InputSchema, args)
+		}
 	}
 	raw, err := c.call(ctx, "tools/call", map[string]any{"name": tool, "arguments": args})
 	if err != nil {
@@ -305,4 +319,70 @@ func rpcErr(name string, e *rpcError) error {
 		return nil
 	}
 	return fmt.Errorf("MCP server %q: %s", name, e.Message)
+}
+
+// FitArgs mends the slips small models make in a tool call's top-level
+// arguments, going by the tool's own schema: "true"/"false" for a boolean,
+// "4" for a number, and an object or list sent as a JSON string. Anything else
+// is sent as the model wrote it, and the server still checks it.
+func FitArgs(schema, args json.RawMessage) json.RawMessage {
+	var sc struct {
+		Properties map[string]struct {
+			Type any `json:"type"`
+		} `json:"properties"`
+	}
+	var in map[string]json.RawMessage
+	if json.Unmarshal(schema, &sc) != nil || len(sc.Properties) == 0 || json.Unmarshal(args, &in) != nil {
+		return args
+	}
+	changed := false
+	for k, v := range in {
+		p, ok := sc.Properties[k]
+		if !ok {
+			continue
+		}
+		kind, _ := p.Type.(string)
+		var str string
+		if json.Unmarshal(v, &str) != nil {
+			continue // only strings are mended
+		}
+		t := strings.TrimSpace(str)
+		var fixed json.RawMessage
+		switch kind {
+		case "boolean":
+			switch strings.ToLower(t) {
+			case "true", "yes", "on":
+				fixed = json.RawMessage("true")
+			case "false", "no", "off":
+				fixed = json.RawMessage("false")
+			}
+		case "integer", "number":
+			var n json.Number
+			if json.Unmarshal([]byte(t), &n) == nil {
+				if _, err := n.Int64(); err == nil || kind == "number" {
+					fixed = json.RawMessage(n.String())
+				}
+			}
+		case "object", "array":
+			var x any
+			if json.Unmarshal([]byte(t), &x) == nil {
+				_, isObj := x.(map[string]any)
+				_, isList := x.([]any)
+				if (kind == "object" && isObj) || (kind == "array" && isList) {
+					fixed = json.RawMessage(t)
+				}
+			}
+		}
+		if fixed != nil {
+			in[k], changed = fixed, true
+		}
+	}
+	if !changed {
+		return args
+	}
+	out, err := json.Marshal(in)
+	if err != nil {
+		return args
+	}
+	return out
 }

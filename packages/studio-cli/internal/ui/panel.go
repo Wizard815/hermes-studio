@@ -3,6 +3,9 @@ package ui
 import (
 	"context"
 	"fmt"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/prompts"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -123,7 +126,7 @@ func (p *panel) shown() []prow {
 }
 
 func (p *panel) title() string {
-	names := map[string]string{"main": "settings", "servers": "model servers", "models": "default model", "mcp": "MCP servers", "skills": "skills"}
+	names := map[string]string{"main": "settings", "servers": "model servers", "models": "default model", "mcp": "MCP servers", "skills": "skills", "prompts": "add-on prompts"}
 	var parts []string
 	for _, pg := range p.pages {
 		if n, ok := names[pg]; ok {
@@ -177,6 +180,13 @@ func (p *panel) build() {
 		add("Default model", a.Model, func() { p.open("models") })
 		add("MCP servers", fmt.Sprintf("%d on, %d off", on, off), func() { p.open("mcp") })
 		add("Skills", fmt.Sprintf("%d packs", len(skills.Packs(cfg.Home))), func() { p.open("skills") })
+		on, all := 0, prompts.List(cfg.Home, cfg.PromptsOff)
+		for _, pr := range all {
+			if pr.On {
+				on++
+			}
+		}
+		add("Add-on prompts", fmt.Sprintf("%d on, %d off · added to every chat's system prompt", on, len(all)-on), func() { p.open("prompts") })
 		theme := cfg.Theme
 		if theme == "" {
 			theme = "default"
@@ -453,6 +463,60 @@ func (p *panel) build() {
 					} else {
 						a.Rebuild()
 						p.say("Added %s: %d skills.", pack, len(list))
+					}
+					if r.bar == b {
+						b.draw()
+					}
+				}()
+			})
+		}})
+	case "prompts":
+		for _, pr := range prompts.List(cfg.Home, cfg.PromptsOff) {
+			pr := pr
+			mark, hint := "● ", "on · Enter: turn off"
+			if !pr.On {
+				mark, hint = "○ ", "off · Enter: turn on"
+			}
+			from := pr.Source
+			if from == "" {
+				from = pr.Path
+			}
+			add(mark+pr.Name, hint+" · "+clipRunes(from, 50), func() {
+				err := cfg.SetPromptOn(pr.Name, !pr.On)
+				a.Rebuild()
+				state := "on"
+				if pr.On {
+					state = "off"
+				}
+				p.saved(err, pr.Name+" is "+state+", for this chat and new ones.")
+			})
+		}
+		p.rows = append(p.rows, prow{text: "+ Add a prompt", hint: "a .md file here or an https address · or drop files in " + clipRunes(prompts.Dir(cfg.Home), 40), fixed: true, act: func() {
+			p.ask("file or https address", false, "", func(v string) {
+				if v == "" {
+					return
+				}
+				if !strings.Contains(v, "://") {
+					if h, err := os.UserHomeDir(); err == nil && strings.HasPrefix(v, "~/") {
+						v = filepath.Join(h, v[2:])
+					} else if !filepath.IsAbs(v) {
+						v = filepath.Join(a.Env.Cwd(), v)
+					}
+				}
+				p.busy = "getting " + v + " …"
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+					defer cancel()
+					pr, err := prompts.Add(ctx, cfg.Home, v, "")
+					r.mu.Lock()
+					defer r.mu.Unlock()
+					p.busy = ""
+					if err != nil {
+						p.fail("%v", err)
+					} else {
+						_ = cfg.SetPromptOn(pr.Name, true)
+						a.Rebuild()
+						p.say("Added %s (%d bytes); it is on.", pr.Name, pr.Bytes)
 					}
 					if r.bar == b {
 						b.draw()

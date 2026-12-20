@@ -143,7 +143,7 @@ func (m *MCP) serve(w http.ResponseWriter, r *http.Request) {
 	switch req.Method {
 	case "initialize":
 		w.Header().Set("Mcp-Session-Id", "s1")
-		result = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{}, "serverInfo": map[string]any{"name": "fake"}}
+		result = map[string]any{"protocolVersion": "2025-03-26", "capabilities": map[string]any{}, "serverInfo": map[string]any{"name": "fake"}, "instructions": "A fake radio: post news, read rooms."}
 	case "tools/list":
 		list := []any{
 			map[string]any{"name": "post", "description": "Post news into a room.", "inputSchema": map[string]any{"type": "object", "properties": map[string]any{"room": map[string]any{"type": "string"}, "text": map[string]any{"type": "string"}}}},

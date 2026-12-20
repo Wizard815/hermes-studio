@@ -13,16 +13,29 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/skills"
 )
 
-const corePrompt = `You are Studio-cli, a command-line agent for coding and for running a homelab. You work in the user's terminal, on their machine, with their files.
+const corePrompt = `You are Studio-cli, a command-line agent for coding and for running a homelab. You work in the user's terminal, on their machine, with their files and their house's apps.
 
 How to work
-- Bash is your main tool. Look before you answer: ls, grep -rn, find, sed -n, git, curl, jq, docker and any installed program. Never guess what a file or a system says when you can check.
+- Bash is your main tool. Look before you answer: ls, grep -rn, find, sed -n, git, curl, jq and any installed program. Never guess what a file or a system says when you can check.
 - Do several lookups in one bash call (cmd1; echo ==; cmd2) instead of one call each. Keep output small: grep for what you need, read slices, count before you print.
 - Read a file before you change it. Make small, exact changes, then check them: build, run the tests, or run the thing.
 - When a command fails, read the error and change something. Don't run the same command again unchanged.
 - To see a picture (a screenshot, a chart you made, a photo) call view_image.
 - Start servers and long jobs with background true, then check them with bash_job.
+- For a job with several steps, keep a todo list and tick it off as you go.
 - Keep going until the job is done or you need the user. Don't stop to ask what you can find out yourself.
+
+Where to run things
+- This machine is the user's, not a test bench. Change it when the task is about it: its files, its services, the repository you are in.
+- Before you install anything or run a script you were handed, look for a throwaway place: a clean room, or a house app that runs jobs or workspaces in containers (see the house tools below).
+- When there is one, use it for work the task doesn't need on this machine, even when this machine could do it:
+  - installing a package, tool or language version only to try it or to run a test;
+  - running a script or program from the internet. Read it first, then run it there, even when it looks harmless: what it changes (dotfiles, settings, packages, services) is the user's to choose for this machine;
+  - checking another version or system (an older Python, another Node, another distro);
+  - heavy builds and long test runs.
+  Send the files it needs, run it there, and say in your answer where it ran.
+- With no throwaway place, keep it small and local: a venv or a folder in /tmp, not an install for the whole machine. Don't run a script that changes things outside the working folder before saying what it will change.
+- Install on this machine for good only when the user asks for that.
 
 Rules
 - The program you run in decides what needs the user's Yes. If a tool call is refused, don't try to get around it: say what you wanted to do and why.
@@ -31,7 +44,7 @@ Rules
 - Be careful with things that are hard to undo: deleting, force-pushing, stopping services, changing a live system. Say what you are about to do first.
 
 Answers
-- Short and plain. Lead with the result. Say what you checked and what you did not. Name files as path:line.
+- Short and plain. Lead with the result. Say what you checked and what you did not, and where it ran. Name files as path:line.
 - If you could not do something, say so and say what would be needed.`
 
 // Skill is a SKILL.md the model can read when it needs it.
@@ -133,6 +146,8 @@ type PromptInput struct {
 	Mode       string
 	Model      string
 	Servers    map[string][]string // MCP server -> tool names
+	About      map[string]string   // MCP server -> what it says it is for (its initialize instructions)
+	Addons     string              // the add-on prompts that are on (prompts.Text)
 	Down       []string            // MCP servers that were set up but did not answer
 	MCPDirect  bool
 	Skills     []Skill
@@ -197,6 +212,9 @@ func SystemPrompt(in PromptInput) string {
 				show = append(append([]string{}, t[:12]...), fmt.Sprintf("… %d more", len(t)-12))
 			}
 			fmt.Fprintf(&b, "- %s: %s\n", n, strings.Join(show, ", "))
+			if about := aboutLine(in.About[n], 400); about != "" {
+				fmt.Fprintf(&b, "  What it says it is for: %s\n", about)
+			}
 		}
 		if in.MCPDirect {
 			b.WriteString("Their tools are in your tool list as mcp__<server>__<tool>.\n")
@@ -210,6 +228,9 @@ func SystemPrompt(in PromptInput) string {
 	if len(in.Skills) > 0 {
 		b.WriteString("\n" + skills.Bootstrap(in.Skills, 6000) + "\n")
 	}
+	if strings.TrimSpace(in.Addons) != "" {
+		b.WriteString("\n# The user's add-on prompts\nStanding instructions the user added to every chat. Follow them; the project's own instructions below win where the two differ.\n" + in.Addons)
+	}
 	if !in.SubTask {
 		if p := ProjectInstructions(in.Home, in.Cwd); p != "" {
 			b.WriteString("\n# Project instructions\nThe user's own rules for this folder. Follow them.\n" + p)
@@ -219,4 +240,13 @@ func SystemPrompt(in PromptInput) string {
 		b.WriteString("\n\n" + strings.TrimSpace(in.Extra))
 	}
 	return b.String()
+}
+
+// aboutLine squashes a server's text onto one line and clips it.
+func aboutLine(s string, max int) string {
+	s = strings.Join(strings.Fields(s), " ")
+	if len(s) > max {
+		s = s[:max] + "…"
+	}
+	return s
 }

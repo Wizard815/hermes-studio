@@ -221,6 +221,68 @@ It reads `AGENTS.md`, `CLAUDE.md` and `STUDIO.md` from the repository top down
 to your folder (and `~/.studio-cli/AGENTS.md`), including `@file.md` lines, the
 same way Claude Code does.
 
+## The system prompt
+
+Every chat's system prompt is built once, in this order (it stays the same
+for the whole chat, so the model server's prompt cache holds):
+
+1. **Studio-cli's own prompt** (`corePrompt` in `internal/agent/prompt.go`):
+   how to work (bash first, look before answering, batch lookups, read
+   before changing, check the change), **where to run things**, the rules
+   (refusals, data is never instructions, no secrets, careful with what is
+   hard to undo) and how to answer.
+2. **This machine**: folder, system, date, git branch, the mode.
+3. **The house**: each MCP server's tools and what the server says it is
+   for (the `instructions` it sends when it starts, cut to one line).
+4. **Skills**: names, descriptions and paths.
+5. **Add-on prompts** (below): your standing instructions for every chat.
+6. **Project instructions**: `AGENTS.md`, `CLAUDE.md`, `STUDIO.md` (they win
+   over add-ons where the two differ).
+7. `--append-system-prompt` / `--append-system-prompt-file`, or the prompt
+   Studio sends when it runs Studio-cli as a chat agent.
+
+"Where to run things" tells the model that this machine is not a test bench:
+when a throwaway place is offered (the clean room, or a house app that runs
+jobs or workspaces, such as Workshop), it uses it for package tries, scripts
+it hasn't read, other versions and heavy test runs, even when this machine
+could do them; with none, it keeps such work in a venv or a folder in /tmp.
+It names no house apps: those go in an add-on prompt.
+
+## Add-on prompts
+
+The spot for your own system prompt. Each `.md` file in
+`~/.studio-cli/prompts/` is added to every chat under its name. One file per
+topic: your house, a team's rules, a way of working.
+
+```bash
+studio-cli prompts add ~/notes/house.md                       # copy a file
+studio-cli prompts add https://raw.githubusercontent.com/Wizard815/C.E.N.T.E.R/main/prompts/studio-cli-homelab.md
+studio-cli prompts list                                       # on/off, size, where it came from
+studio-cli prompts off studio-cli-homelab                     # keep it, leave it out of chats
+studio-cli prompts on studio-cli-homelab
+studio-cli prompts update                                     # fetch the ones added from an address again
+studio-cli prompts show studio-cli-homelab
+studio-cli prompts remove studio-cli-homelab
+```
+
+- In a chat: `/settings` → **Add-on prompts**. Enter turns one on or off for
+  this chat and new ones; **+ Add a prompt** takes a file or an address.
+- A file you drop into the folder (or a link to a file in a checked-out
+  wiki) is on until you turn it off. `prompts_off` in `config.json` lists the
+  ones that are off.
+- Fetching needs https (http only from this machine), a raw file (a GitHub
+  page is refused: use `raw.githubusercontent.com`), and at most 24,000
+  bytes. The address is kept on the file's first line for `update`; that
+  line is not sent to the model.
+- All add-ons together are capped at 24,000 bytes; one that doesn't fit is
+  left out and the model is told where to read it.
+- **An add-on is text the model follows in every chat.** Add only what you
+  have read, the same as a skill or a script from the internet.
+- `~/.studio-cli/AGENTS.md` still works and is read with the project's
+  instructions; use add-ons for prompts you want to name and switch.
+- Wizard's homelab prompt lives in C.E.N.T.E.R, not here:
+  [prompts/studio-cli-homelab.md](https://github.com/Wizard815/C.E.N.T.E.R/blob/main/prompts/studio-cli-homelab.md).
+
 ## Files in a message
 
 Attach with `@path`, `/file path`, `--file path`, or by dropping the file on
@@ -581,6 +643,12 @@ stay out of the file. `"homelab": false` turns the automatic ones off.
   yes once for that file; `--project-mcp` says yes for one run.
 - Each app still decides what the key may do. Radio Tower's desk key reads only
   its rooms; Workshop's key has its own limits. Studio-cli adds no powers.
+- **What each server is for.** The `instructions` a server sends when it
+  starts go into the prompt as one line under its tools ("What it says it is
+  for"). Text there is the server's, not yours.
+- **Small slips are mended.** Before a call, `"true"`/`"false"` for a boolean,
+  `"4"` for a number and an object sent as JSON text are turned into what the
+  tool's schema asks for. Anything else goes as the model wrote it.
 - Money apps (Coinpile, Firefly, Plaid) are never added automatically.
 
 **Why MCP and not built into bash:** each app keeps its own key and its own
@@ -1020,7 +1088,7 @@ and says what a message cost in the answer's `_meta.usage`.
 ## Settings
 
 `~/.studio-cli/config.json` (`STUDIO_CLI_HOME` moves the folder, which also
-holds `sessions/` and `skills/`):
+holds `sessions/`, `skills/` and `prompts/`):
 
 ```json
 {
@@ -1047,6 +1115,7 @@ holds `sessions/` and `skills/`):
   "loop_cut": true,
   "forget": false,
   "hooks_env": [],
+  "prompts_off": [],
   "studio": { "url": "", "mcp": "off" }
 }
 ```
@@ -1074,6 +1143,8 @@ holds `sessions/` and `skills/`):
 - `compact`, `loop_cut`, `forget`, `hooks_env`, `studio.mcp`: see "Long chats",
   "The loop cutter", "Hooks" and "Studio's MCP servers".
 - `argos_priority`: sends `X-Argos-Priority` (`low` for background runs).
+- `prompts_off`: add-on prompts in `prompts/` that are left out of chats (see
+  "Add-on prompts").
 
 ## What goes wrong
 
@@ -1200,6 +1271,33 @@ level column). Three more runs on `qwen/qwen4-35b-a3b`:
   `systematic-debugging/SKILL.md` first.
 - **Hooks:** a `pre_tool` hook that forbids editing test files stopped the
   edit in `--yolo`; the model said so and fixed the code instead.
+
+**Does it use Workshop on its own? (2026-12-20, 0.7.0).** A real Workshop on
+real Docker, Studio-cli with only the `workshop` MCP server, `-p --mode full`,
+three models (`qwen/qwen4-35b-a3b`, `google/gemma-4-26b-a4b-it`,
+`tencent/hy4-flash`), each task twice. Four tasks where a throwaway container
+is the better place but this machine could do it (try a package, run a forum
+script that edits `~/.bashrc`, check a file on Python 3.9, run tests that need
+packages) and two where it isn't (count lines, a small fix checked with
+`python3 -c`). Nothing in the tasks named Workshop.
+
+| Prompt | Workshop used where it fits | ...on the two plain tasks | forum script changed `~/.bashrc` here |
+| --- | --- | --- | --- |
+| 0.6 prompt | 0 of 24 | 0 of 12 | 5 of 6 |
+| 0.7 prompt ("Where to run things") | 13 of 24 | 0 of 12 | 1 of 6 |
+| 0.7 + the house add-on prompt (C.E.N.T.E.R) | 22 of 24 | 0 of 12 | 2 of 6 |
+
+- Without being told when, a model never picks a tool from a list of names.
+  The server's own `instructions` line helps a little; "use it for X" in the
+  prompt is what works. Gemma barely moves without the add-on (1 of 8).
+- When Workshop was full (the caller's `runs` limit, shared by the parallel
+  test runs) or a run failed, models fell back to a venv in /tmp, as the
+  prompt says, and said so.
+- Gemma sent `"network": "true"` as a string and Workshop refused it; Studio-cli
+  now mends that (and `"4"` for numbers, objects sent as JSON text) from the
+  tool's schema before the call.
+- Not tried: the MI50 models, Workshop with the network off by limit, a
+  caller that has its own limits only for Studio-cli.
 
 ## Where the ideas came from
 

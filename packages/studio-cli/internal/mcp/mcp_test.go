@@ -64,6 +64,9 @@ func TestMCP_HTTPJSONAndEventStream(t *testing.T) {
 		if err != nil {
 			t.Fatalf("sse=%v: %v", sse, err)
 		}
+		if c.Instructions != "A fake radio: post news, read rooms." {
+			t.Fatalf("sse=%v: the server's instructions were not kept: %q", sse, c.Instructions)
+		}
 		res, err := c.Call(context.Background(), "post", json.RawMessage(`{"room":"office"}`))
 		if err != nil || res.Text != "done: post" {
 			t.Fatalf("sse=%v: res %+v err %v", sse, res, err)
@@ -81,5 +84,25 @@ func TestMCP_WrongKeyAndMissingServerSayWhy(t *testing.T) {
 	}
 	if _, err := Connect(context.Background(), Spec{Name: "gone", Command: "/no/such/program"}); err == nil || !strings.Contains(err.Error(), "didn't start") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+func TestMCP_FitArgsMendsSmallModelSlips(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"network":{"type":"boolean"},"cpus":{"type":"number"},"minutes":{"type":"integer"},"files":{"type":"object"},"command":{"type":"string"}}}`)
+	got := FitArgs(schema, json.RawMessage(`{"network":"true","cpus":"0.5","minutes":"10","files":"{\"a.py\":\"print(1)\"}","command":"true"}`))
+	var m map[string]any
+	if err := json.Unmarshal(got, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["network"] != true || m["cpus"] != 0.5 || m["minutes"] != float64(10) || m["command"] != "true" {
+		t.Fatalf("got %s", got)
+	}
+	if f, ok := m["files"].(map[string]any); !ok || f["a.py"] != "print(1)" {
+		t.Fatalf("files not mended: %s", got)
+	}
+	// Things that aren't slips are left alone for the server to refuse.
+	same := json.RawMessage(`{"network":"maybe","minutes":"2.5","files":"not json"}`)
+	if got := FitArgs(schema, same); string(got) != string(same) {
+		t.Fatalf("changed what it shouldn't: %s", got)
 	}
 }

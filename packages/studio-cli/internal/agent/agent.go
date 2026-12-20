@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/prompts"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -349,11 +350,12 @@ func (a *Agent) buildTools() {
 }
 
 func (a *Agent) systemPrompt() string {
-	servers := map[string][]string{}
+	servers, about := map[string][]string{}, map[string]string{}
 	for n, c := range a.MCP {
 		for _, t := range c.Tools {
 			servers[n] = append(servers[n], t.Name)
 		}
+		about[n] = c.Instructions
 	}
 	self := ""
 	if p, err := exec.LookPath("studio-cli"); err == nil && p != "" {
@@ -370,7 +372,7 @@ func (a *Agent) systemPrompt() string {
 	return SystemPrompt(PromptInput{
 		Note: strings.TrimSpace(note),
 		Home: a.Cfg.Home, Cwd: a.Env.Cwd(), Mode: a.Policy.Mode(), Model: a.Model,
-		Down: a.mcpDown(), Servers: servers, MCPDirect: a.mcpDirect(), Skills: FindSkills(a.Cfg.Home, a.Env.Cwd()),
+		Down: a.mcpDown(), Servers: servers, About: about, Addons: prompts.Text(a.Cfg.Home, a.Cfg.PromptsOff), MCPDirect: a.mcpDirect(), Skills: FindSkills(a.Cfg.Home, a.Env.Cwd()),
 		Extra: a.extra, SubTask: a.sub, HasBatch: batchErr == nil, SelfBinary: self,
 	})
 }
