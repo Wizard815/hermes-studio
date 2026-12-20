@@ -235,6 +235,9 @@ export function sanitizeCustom(raw: unknown): CustomLayout | null {
   }
   const layout = node(input.layout, 0)
   if (!layout) return null
+  // The widget is already the card (its colour, its corners): a box around
+  // everything only loses room, so the outermost piece never gets one.
+  delete layout.bg
   return { layout, counters, lists }
 }
 
@@ -374,6 +377,7 @@ export const LAYOUT_GUIDE = [
   '- list: {"type":"list","source":"<a list name> | today | tasks | approvals","limit":1-8}',
   '- list from a feed: {"type":"list","source":"feed.argos.engine.models","item":"{{item.id}} · {{item.busy}} busy","limit":1-8}',
   '- button: {"type":"button","text":"+ Cup","action":<action>}   timer: {"type":"timer","to":"next.at","text":"In"}   spacer, divider',
+  'The widget is already a card in its colour and a custom layout gets no title bar: never wrap everything in a box (no bg on the outermost piece), make the first line a short header, and spend the room on data. Give a row or column a bg only to set a small group apart.',
   `Colors: ${Object.keys(NODE_COLORS).join(', ')}.`,
   'Actions: {"do":"counter.add|counter.undo|counter.reset","counter":"name"}, {"do":"list.add|list.clear","list":"name"}, {"do":"open","path":"/hermes/chat"}, {"do":"chat","text":"..."}, {"do":"ha","service":"scene.turn_on","entity":"scene.movie"}, {"do":"refresh"}.',
   'Text may use bindings: {{counter.NAME}} {{goal.NAME}} {{next.title}} {{next.at|time}} {{next.at|in}} {{next.notes}} {{today.count}} {{tasks.open}} {{approvals.count}} {{list.NAME.left}} {{ha.DOMAIN.OBJECT.state}} {{ha.DOMAIN.OBJECT.attributes.ATTR}} {{feed.NAME.path.to.value}} {{feed.NAME.some.list.length}} {{now.at|time}} {{now.at|date}}. history.NAME.path is the last readings of a number in a feed (for spark).',

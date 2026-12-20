@@ -110,12 +110,12 @@ describe('feed lists and usage history', () => {
     const w = svc.create(1, draft)
     const shown = await svc.renderOne(1, w.id)
     const root = (shown.view as any).root
-    expect(root.children[0].children.map((c: any) => c.text)).toEqual(['2 loaded', '1 waiting', '1 loading'])
-    expect(root.children[1]).toMatchObject({ checkable: false, items: [
+    expect(root.children[1].children.map((c: any) => c.text)).toEqual(['2 loaded', '1 waiting', '1 loading'])
+    expect(root.children[2]).toMatchObject({ checkable: false, items: [
       { id: 'f0', title: 'gemma-4-26b-a4b · 2 busy', done: false },
       { id: 'f1', title: 'qwen3-embed-0.6b · 0 busy', done: false },
     ] })
-    expect(root.children[2].text).toBe('Last caller: faith (14 calls)')
+    expect(root.children[3].text).toBe('Last caller: faith (14 calls)')
   })
 
   it('refuses feed lists that are not a plain feed path', () => {
@@ -126,6 +126,9 @@ describe('feed lists and usage history', () => {
     ] } })
     expect(custom!.layout.children!.map(c => c.source)).toEqual(['feed.argos.models'])
     expect(custom!.layout.children![0].item).toBe('{{item}}')
+    // The widget is the card: no box around everything.
+    expect(sanitizeCustom({ layout: { type: 'column', bg: 'glass', children: [{ type: 'row', bg: 'glass', children: [{ type: 'text', text: 'x' }] }] } })).toMatchObject({ layout: { type: 'column', children: [{ type: 'row', bg: 'glass' }] } })
+    expect(sanitizeCustom({ layout: { type: 'column', bg: 'glass', children: [] } })!.layout.bg).toBeUndefined()
   })
 
   it('keeps one reading per feed read for a spark, at most HISTORY_POINTS', async () => {

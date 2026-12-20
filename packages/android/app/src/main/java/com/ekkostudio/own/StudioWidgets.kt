@@ -258,6 +258,10 @@ object StudioWidgets {
             "note" -> views.setFloat(R.id.widget_big, "setTextSize", if (widget.text.length > 40) 16f else 22f)
             "custom" -> widget.root?.let { root ->
                 views.setViewVisibility(R.id.widget_big, View.GONE)
+                // The layout is the whole widget: no title bar over it, and less edge.
+                views.setViewVisibility(R.id.widget_title, View.GONE)
+                val pad = (10 * context.resources.displayMetrics.density).toInt()
+                views.setViewPadding(R.id.widget_body, pad, pad, pad, pad)
                 views.setViewVisibility(R.id.widget_custom, View.VISIBLE)
                 views.removeAllViews(R.id.widget_custom)
                 views.addView(R.id.widget_custom, Drawer(context, appWidgetId, widget.id).draw(root, inRow = false))

@@ -206,6 +206,7 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
         counters: {}, lists: {},
         layout: {
           type: 'column', gap: 6, children: [
+            { type: 'text', text: '⏰ Scheduler', size: 's', color: 'muted' },
             { type: 'row', gap: 8, children: [
               { type: 'chip', text: '{{feed.argos_schedule.models.length}} loaded', bg: 'glass' },
               { type: 'chip', text: '{{feed.argos_schedule.queue.length}} waiting', bg: 'glass' },

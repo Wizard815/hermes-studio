@@ -91,6 +91,10 @@ clearing and Home Assistant ask first on the phone; `list.add` asks for the
 words.
 
 Limits: 60 pieces, 6 deep, 8 counters, 4 lists, text 200 characters.
+
+A custom layout is the whole widget: the phone draws no title bar over it,
+and the outermost piece never gets a background (the widget is already the
+card). Put a short header in the first line if you want one.
 Colours are names (`muted`, `green`, `glass` and so on), never values.
 
 ### House feeds
