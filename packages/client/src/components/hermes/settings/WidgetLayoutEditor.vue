@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { NButton, NInput, NInputNumber, NSelect, NSwitch } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import {
-  addPiece, ALIGNS, bindingChoices, CONTAINER_TYPES, LAYOUT_ACTIONS, LIST_SOURCES, movePiece, NODE_COLORS, NODE_TYPES,
+  addPiece, ALIGNS, FEED_LIST, bindingChoices, CONTAINER_TYPES, LAYOUT_ACTIONS, LIST_SOURCES, movePiece, NODE_COLORS, NODE_TYPES,
   pieceAt, removePiece, setPiece, TEXT_SIZES,
   type CustomLayout, type LayoutAction, type LayoutActionKind, type LayoutNode, type NodeType,
 } from '../../../../../shared/widget-layout'
@@ -32,7 +32,14 @@ const colorOptions = computed(() => [none.value, ...Object.keys(NODE_COLORS).map
 const sizeOptions = computed(() => [none.value, ...TEXT_SIZES.map(size => ({ value: size, label: size }))])
 const alignOptions = computed(() => [none.value, ...ALIGNS.map(align => ({ value: align, label: t(`widgets.aligns.${align}`) }))])
 const iconOptions = WIDGET_ICONS.map(icon => ({ value: icon, label: icon }))
-const sourceOptions = computed(() => [...listNames.value, 'today', 'tasks', 'approvals'].map(name => ({ value: name, label: name })))
+const sourceOptions = computed(() => {
+  const names = [...listNames.value, 'today', 'tasks', 'approvals']
+  // A feed's own list (feed.argos_schedule.models) can be typed in; keep the current one listed.
+  const current = piece.value?.type === 'list' && piece.value.source && FEED_LIST.test(piece.value.source) ? [piece.value.source] : []
+  return [...names, ...current, ...(props.feeds || []).map(feed => `feed.${feed}.`).filter(f => !current.some(c => c.startsWith(f)))]
+    .map(name => ({ value: name, label: name }))
+})
+const isFeedList = computed(() => piece.value?.type === 'list' && !!piece.value.source && FEED_LIST.test(piece.value.source))
 const actionOptions = computed(() => [
   ...(piece.value?.type === 'button' ? [] : [{ value: '', label: t('widgets.pieces.tapNone') }]),
   ...LAYOUT_ACTIONS
@@ -208,14 +215,17 @@ function dropName(kind: 'counters' | 'lists', name: string) {
         </label>
       </template>
       <label v-if="piece.type === 'spark'" class="wle__field">{{ t('widgets.pieces.values') }}
-        <NInput :value="piece.values || ''" size="small" :maxlength="80" placeholder="feed.argos.history" @update:value="values => set({ values })" />
+        <NInput :value="piece.values || ''" size="small" :maxlength="80" placeholder="history.argos.pcs.0.gpus.0.util" @update:value="values => set({ values })" />
       </label>
       <label v-if="piece.type === 'timer'" class="wle__field">{{ t('widgets.pieces.to') }}
         <NInput :value="piece.to || ''" size="small" :maxlength="80" placeholder="next.at" @update:value="to => set({ to })" />
       </label>
       <template v-if="piece.type === 'list'">
         <label class="wle__field">{{ t('widgets.pieces.source') }}
-          <NSelect size="small" :value="piece.source" :options="sourceOptions" @update:value="source => set({ source })" />
+          <NSelect size="small" :value="piece.source" :options="sourceOptions" filterable tag data-testid="widgets-piece-source" @update:value="source => set({ source })" />
+        </label>
+        <label v-if="isFeedList" class="wle__field">{{ t('widgets.pieces.item') }}
+          <NInput :value="piece.item || ''" size="small" :maxlength="200" placeholder="{{item.id}} · {{item.busy}} busy" data-testid="widgets-piece-item" @update:value="item => set({ item })" />
         </label>
         <label class="wle__field">{{ t('widgets.pieces.limit') }}
           <NInputNumber size="small" :value="piece.limit ?? 4" :min="1" :max="8" @update:value="value => setNumber('limit', value)" />

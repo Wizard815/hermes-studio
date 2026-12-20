@@ -46,4 +46,13 @@ describe('widget hand editor', () => {
     const next = wrapper.emitted('update:modelValue')![0][0] as CustomLayout
     expect(Object.keys(next.counters)).toEqual(['water', 'count1'])
   })
+
+  it('shows a feed list’s row text and changes it', async () => {
+    const custom = sanitizeCustom({ layout: { type: 'column', children: [{ type: 'list', source: 'feed.argos_schedule.models', item: '{{item.id}}' }] } })!
+    const wrapper = mount(WidgetLayoutEditor, { props: { modelValue: custom, selected: '0.0', feeds: ['argos_schedule'] } })
+    await wrapper.find('[data-testid="widgets-piece-item"] input').setValue('{{item.id}} · {{item.busy}} busy')
+    const next = wrapper.emitted('update:modelValue')!.at(-1)![0] as CustomLayout
+    expect(next.layout.children![0]).toMatchObject({ source: 'feed.argos_schedule.models', item: '{{item.id}} · {{item.busy}} busy' })
+    expect(editor('0.0').find('[data-testid="widgets-piece-item"]').exists()).toBe(false)
+  })
 })
