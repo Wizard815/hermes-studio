@@ -51,6 +51,15 @@ type Picker struct {
 	// Check, when set, is a second ranker: a single pick stands only when it picks the same tool.
 	Check func(ctx context.Context, query string, docs []string) ([]float64, error)
 	Rules LiteRules
+	// Embed, when set with Rank, is the fast first step: an embedding model
+	// (/v1/embeddings) narrows the toolbox to Shortlist tools by meaning, and
+	// only those go to the ranker. Tool vectors are kept, so an ask costs one
+	// short embedding plus Shortlist ranker scores: a ranker on a CPU can keep up.
+	Embed     func(ctx context.Context, texts []string) ([][]float64, error)
+	Shortlist int // tools the ranker sees after the embedding step (default 12)
+	// Vectors keeps the tool vectors (share one per embedding model across
+	// pickers; with a File they last between runs). nil = kept in this picker only.
+	Vectors *Vectors
 }
 
 func (p *Picker) max(n int) int {

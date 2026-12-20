@@ -1005,6 +1005,16 @@ func (p *panel) getMyToolsPage(add func(string, string, func())) {
 				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker address saved.")
 			})
 		})
+		em := cfg.GetMyTools.EmbedModel
+		if em == "" {
+			em = "none: the ranker scores every tool"
+		}
+		add("Embedding model", em+" · Enter: a /v1/embeddings model that picks the closest tools first (fast on a CPU)", func() {
+			p.ask("Embedding model: ", false, cfg.GetMyTools.EmbedModel, func(v string) {
+				cfg.GetMyTools.EmbedModel, cfg.GetMyTools.Local = v, true
+				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Embedding model saved.")
+			})
+		})
 		ck := cfg.GetMyTools.RankerCheck
 		if ck == "" {
 			ck = "none"

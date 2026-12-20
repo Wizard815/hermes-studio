@@ -1387,6 +1387,13 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 			if cfg.GetMyTools.RankerCheck != "" {
 				picker += " (check ranker " + cfg.GetMyTools.RankerCheck + ")"
 			}
+			if cfg.GetMyTools.EmbedModel != "" {
+				n := cfg.GetMyTools.Shortlist
+				if n <= 0 {
+					n = 12
+				}
+				picker += fmt.Sprintf(", after %s narrows it to %d", cfg.GetMyTools.EmbedModel, n)
+			}
 		} else if strings.EqualFold(cfg.GetMyTools.Mode, "lite") {
 			picker += " (lite is set but has no ranker model: /getmytools ranker NAME)"
 		}
@@ -1410,6 +1417,21 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 	case "ranker-url", "rankerurl":
 		cfg.GetMyTools.RankerURL, cfg.GetMyTools.Local = arg, true
 		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker address saved (empty = the chat's model server).", say)
+	case "embed":
+		cfg.GetMyTools.EmbedModel, cfg.GetMyTools.Local = arg, true
+		msg := "Lite narrows the toolbox with " + arg + " first, then ranks the top tools."
+		if arg == "" {
+			msg = "No embedding step: the ranker scores every tool."
+		}
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), msg, say)
+	case "shortlist":
+		n, err := strconv.Atoi(arg)
+		if err != nil || n < 3 || n > 100 {
+			say("%s", r.red("Use /getmytools shortlist 3 to 100."))
+			return
+		}
+		cfg.GetMyTools.Shortlist, cfg.GetMyTools.Local = n, true
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), fmt.Sprintf("The ranker sees the %d closest tools.", n), say)
 	case "check":
 		cfg.GetMyTools.RankerCheck, cfg.GetMyTools.Local = arg, true
 		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Check ranker saved (empty = none).", say)
@@ -1453,7 +1475,7 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 		}
 		say("getmytools forgot what it learned.")
 	default:
-		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, full, lite NAME, ranker NAME, ranker-url URL, check NAME, max N, model NAME, memory on|off."))
+		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, full, lite NAME, ranker NAME, ranker-url URL, check NAME, embed NAME, shortlist N, max N, model NAME, memory on|off."))
 	}
 }
 

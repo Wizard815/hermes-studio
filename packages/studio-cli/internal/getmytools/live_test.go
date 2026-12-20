@@ -24,6 +24,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -75,13 +76,17 @@ func liveHouse(t *testing.T, set string) ([]Tool, map[string]string, []liveAsk) 
 }
 
 func livePost(ctx context.Context, path string, body any, out any) (float64, error) {
+	return livePostTo(ctx, os.Getenv("GMT_LIVE"), path, body, out)
+}
+
+func livePostTo(ctx context.Context, base, path string, body any, out any) (float64, error) {
 	b, _ := json.Marshal(body)
 	var err error
 	for try := 0; try < 4; try++ {
 		if try > 0 {
 			time.Sleep(time.Duration(try*try) * time.Second)
 		}
-		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(os.Getenv("GMT_LIVE"), "/")+path, bytes.NewReader(b))
+		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+path, bytes.NewReader(b))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-Argos-Priority", "low")
 		if k := os.Getenv("GMT_LIVE_KEY"); k != "" {
@@ -166,6 +171,28 @@ func TestPicker_Live(t *testing.T) {
 					_ = os.WriteFile(cache, b, 0o600)
 				}
 				return s, nil
+			}
+		}
+		if eu := os.Getenv("GMT_LIVE_EMBED_URL"); eu != "" { // url|model: the embedding step before the ranker
+			eurl, emodel, _ := strings.Cut(eu, "|")
+			p.Shortlist, _ = strconv.Atoi(os.Getenv("GMT_LIVE_SHORTLIST"))
+			p.Embed = func(ctx context.Context, texts []string) ([][]float64, error) {
+				var out struct {
+					Data []struct {
+						Index     int       `json:"index"`
+						Embedding []float64 `json:"embedding"`
+					} `json:"data"`
+				}
+				if _, err := livePostTo(ctx, eurl, "/embeddings", map[string]any{"model": emodel, "input": texts}, &out); err != nil {
+					return nil, err
+				}
+				vs := make([][]float64, len(texts))
+				for _, d := range out.Data {
+					if d.Index >= 0 && d.Index < len(vs) {
+						vs[d.Index] = d.Embedding
+					}
+				}
+				return vs, nil
 			}
 		}
 		switch kind {

@@ -527,6 +527,12 @@ type GetMyTools struct {
 	RankerClose  float64 `json:"ranker_close,omitempty"` // share of the best's lead that counts as close (default 0.6)
 	RankerClear  float64 `json:"ranker_clear,omitempty"` // runner-up under this share: the best goes alone (default 0.4)
 	RankerMin    float64 `json:"ranker_min,omitempty"`   // optional floor on the raw best score (default off)
+	// EmbedModel (lite): a /v1/embeddings model that narrows the toolbox to
+	// Shortlist tools by meaning first; tool vectors are kept on disk, so the
+	// ranker scores ~12 tools per ask instead of all of them (fast on a CPU).
+	EmbedModel string `json:"embed_model,omitempty"`
+	EmbedURL   string `json:"embed_url,omitempty"` // empty = the ranker's address
+	Shortlist  int    `json:"shortlist,omitempty"` // tools after the embedding step (default 12)
 	// NoMemory: true = it learns nothing across chats.
 	NoMemory bool `json:"no_memory,omitempty"`
 	// Local: true = set here (/getmytools or /settings). False with a linked

@@ -2,11 +2,17 @@ package getmytools
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"math"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 )
 
 // Lite mode: no chat model. A ranker model scores every tool against the ask,
@@ -196,6 +202,13 @@ func (p *Picker) chooseLite(ctx context.Context, want string, all []Tool, ranked
 	for _, s := range ranked {
 		mem[s.name] = s.mem
 	}
+	if short := p.shortlist(ctx, want, all, ranked); short != nil {
+		all = short
+		docs = docs[:0]
+		for _, t := range all {
+			docs = append(docs, RankDoc(t))
+		}
+	}
 	by := "ranker"
 	scores, err := p.Rank(ctx, want, docs)
 	if err != nil || len(scores) != len(all) {
@@ -219,4 +232,167 @@ func (p *Picker) chooseLite(ctx context.Context, want string, all []Tool, ranked
 		}
 	}
 	return pick
+}
+
+// EmbedQuery is how an ask is put to the embedding model (Qwen3-Embedding style instruction).
+func EmbedQuery(want string) string {
+	return "Instruct: Given a request to an AI assistant, retrieve the tool that does it\nQuery: " + strings.TrimSpace(want)
+}
+
+// shortlist narrows the toolbox by meaning before the ranker: the closest
+// Shortlist tools by embedding, plus the best word hits and the tools memory
+// links to the ask. Tool vectors are made once and kept (VecFile on disk), so
+// an ask costs one short embedding. nil = no embedding step (or it failed):
+// the ranker sees all.
+func (p *Picker) shortlist(ctx context.Context, want string, all []Tool, ranked []scored) []Tool {
+	n := p.Shortlist
+	if n <= 0 {
+		n = 12
+	}
+	if p.Embed == nil || len(all) <= n {
+		return nil
+	}
+	vecs, err := p.toolVecs(ctx, all)
+	if err != nil {
+		return nil
+	}
+	qv, err := p.Embed(ctx, []string{EmbedQuery(want)})
+	if err != nil || len(qv) != 1 {
+		return nil
+	}
+	q := unit(qv[0])
+	type near struct {
+		t   Tool
+		cos float64
+	}
+	list := make([]near, 0, len(all))
+	for i, t := range all {
+		var c float64
+		for j, x := range vecs[i] {
+			if j < len(q) {
+				c += x * q[j]
+			}
+		}
+		list = append(list, near{t, c})
+	}
+	sort.SliceStable(list, func(i, j int) bool { return list[i].cos > list[j].cos })
+	in := map[string]bool{}
+	var out []Tool
+	add := func(t Tool) {
+		if !in[t.Name] {
+			in[t.Name] = true
+			out = append(out, t)
+		}
+	}
+	for i := 0; i < n && i < len(list); i++ {
+		add(list[i].t)
+	}
+	byName := map[string]Tool{}
+	for _, t := range all {
+		byName[t.Name] = t
+	}
+	for i, s := range ranked { // words and memory still get a say
+		if i < 4 || s.mem > 0 {
+			add(byName[s.name])
+		}
+	}
+	return out
+}
+
+func vecKey(doc string) string {
+	h := sha256.Sum256([]byte(doc))
+	return hex.EncodeToString(h[:12])
+}
+
+// Vectors are tool vectors by tool text hash, made once per embedding model.
+// With a File they are read at first use and written when new tools appear.
+type Vectors struct {
+	File string
+	once sync.Once
+	mu   sync.Mutex
+	m    map[string][]float64
+}
+
+// toolVecs gives a unit vector per tool, embedding only the tools it hasn't seen.
+func (p *Picker) toolVecs(ctx context.Context, all []Tool) ([][]float64, error) {
+	if p.Vectors == nil {
+		p.Vectors = &Vectors{}
+	}
+	v := p.Vectors
+	v.once.Do(func() {
+		v.m = map[string][]float64{}
+		if v.File == "" {
+			return
+		}
+		if b, err := os.ReadFile(v.File); err == nil {
+			_ = json.Unmarshal(b, &v.m)
+			if v.m == nil {
+				v.m = map[string][]float64{}
+			}
+		}
+	})
+	keys := make([]string, len(all))
+	var missing []int
+	v.mu.Lock()
+	for i, t := range all {
+		keys[i] = vecKey(RankDoc(t))
+		if _, ok := v.m[keys[i]]; !ok {
+			missing = append(missing, i)
+		}
+	}
+	v.mu.Unlock()
+	for i := 0; i < len(missing); i += 64 {
+		part := missing[i:min(i+64, len(missing))]
+		texts := make([]string, len(part))
+		for j, k := range part {
+			texts[j] = RankDoc(all[k])
+		}
+		vs, err := p.Embed(ctx, texts)
+		if err != nil {
+			return nil, err
+		}
+		if len(vs) != len(part) {
+			return nil, fmt.Errorf("the embedding model gave %d vectors for %d tools", len(vs), len(part))
+		}
+		v.mu.Lock()
+		for j, k := range part {
+			v.m[keys[k]] = unit(vs[j])
+		}
+		v.mu.Unlock()
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if len(missing) > 0 && v.File != "" {
+		if b, err := json.Marshal(v.m); err == nil {
+			_ = os.MkdirAll(filepath.Dir(v.File), 0o700)
+			tmp := v.File + ".tmp"
+			if os.WriteFile(tmp, b, 0o600) == nil {
+				_ = os.Rename(tmp, v.File)
+			}
+		}
+	}
+	out := make([][]float64, len(all))
+	for i, k := range keys {
+		out[i] = v.m[k]
+		if out[i] == nil {
+			return nil, fmt.Errorf("no vector for %s", all[i].Name)
+		}
+	}
+	return out, nil
+}
+
+func unit(v []float64) []float64 {
+	var n float64
+	for _, x := range v {
+		n += x * x
+	}
+	n = math.Sqrt(n)
+	if n == 0 {
+		return v
+	}
+	out := make([]float64, len(v))
+	for i, x := range v {
+		out[i] = x / n
+	}
+	return out
 }

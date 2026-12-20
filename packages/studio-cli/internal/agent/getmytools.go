@@ -65,7 +65,7 @@ func (a *Agent) FollowStudioGetMyTools(ctx context.Context) error {
 	}
 	g := &a.Cfg.GetMyTools
 	g.On, g.Model, g.Max = s.On, s.Model, s.Max
-	g.Mode, g.RankerModel, g.RankerURL, g.RankerCheck = s.Mode, s.RankerModel, s.RankerURL, s.RankerCheck
+	g.Mode, g.RankerModel, g.RankerURL, g.RankerCheck, g.EmbedModel = s.Mode, s.RankerModel, s.RankerURL, s.RankerCheck, s.EmbedModel
 	profile := a.Cfg.Studio.Profile
 	if profile == "" {
 		profile = "active profile"
@@ -150,6 +150,13 @@ func (a *Agent) gmtPicker() *getmytools.Picker {
 			Rules: getmytools.LiteRules{Stand: g.RankerStand, Close: g.RankerClose, Clear: g.RankerClear, Fit: g.RankerMin}}
 		if g.RankerCheck != "" {
 			pk.Check = rank(g.RankerCheck)
+		}
+		if g.EmbedModel != "" {
+			pk.Shortlist = g.Shortlist
+			pk.Embed = func(ctx context.Context, texts []string) ([][]float64, error) {
+				return a.embed(ctx, g.EmbedModel, texts)
+			}
+			pk.Vectors = a.gmtVectors(g.EmbedModel)
 		}
 		return pk
 	}
@@ -325,6 +332,88 @@ func holds(xs []string, x string) bool {
 		}
 	}
 	return false
+}
+
+// gmtVectors is the kept tool vectors for one embedding model (memory + ~/.studio-cli/getmytools/vectors-<model>.json).
+func (a *Agent) gmtVectors(model string) *getmytools.Vectors {
+	a.gmtMu.Lock()
+	defer a.gmtMu.Unlock()
+	if a.gmtVecs == nil {
+		a.gmtVecs = map[string]*getmytools.Vectors{}
+	}
+	if v := a.gmtVecs[model]; v != nil {
+		return v
+	}
+	safe := strings.Map(func(r rune) rune {
+		if r == '-' || r == '.' || r == '_' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') {
+			return r
+		}
+		return '_'
+	}, model)
+	v := &getmytools.Vectors{File: filepath.Join(a.Cfg.Home, "getmytools", "vectors-"+safe+".json")}
+	a.gmtVecs[model] = v
+	return v
+}
+
+// embed asks a /v1/embeddings endpoint (llama-server --embedding, Argos) for one vector per text.
+func (a *Agent) embed(ctx context.Context, model string, texts []string) ([][]float64, error) {
+	g := a.Cfg.GetMyTools
+	base := strings.TrimRight(g.EmbedURL, "/")
+	if base == "" {
+		base = strings.TrimRight(g.RankerURL, "/")
+	}
+	if base == "" {
+		base = strings.TrimRight(a.Client.BaseURL, "/")
+	}
+	if !strings.HasSuffix(base, "/v1") {
+		base += "/v1"
+	}
+	key := a.Client.Key
+	if g.RankerKeyEnv != "" {
+		key = config.Getenv(g.RankerKeyEnv)
+	}
+	body, _ := json.Marshal(map[string]any{"model": model, "input": texts})
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/embeddings", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Argos-Priority", "low")
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 64<<20))
+	if res.StatusCode/100 != 2 {
+		return nil, fmt.Errorf("embedding model %s: %d %s", model, res.StatusCode, tools.Clip(string(raw), 200))
+	}
+	var out struct {
+		Data []struct {
+			Index     int       `json:"index"`
+			Embedding []float64 `json:"embedding"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, err
+	}
+	vs := make([][]float64, len(texts))
+	for _, d := range out.Data {
+		if d.Index >= 0 && d.Index < len(vs) {
+			vs[d.Index] = d.Embedding
+		}
+	}
+	for _, v := range vs {
+		if len(v) == 0 {
+			return nil, fmt.Errorf("embedding model %s left a text without a vector", model)
+		}
+	}
+	return vs, nil
 }
 
 // rerank asks a /v1/rerank endpoint (llama-server --rerank, Argos, OpenRouter) for one score per doc.

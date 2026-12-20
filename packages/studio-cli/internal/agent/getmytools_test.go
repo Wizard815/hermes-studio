@@ -244,3 +244,72 @@ func TestAgent_GetMyToolsLiteAsksTheRankerNotAChatModel(t *testing.T) {
 		t.Fatalf("radio saw %v", got)
 	}
 }
+
+func TestAgent_GetMyToolsLiteShortlistsWithEmbeddingsAndKeepsThem(t *testing.T) {
+	model := fakes.NewModel()
+	defer model.Close()
+	var ranked []int
+	embedded := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/embeddings":
+			var body struct {
+				Input []string `json:"input"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			embedded += len(body.Input)
+			var data []map[string]any
+			for i, s := range body.Input {
+				v := []float64{0, 1}
+				if strings.Contains(s, "post") {
+					v = []float64{1, 0}
+				}
+				data = append(data, map[string]any{"index": i, "embedding": v})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+		case "/v1/rerank":
+			var body struct {
+				Documents []string `json:"documents"`
+			}
+			_ = json.NewDecoder(r.Body).Decode(&body)
+			ranked = append(ranked, len(body.Documents))
+			var res []map[string]any
+			for i, d := range body.Documents {
+				s := 0.01
+				if strings.Contains(d, "/ post:") {
+					s = 0.9
+				}
+				res = append(res, map[string]any{"index": i, "relevance_score": s})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"results": res})
+		default:
+			http.Error(w, "no", 404)
+		}
+	}))
+	defer srv.Close()
+	step := 0
+	model.Pick = func(req map[string]any) *fakes.Reply {
+		step++
+		if step == 1 {
+			return &fakes.Reply{Calls: []fakes.Call{{Name: "get_tool", Args: `{"want":"post hi to the office room"}`}}}
+		}
+		return &fakes.Reply{Text: "ok"}
+	}
+	a, radio := gmtSetup(t, model)
+	g := &a.Cfg.GetMyTools
+	g.Mode, g.RankerModel, g.RankerURL, g.EmbedModel, g.Shortlist = "lite", "rank-small", srv.URL, "embed/small", 2
+	if _, err := a.Run(context.Background(), llm.Message{Role: "user", Content: "post hi"}); err != nil {
+		t.Fatal(err)
+	}
+	total := a.MCPToolCount()
+	_ = radio
+	if len(ranked) != 1 || ranked[0] >= total {
+		t.Fatalf("the ranker should see the shortlist, not all %d tools: %v", total, ranked)
+	}
+	if !has(a.GetMyToolsHeld(), "mcp__radio__post") {
+		t.Fatalf("held: %v", a.GetMyToolsHeld())
+	}
+	if _, err := os.Stat(filepath.Join(a.Cfg.Home, "getmytools", "vectors-embed_small.json")); err != nil {
+		t.Fatalf("tool vectors should be kept on disk: %v", err)
+	}
+}

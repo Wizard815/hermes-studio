@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/getmytools"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/guard"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/hooks"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
@@ -109,7 +110,9 @@ type Agent struct {
 	Vault *vault.Vault    // the key vault (docs/agent-keys.md); nil when keys are off
 	keyOK map[string]bool // keys the person said Yes to for this whole chat
 
-	gmt gmtState // getmytools: tools handed to this chat
+	gmt     gmtState // getmytools: tools handed to this chat
+	gmtMu   sync.Mutex
+	gmtVecs map[string]*getmytools.Vectors // kept tool vectors per embedding model
 	// GetMyToolsFrom says where the getmytools setting came from: "" (this machine) or "Studio (<profile>)".
 	GetMyToolsFrom string
 }

@@ -21,6 +21,7 @@ type GetMyTools struct {
 	RankerModel string
 	RankerURL   string
 	RankerCheck string
+	EmbedModel  string
 }
 
 // GetMyTools reads that card for a profile ("" = the account's active profile).
@@ -73,7 +74,7 @@ func (c *Client) GetMyTools(ctx context.Context, profile string) (GetMyTools, er
 		}
 		return ""
 	}
-	s.Model, s.RankerModel, s.RankerCheck = line("model"), line("ranker_model"), line("ranker_check")
+	s.Model, s.RankerModel, s.RankerCheck, s.EmbedModel = line("model"), line("ranker_model"), line("ranker_check"), line("embed_model")
 	if u := line("ranker_url"); strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
 		s.RankerURL = u
 	}

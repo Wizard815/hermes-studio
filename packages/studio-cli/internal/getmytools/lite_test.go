@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -88,5 +90,65 @@ func TestPicker_LiteCheckRankerAndFallback(t *testing.T) {
 	got = p.Choose(context.Background(), "restart the plex container", all, nil, 3)
 	if got.By != "words" || len(got.Tools) == 0 || got.Tools[0] != "unraid__container_action" {
 		t.Fatalf("no ranker: words run the same rules: %+v", got)
+	}
+}
+
+func TestPicker_LiteShortlistsByMeaningAndKeepsToolVectors(t *testing.T) {
+	all := liteBox()
+	calls, embedded := 0, 0
+	// A toy embedding: dimension 0 = "container", 1 = "wiki", 2 = the rest.
+	embed := func(_ context.Context, texts []string) ([][]float64, error) {
+		calls++
+		out := make([][]float64, len(texts))
+		for i, s := range texts {
+			switch {
+			case strings.Contains(s, "container"):
+				out[i] = []float64{1, 0, 0.1}
+			case strings.Contains(s, "wiki"):
+				out[i] = []float64{0, 1, 0.1}
+			default:
+				out[i] = []float64{0.1, 0.1, 1}
+			}
+		}
+		embedded += len(texts)
+		return out, nil
+	}
+	var seen []int
+	rank := func(_ context.Context, _ string, docs []string) ([]float64, error) {
+		seen = append(seen, len(docs))
+		s := make([]float64, len(docs))
+		for i, d := range docs {
+			s[i] = 0.01
+			if strings.Contains(d, "container_action") {
+				s[i] = 0.9
+			}
+		}
+		return s, nil
+	}
+	file := filepath.Join(t.TempDir(), "vectors.json")
+	p := &Picker{Rank: rank, Embed: embed, Shortlist: 3, Vectors: &Vectors{File: file}}
+	got := p.Choose(context.Background(), "restart the plex container", all, nil, 3)
+	if len(got.Tools) != 1 || got.Tools[0] != "unraid__container_action" {
+		t.Fatalf("pick: %+v", got)
+	}
+	if seen[0] >= len(all) || seen[0] < 3 {
+		t.Fatalf("the ranker should see the shortlist, not all %d tools: %v", len(all), seen)
+	}
+	if embedded != len(all)+1 {
+		t.Fatalf("every tool once plus the ask: %d", embedded)
+	}
+	// A new picker reads the vectors from disk: only the ask is embedded.
+	embedded = 0
+	q := &Picker{Rank: rank, Embed: embed, Shortlist: 3, Vectors: &Vectors{File: file}}
+	q.Choose(context.Background(), "restart the plex container", all, nil, 3)
+	if embedded != 1 {
+		t.Fatalf("tool vectors should come from %s: embedded %d", file, embedded)
+	}
+	// Embedding down: the ranker sees every tool.
+	seen = nil
+	r := &Picker{Rank: rank, Embed: func(context.Context, []string) ([][]float64, error) { return nil, errors.New("down") }}
+	r.Choose(context.Background(), "restart the plex container", all, nil, 3)
+	if seen[0] != len(all) {
+		t.Fatalf("no shortlist without embeddings: %v", seen)
 	}
 }

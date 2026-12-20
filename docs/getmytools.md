@@ -53,8 +53,17 @@ switches; the settings page has the same row (Picker kind).
   - The rules use the scores' spread, not the raw numbers, because rankers
     score on different scales (Nemotron's best is about 0.07, Qwen3's 0.9).
   - Ranker down: the word scores go through the same rules.
+- Embeddings first (`embed_model`, `/getmytools embed NAME`): an embedding
+  model gives every tool a vector once; they are kept in
+  `~/.studio-cli/getmytools/vectors-<model>.json` and only new or changed
+  tools are embedded again. Each ask is one short embedding, the closest 12
+  tools (`shortlist`) plus the best 4 word hits and remembered tools go to the
+  ranker, so a ranker on a CPU scores about 15 tools instead of 303. On the
+  house test the top 12 held the right tool 97% of the time (Qwen3-Embedding
+  0.6B), the same as the top 24. Embedding down: the ranker sees every tool.
 - Config: `getmytools.mode` (`full`|`lite`), `ranker_model`, `ranker_url`
-  (empty = the chat's model server), `ranker_key_env`, `ranker_check`.
+  (empty = the chat's model server), `ranker_key_env`, `ranker_check`,
+  `embed_model`, `embed_url` (empty = the ranker's address), `shortlist`.
 
 Live test, 2026-12-20 (OpenRouter, the 303 real house tools from the
 getmytools repo, 64 asks not used for tuning, including two that no tool fits;
@@ -85,6 +94,8 @@ go test ./internal/getmytools -run TestPicker_Live -v -count=1 -timeout 60m
 `GMT_LIVE_SET=holdout|dev` picks another ask set, `GMT_LIVE_CACHE=<dir>`
 keeps ranker scores so the rules can be tuned for free, and
 `GMT_LIVE_RULES=stand,close,clear` tries other rules.
+`GMT_LIVE_EMBED_URL="<url>|<embedding model>"` adds the embedding step
+(`GMT_LIVE_SHORTLIST`, default 12).
 
 ## Hermes chats in Studio
 
