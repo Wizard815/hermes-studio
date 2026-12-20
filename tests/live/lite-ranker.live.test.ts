@@ -20,7 +20,7 @@ const CACHE = join(OUT, 'cache.json')
 type Want = 'route' | 'new' | 'full' | 'status' | 'none'
 interface Item { at: string; t: string; want: Want; thread?: string; alt: string[]; started?: string; note?: string }
 interface Thread { id: string; title: string; created: string; resolved: string | null; text: string[] }
-const fixture = JSON.parse(readFileSync(join(__dirname, 'fixtures/lite-homelab-replay.json'), 'utf8')) as { threads: Thread[]; items: Item[] }
+const fixture = JSON.parse(readFileSync(process.env.LIVE_FIXTURE || join(__dirname, 'fixtures/lite-homelab-replay.json'), 'utf8')) as { threads: Thread[]; items: Item[] }
 
 let spent = 0
 mkdirSync(OUT, { recursive: true })

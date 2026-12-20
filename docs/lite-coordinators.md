@@ -350,6 +350,8 @@ a small `-ub` cuts long threads off.
 
 The logic was tuned on this same set, so expect fewer right on new traffic.
 Run it: `LIVE_RANKER=1 LIVE_RANKERS=<ids> LIVE_COPS=<ids> NODE_USE_ENV_PROXY=1 npx vitest run tests/live/lite-ranker.live.test.ts`
+
+`LIVE_FIXTURE=<path>` replays another project's set in the same shape. On a second, held-out set (130 real messages from another project, not committed because it is private) the same rules sent about 1 in 10 to the wrong thread (words + jina-tiny check: 49 right, 13 wrong thread), against 1 in 74 on the set they were tuned on. Most of those were short follow-ups that were really questions for the coordinator. Fine-tuning jina-tiny on made-up asks did not help.
 (OpenRouter, `LIVE_BUDGET` dollars, default 1; results in `/tmp/lite-ranker`).
 
 ## The overall coordinator
