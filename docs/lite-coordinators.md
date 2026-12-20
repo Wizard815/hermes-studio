@@ -386,6 +386,25 @@ Run it: `LIVE_RANKER=1 LIVE_RANKERS=<ids> LIVE_COPS=<ids> NODE_USE_ENV_PROXY=1 n
 `LIVE_SCORE_FROM=<n>` replays every message but scores only from message n on
 (tune on the first part, grade on the rest).
 
+### Full peeks before it sends
+
+In Full mode, Studio keeps the person's last message and runs Lite's word
+rules on it (code, no model). When Full calls `message_thread` for a thread
+those rules don't pick, and Full has not read that thread with `read_thread`
+since the person wrote, the send is held once with a note: read the thread
+(and Lite's pick), then send again with `"confirm": true`, send it to the right
+thread, or ask the person. A send Lite agrees with, or one to the thread the
+last message went to, goes at once. `STUDIO_FULL_PEEK=off` turns it off.
+
+Replay (792 mixed, gemma-4-26b-a4b as Full):
+
+| Peek | Right | Asked, right pick offered | Wrong thread |
+| --- | --- | --- | --- |
+| none | 306 | 178 | 24 |
+| Full may peek on its own | 300 | 183 | 19 |
+| held when Lite disagrees | 280 | 192 | 14 |
+| both (Studio) | 294 | 189 | 15 |
+
 ### `/wrong`: moving a message
 
 Every send Lite, Simple or Auto makes ends with "Wrong thread? Reply `/wrong`."

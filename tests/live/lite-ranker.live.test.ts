@@ -87,10 +87,34 @@ async function fullRoute(model: string, text: string, docs: LiteDoc[], last: Lit
   const system = 'You are the coordinator of a project. Each piece of work runs in its own thread. For each message from the person you pick one move:\nSEND <thread id> — it adds to, answers, or steers that open thread\nNEW — new work that needs its own thread\nANSWER — a question or chat you answer yourself (no thread needed)\nSTATUS — the person asks how the work is going\n' + (process.env.LIVE_FULL_OLD ? '' : 'ASK <thread id> <thread id> — you can\'t tell where it goes: ask the person, naming the likely threads\nRoute carefully. A short message right after one you sent to a thread usually continues that thread. When a message could go to more than one thread, or you can\'t tell whether it is new work, ASK instead of guessing. A wrong send costs more than a question.\n') + 'Answer with the move only, one line.'
   const chat = history.length && process.env.LIVE_FULL_CHAT ? `The chat so far (newest last):\n${history.slice(-6).join('\n')}\n\n` : ''
   const user = `Open threads (id · title · brief):\n${list}\n\n${chat}${lastLine}${guesses.length ? `\nWord matching guessed: ${guesses.join(', ')} (not sure).` : ''}${read ? `\n${read}` : ''}\n\nThe person's message:\n${text.slice(0, 1500)}`
-  const res = await fetcher(`${OR}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, ...(process.env.LIVE_FULL_THINK ? { max_tokens: 2000, reasoning: { effort: process.env.LIVE_FULL_THINK } } : { max_tokens: 20, reasoning: { enabled: false } }), temperature: 0, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) })
-  const body = await res.json() as any
-  if (!res.ok) throw new Error(`${model}: ${res.status} ${JSON.stringify(body).slice(0, 200)}`)
-  const said = String(body?.choices?.[0]?.message?.content || '').trim()
+  // LIVE_PEEK: model (Full may answer PEEK <id> <id> and then sees those threads in full), force
+  // (a send Lite's read disagrees with is shown the thread(s) in full before it stands), both.
+  const peek = process.env.LIVE_PEEK || ''
+  const sys = system + (peek === 'model' || peek === 'both' ? '\nPEEK <thread id> <thread id> — before you SEND or ASK when you are not sure, read up to 2 threads in full first; then you answer again.' : '')
+  const messages: Array<{ role: string; content: string }> = [{ role: 'system', content: sys }, { role: 'user', content: user }]
+  const ask = async () => {
+    const res = await fetcher(`${OR}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, ...(process.env.LIVE_FULL_THINK ? { max_tokens: 2000, reasoning: { effort: process.env.LIVE_FULL_THINK } } : { max_tokens: 24, reasoning: { enabled: false } }), temperature: 0, messages }) })
+    const body = await res.json() as any
+    if (!res.ok) throw new Error(`${model}: ${res.status} ${JSON.stringify(body).slice(0, 200)}`)
+    return String(body?.choices?.[0]?.message?.content || '').trim()
+  }
+  const full = (ids: string[]) => ids.map(id => docs.find(doc => doc.id === id)).filter(Boolean).map(doc => `${doc!.id} · ${doc!.title}\n${doc!.text.slice(0, 1800)}`).join('\n\n')
+  const idsIn = (line: string) => docs.filter(doc => new RegExp(`\\b${doc.id}\\b`).test(line)).map(doc => doc.id).slice(0, 2)
+  let said = await ask()
+  const peeked = said.match(/PEEK\b(.*)/i)
+  if (peeked && idsIn(peeked[1]).length) {
+    messages.push({ role: 'assistant', content: said }, { role: 'user', content: `The threads in full:\n${full(idsIn(peeked[1]))}\n\nNow your final move (SEND, NEW, ANSWER, STATUS or ASK), one line.` })
+    said = await ask()
+  }
+  if (peek === 'force' || peek === 'both') {
+    const sent = said.match(/SEND\s+`?([\w-]+)/i)?.[1]
+    const lite = rankerMove(text, docs, wordScores(text, docs), rankerCopRules({}), last, now)
+    if (sent && docs.some(doc => doc.id === sent) && !(lite.move === 'send' && lite.id === sent) && sent !== last?.id) {
+      const other = lite.move === 'send' ? [lite.id] : lite.move === 'ask' ? (lite.ids || []).filter(id => id !== sent).slice(0, 1) : []
+      messages.push({ role: 'assistant', content: said }, { role: 'user', content: `Before that goes out, check it. The threads in full:\n${full([sent, ...other])}\n\nDoes the person's message really belong in ${sent}? Your final move (SEND, NEW, ANSWER, STATUS or ASK), one line.` })
+      said = await ask()
+    }
+  }
   const asked = said.match(/ASK\b(.*)/i)
   if (asked) return { kind: 'ask', ids: docs.filter(doc => new RegExp(`\\b${doc.id}\\b`).test(asked[1])).map(doc => doc.id) }
   const send = said.match(/SEND\s+`?([\w-]+)/i)

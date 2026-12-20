@@ -756,4 +756,26 @@ describe('TestLite_rankerCop', () => {
     expect(wrongThread('wrong, the herdr one')).toBeNull()
     expect(wrongThread('wrong colour on the panel')).toBeNull()
   })
+
+  it('Full peek check: a send Lite reads elsewhere is held until Full reads the thread or confirms', async () => {
+    const fake = fakeRuntime()
+    const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1' }, (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch)
+    const project = await svc.create({ name: 'Peek', folder: '/srv/peek', coordinatorMode: 'full' })
+    const login = await svc.startThread(project.id, { brief: 'Fix the Safari login test' })
+    const panes = await svc.startThread(project.id, { brief: 'Upgrade herdr panes and the layout' })
+    const sid = project.coordinatorSessionId
+    expect(await svc.liteTurn(sid, 'the herdr panes need the new layout too')).toBeNull()
+    const view = (await svc.forSession(sid))!.project
+    // Full tries the login thread: held, with a note naming the herdr thread.
+    const held = await svc.coordinatorMessage(view, sid, login.id, 'the herdr panes need the new layout too', false) as any
+    expect(held.held).toBe(true)
+    expect(held.note).toContain(panes.id)
+    // Lite agrees with the herdr thread: sent at once.
+    expect(await svc.coordinatorMessage(view, sid, panes.id, 'the herdr panes need the new layout too', false)).toEqual({ ok: true })
+    // After reading the login thread, or with confirm, the send goes.
+    svc.notePeek(sid, login.id)
+    expect(await svc.coordinatorMessage(view, sid, login.id, 'x', false)).toEqual({ ok: true })
+    expect(await svc.liteTurn(sid, 'the herdr panes need the new layout too')).toBeNull()
+    expect(await svc.coordinatorMessage(view, sid, login.id, 'x', true)).toEqual({ ok: true })
+  })
 })

@@ -300,7 +300,7 @@ export function projectContextBlock(project: ProjectView | Project, role: 'coord
   if (role === 'coordinator') {
     lines.push(`You coordinate the Studio project "${project.name}" (project id ${project.id}). The person gives you a stream of related work here.`)
     lines.push('Answer directly when a request needs no separate work. For a task that takes real work, start a thread: ekko_studio_use_project with action start_thread and a self-contained brief (the thread does not see this chat). Check on threads with list and read_thread, steer them with message_thread, and resolve_thread when one is finished. Tell the person which threads you started and what each is for.')
-    lines.push('Route carefully. A short message right after one you sent to a thread usually continues that thread. When a message could go to more than one thread, or you can\'t tell whether it is new work, ask the person in one short line with numbered choices (the likely threads, then "a new thread") instead of guessing. A wrong send costs more than a question. If the person says a message went to the wrong thread (or writes /wrong), tell that thread to ignore it (message_thread) and send it to the right one.')
+    lines.push('Route carefully. A short message right after one you sent to a thread usually continues that thread. When a message could go to more than one thread, or you can\'t tell whether it is new work, ask the person in one short line with numbered choices (the likely threads, then "a new thread") instead of guessing. A wrong send costs more than a question. When you are not sure a message belongs in a thread, read_thread it first (and the other likely one). If the person says a message went to the wrong thread (or writes /wrong), tell that thread to ignore it (message_thread) and send it to the right one.')
     lines.push(`Each thread has a stage: working; needs_you (a question on its screen, or it failed); review (finished, the person has not opened it yet); done (finished and seen); resolved (put away, hidden, reopened by new work). Resolve a thread when nothing is left for you or the person; when unsure, leave it open. resolve_done resolves every done thread at once.${project.autoResolveDays ? ` Done threads resolve by themselves after ${project.autoResolveDays} day${project.autoResolveDays === 1 ? '' : 's'}.` : ''} Never resolve one in needs_you or review on your own; ask the person.`)
     if (project.folder) lines.push(`Project folder: ${project.folder}`)
     if (project.worktrees) lines.push('In a git repo each thread works in its own worktree on its own branch, so threads do not see each other\'s uncommitted changes. To combine their work, start a thread that merges the branches or opens pull requests.')
@@ -1275,6 +1275,7 @@ export class ProjectService {
         await this.liteLog(project.id, `Prompt Shield marked the person's message for Full: ${mark.trim()}`)
       }
       // Lite's word rules as a second opinion (code, no model): a guess, never an order.
+      this.personLast.set(sessionId, { text: input, at: this.now() })
       const read = this.liteRead(project, input)
       if (read) hints.push(read)
       if (hints.length) this.autoHints.set(sessionId, hints.join('\n'))
@@ -1314,6 +1315,46 @@ export class ProjectService {
     if ('reply' in result) return result.reply
     this.autoHints.set(sessionId, result.hint)
     return null
+  }
+
+  /** The person's last message to a Full coordinator, and the threads it read since (for the peek check). */
+  private personLast = new Map<string, { text: string; at: number }>()
+  private peeked = new Map<string, { ids: Set<string>; at: number }>()
+
+  /** The coordinator read a thread (read_thread): a send to it after the person's message counts as checked. */
+  notePeek(sessionId: string, threadId: string): void {
+    const now = this.now()
+    const seen = this.peeked.get(sessionId)
+    const fresh = seen && seen.at >= (this.personLast.get(sessionId)?.at ?? 0) ? seen : { ids: new Set<string>(), at: now }
+    fresh.ids.add(threadId)
+    this.peeked.set(sessionId, fresh)
+  }
+
+  /**
+   * Full's message_thread, with a peek check: when Lite's word rules read the person's last
+   * message as belonging somewhere else, and Full has not read the thread since, the send is
+   * held once with a note to read it first (then send with confirm: true, send elsewhere, or
+   * ask the person). On a replay of 792 messages this cut Full's wrong sends from 24 to 15.
+   * STUDIO_FULL_PEEK=off turns it off.
+   */
+  async coordinatorMessage(project: ProjectView, sessionId: string, threadId: string, text: unknown, confirm: boolean): Promise<{ ok: true } | { held: true; note: string }> {
+    const said = this.personLast.get(sessionId)
+    const thread = project.threads.find(item => item.id === threadId || item.title.toLowerCase() === threadId.toLowerCase())
+    const off = String((this.deps.env ?? process.env).STUDIO_FULL_PEEK || '').toLowerCase() === 'off'
+    if (!off && !confirm && thread && said && this.now() - said.at < 30 * 60_000) {
+      const seen = this.peeked.get(sessionId)
+      const read = seen && seen.at >= said.at && seen.ids.has(thread.id)
+      const stored = (await this.store.list()).find(item => item.id === project.id)
+      const docs = this.threadDocs(project)
+      const move = stored ? rankerMove(said.text, docs, wordScores(said.text, docs), rankerCopRules(this.deps.env ?? process.env), this.liteLast(stored), this.now()) : null
+      const agrees = !move || (move.move === 'send' && move.id === thread.id) || this.liteLast(stored!)?.id === thread.id
+      if (!read && !agrees) {
+        const other = move?.move === 'send' ? [move.id] : move?.move === 'ask' ? (move.ids || []).filter(id => id !== thread.id).slice(0, 2) : []
+        const names = other.map(id => project.threads.find(item => item.id === id)).filter(Boolean).map(item => `${item!.id} (${item!.title})`)
+        return { held: true, note: `Not sent yet. Lite's word rules ${names.length ? `point to ${names.join(' or ')}` : `don't match ${thread.id}`} for the person's last message. Read ${thread.id}${names.length ? ` and ${other.join(', ')}` : ''} with read_thread first. If ${thread.id} is right, call message_thread again with "confirm": true; otherwise send it to the right thread, or ask the person with numbered choices.` }
+      }
+    }
+    return this.messageThread(project.id, threadId, text)
   }
 
   /** For Full: what Lite's word rules would do with the person's message, in one line (null: nothing useful). */
