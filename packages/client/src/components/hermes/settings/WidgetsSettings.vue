@@ -9,8 +9,9 @@ import {
   sanitizeWidgetDraft, WIDGET_COLORS, WIDGET_ICONS, WIDGET_KINDS, WIDGET_LIMITS, WIDGET_SOURCES,
   type PhoneWidget, type WidgetDraft, type WidgetIcon, type WidgetSpec, type WidgetTemplate,
 } from '../../../../../shared/widgets'
-import { sanitizeCustom, sketchNode, type CustomLayout } from '../../../../../shared/widget-layout'
+import { pieceAt, sanitizeCustom, sketchNode, type CustomLayout } from '../../../../../shared/widget-layout'
 import WidgetLayoutPreview from './WidgetLayoutPreview.vue'
+import WidgetLayoutEditor from './WidgetLayoutEditor.vue'
 
 /** Settings → Android app → Widgets (docs/widgets.md): a gallery of templates, "Describe your own", your widgets. */
 const { t, locale } = useI18n()
@@ -26,6 +27,10 @@ const widgets = ref<WidgetSpec[]>([])
 const templates = ref<WidgetTemplate[]>([])
 const previews = ref<Record<string, PhoneWidget>>({})
 const modelReady = ref(false)
+const house = ref({ feeds: [] as string[], haEntities: false, haActions: [] as string[] })
+/** Custom layouts: edit by hand (pieces) or as JSON; the picked piece. */
+const layoutMode = ref<'visual' | 'json'>('visual')
+const picked = ref('0')
 const loadError = ref(false)
 const description = ref('')
 const making = ref(false)
@@ -33,6 +38,25 @@ const makeError = ref('')
 const saving = ref(false)
 /** The widget being made or edited; null when the editor is closed. */
 const editing = ref<{ id: string | null; draft: WidgetDraft } | null>(null)
+/** Changing the open widget step by step: what was asked, and the versions before each change (for Undo). */
+const change = ref('')
+const changing = ref(false)
+const changeError = ref('')
+const asked = ref<string[]>([])
+const versions = ref<WidgetDraft[]>([])
+
+/** A plain copy. structuredClone throws on Vue's reactive proxies. */
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+function resetSteps() {
+  change.value = ''
+  changeError.value = ''
+  asked.value = []
+  versions.value = []
+}
+
 /** The custom layout as JSON text while it is edited; parsed into the draft when it is valid. */
 const layoutText = ref('')
 const layoutError = ref('')
@@ -44,6 +68,17 @@ const STARTER_LAYOUT: CustomLayout = {
 
 function showLayout(draft: WidgetDraft | undefined) {
   layoutText.value = draft?.custom ? JSON.stringify(draft.custom, null, 2) : ''
+  layoutError.value = ''
+  if (!draft?.custom || !pieceAt(draft.custom.layout, picked.value)) picked.value = '0'
+}
+
+/** The hand editor works on the checked layout, so it never sees pieces the phone would drop. */
+const handLayout = computed(() => (editing.value?.draft.kind === 'custom' ? sanitizeCustom(editing.value.draft.custom) : null))
+
+function onHandEdit(next: CustomLayout) {
+  if (!editing.value) return
+  editing.value.draft.custom = next
+  layoutText.value = JSON.stringify(next, null, 2)
   layoutError.value = ''
 }
 
@@ -60,7 +95,7 @@ function onLayoutInput(text: string) {
 
 watch(() => editing.value?.draft.kind, kind => {
   if (kind === 'custom' && editing.value && !editing.value.draft.custom) {
-    editing.value.draft.custom = structuredClone(STARTER_LAYOUT)
+    editing.value.draft.custom = clone(STARTER_LAYOUT)
     showLayout(editing.value.draft)
   }
 })
@@ -84,6 +119,7 @@ async function load() {
     widgets.value = status.widgets
     templates.value = status.templates
     modelReady.value = status.modelReady
+    if (status.house) house.value = status.house
     loadError.value = false
     void loadPreviews()
   } catch {
@@ -105,15 +141,17 @@ function swatch(color: string) {
 }
 
 function pickTemplate(template: WidgetTemplate) {
-  editing.value = { id: null, draft: structuredClone(template.draft) }
+  editing.value = { id: null, draft: clone(template.draft) }
   showLayout(editing.value.draft)
+  resetSteps()
   makeError.value = ''
 }
 
 function edit(widget: WidgetSpec) {
   const { id, createdAt: _c, updatedAt: _u, ...draft } = widget
-  editing.value = { id, draft: structuredClone(draft) }
+  editing.value = { id, draft: clone(draft) }
   showLayout(editing.value.draft)
+  resetSteps()
 }
 
 async function make() {
@@ -122,14 +160,48 @@ async function make() {
   making.value = true
   makeError.value = ''
   try {
-    const { widget } = await makeWidget(text, editing.value?.draft)
-    editing.value = { id: editing.value?.id ?? null, draft: widget }
+    // The box above always starts a new widget; the editor's Change box changes the open one.
+    const { widget } = await makeWidget(text)
+    editing.value = { id: null, draft: widget }
     showLayout(widget)
+    resetSteps()
+    asked.value = [text]
   } catch (error) {
     makeError.value = error instanceof Error ? error.message : t('widgets.actionFailed')
   } finally {
     making.value = false
   }
+}
+
+/** Ask the house model to change the open widget, keeping what you asked before. */
+async function changeIt() {
+  const text = change.value.trim()
+  if (!text || !editing.value || changing.value) return
+  changing.value = true
+  changeError.value = ''
+  try {
+    const before = clone(editing.value.draft)
+    const { widget } = await makeWidget(text, before, asked.value)
+    versions.value = [...versions.value, before].slice(-20)
+    asked.value = [...asked.value, text].slice(-20)
+    editing.value = { id: editing.value.id, draft: widget }
+    showLayout(widget)
+    change.value = ''
+  } catch (error) {
+    changeError.value = error instanceof Error ? error.message : t('widgets.actionFailed')
+  } finally {
+    changing.value = false
+  }
+}
+
+/** Back to the widget as it was before the last change. */
+function undo() {
+  const last = versions.value.at(-1)
+  if (!last || !editing.value) return
+  versions.value = versions.value.slice(0, -1)
+  asked.value = asked.value.slice(0, -1)
+  editing.value = { id: editing.value.id, draft: last }
+  showLayout(last)
 }
 
 async function save() {
@@ -141,6 +213,7 @@ async function save() {
     else await createWidget(draft)
     editing.value = null
     description.value = ''
+    resetSteps()
     message.success(t('widgets.saved'))
     await load()
   } catch (error) {
@@ -229,7 +302,7 @@ function headline(shown: PhoneWidget | undefined): string {
       <div class="widgets__editor">
         <div v-if="sketch" class="widgets__tile widgets__tile--big widgets__tile--layout" :style="swatch(editing.draft.color)" role="img" :aria-label="t('widgets.layout.preview')" data-testid="widgets-layout-sketch">
           <span class="widgets__tile-title">{{ ICON_GLYPHS[editing.draft.icon] }} {{ editing.draft.title }}</span>
-          <WidgetLayoutPreview :node="sketch" />
+          <WidgetLayoutPreview :node="sketch" :pickable="layoutMode === 'visual'" :selected="picked" @select="id => picked = id" />
         </div>
         <div v-else class="widgets__tile widgets__tile--big" :style="swatch(editing.draft.color)" aria-hidden="true">
           <span class="widgets__tile-title">{{ ICON_GLYPHS[editing.draft.icon] }} {{ editing.draft.title }}</span>
@@ -275,7 +348,21 @@ function headline(shown: PhoneWidget | undefined): string {
               <NInput v-model:value="editing.draft.label" size="small" :maxlength="WIDGET_LIMITS.label" />
             </label>
           </template>
-          <label v-if="editing.draft.kind === 'custom'" class="widgets__field widgets__field--wide">{{ t('widgets.layout.field') }}
+          <div v-if="editing.draft.kind === 'custom'" class="widgets__field--wide widgets__modes" role="group" :aria-label="t('widgets.layout.field')">
+            <NButton size="small" :type="layoutMode === 'visual' ? 'primary' : 'default'" :aria-pressed="layoutMode === 'visual'" data-testid="widgets-mode-visual" @click="layoutMode = 'visual'">{{ t('widgets.pieces.visual') }}</NButton>
+            <NButton size="small" :type="layoutMode === 'json' ? 'primary' : 'default'" :aria-pressed="layoutMode === 'json'" data-testid="widgets-mode-json" @click="layoutMode = 'json'">{{ t('widgets.pieces.json') }}</NButton>
+          </div>
+          <WidgetLayoutEditor
+            v-if="editing.draft.kind === 'custom' && layoutMode === 'visual' && handLayout"
+            :model-value="handLayout"
+            :selected="picked"
+            :feeds="house.feeds"
+            :ha="house.haEntities"
+            :ha-actions="house.haActions"
+            @update:model-value="onHandEdit"
+            @update:selected="id => picked = id"
+          />
+          <label v-if="editing.draft.kind === 'custom' && layoutMode === 'json'" class="widgets__field widgets__field--wide">{{ t('widgets.layout.field') }}
             <NInput
               :value="layoutText"
               type="textarea"
@@ -293,9 +380,27 @@ function headline(shown: PhoneWidget | undefined): string {
           </label>
         </div>
       </div>
+      <div v-if="modelReady" class="widgets__steps" data-testid="widgets-steps">
+        <label for="widgets-change" class="widgets__label">{{ t('widgets.steps.label') }}</label>
+        <ol v-if="asked.length" class="widgets__asked" :aria-label="t('widgets.steps.asked')">
+          <li v-for="(ask, index) in asked" :key="index">{{ ask }}</li>
+        </ol>
+        <div class="widgets__row">
+          <NInput
+            v-model:value="change" :input-props="{ id: 'widgets-change' }" :placeholder="t('widgets.steps.placeholder')"
+            :maxlength="600" class="widgets__describe-input" data-testid="widgets-change" @keydown.enter="changeIt"
+          />
+          <NButton size="small" type="primary" secondary :loading="changing" :disabled="!change.trim()" data-testid="widgets-change-go" @click="changeIt">{{ t('widgets.steps.go') }}</NButton>
+          <NButton size="small" quaternary :disabled="!versions.length || changing" data-testid="widgets-undo" @click="undo">{{ t('widgets.steps.undo') }}</NButton>
+        </div>
+        <p class="section-hint" role="status" aria-live="polite">
+          <template v-if="changing">{{ t('widgets.making') }}</template>
+          <span v-else-if="changeError" class="widgets__error">{{ changeError }}</span>
+        </p>
+      </div>
       <div class="widgets__row">
         <NButton type="primary" size="small" :loading="saving" data-testid="widgets-save" @click="save">{{ t('widgets.save') }}</NButton>
-        <NButton size="small" quaternary @click="editing = null">{{ t('widgets.cancel') }}</NButton>
+        <NButton size="small" quaternary @click="editing = null; resetSteps()">{{ t('widgets.cancel') }}</NButton>
       </div>
     </div>
 
@@ -407,7 +512,15 @@ function headline(shown: PhoneWidget | undefined): string {
 }
 
 .widgets__tile--mine { margin-top: 6px; cursor: default; }
+.widgets__steps { margin-top: 12px; }
+.widgets__asked {
+  margin: 0 0 8px;
+  padding-inline-start: 20px;
+  color: $text-secondary;
+  font-size: 13px;
+}
 .widgets__field--wide { grid-column: 1 / -1; }
+.widgets__modes { display: flex; gap: 6px; }
 .widgets__code :deep(textarea) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .widgets__tile-kind { font-size: 20px; font-weight: 700; }
 .widgets__name { color: $text-primary; font-size: 13px; }

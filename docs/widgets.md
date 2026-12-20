@@ -45,8 +45,26 @@ a household token shows household items only.
 For anything the kinds above can't show, a widget can be a **custom layout**:
 a tree of listed pieces with values from the house and listed tap actions.
 "Describe your own" writes one when the simple kinds don't fit, two templates
-use one (Day at a glance, Argos GPUs), and the editor shows the layout as JSON
-you can change, with a sketch beside it.
+use one (Day at a glance, Argos GPUs).
+
+### Editing a widget
+
+Open a widget (a template, one the model made, or Edit on one of yours). Two
+ways to change it, and you can mix them:
+
+- **By hand.** For a custom layout, **Edit by hand** shows every piece in an
+  outline. Click a piece there or in the sketch, then change its text, size,
+  colours, what a tap does, and so on. **Add a piece** puts it inside the
+  picked row or column, or just after the picked piece; ↑ ↓ move it, Remove
+  takes it out. Counters and lists are below. **JSON** shows the same layout
+  as text. The simple kinds have plain fields.
+- **By talking.** Type in **Change it by talking to the house model** ("make
+  the button bigger and add a reset"). The model gets the widget as it is now
+  and what you asked before, and changes only what you ask. Your asks are
+  listed; **Undo** goes back one step. The box at the top always starts a new
+  widget.
+
+Nothing reaches the phone until you press **Save widget**.
 
 | Piece | What |
 |---|---|

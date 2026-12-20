@@ -240,7 +240,19 @@ export const WIDGET_MAKER_RULES = [
 ].join(' ')
 
 /** What the house has for custom layouts, by name only (the model never sees addresses or keys). */
-export interface WidgetMakerExtras { feeds?: string[]; haEntities?: boolean; haActions?: string[] }
+export interface WidgetMakerExtras {
+  feeds?: string[]
+  haEntities?: boolean
+  haActions?: string[]
+  /** What the person asked before, oldest first, when they are changing a widget step by step. */
+  earlier?: string[]
+}
+
+/** Earlier asks kept for the model: the last 6, one line each. */
+export function cleanEarlier(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.map(item => cleanLine(item, 300).replace(/<\/?(?:description|earlier)>/gi, '')).filter(Boolean).slice(-6)
+}
 
 export function widgetMakerPrompt(description: string, start?: WidgetDraft, extras: WidgetMakerExtras = {}): string {
   const text = cleanLine(description, 600).replace(/<\/?description>/gi, '')
@@ -266,7 +278,11 @@ export function widgetMakerPrompt(description: string, start?: WidgetDraft, extr
     extras.feeds?.length ? `House feeds you may bind with {{feed.NAME...}}: ${extras.feeds.join(', ')}.` : 'There are no house feeds: do not use {{feed...}}.',
     extras.haEntities ? `Home Assistant is connected: {{ha.DOMAIN.OBJECT.state}} works. Allowed ha actions: ${(extras.haActions || []).join(', ') || 'none'}.` : 'Home Assistant is not connected: do not use {{ha...}} or ha actions.',
     '',
-    ...(start ? [`Start from: ${JSON.stringify(start)}`] : []),
+    ...(start ? [
+      `Start from: ${JSON.stringify(start)}`,
+      'Change this widget as the description asks. Keep everything it does not mention: kind, colours, pieces, counters and lists stay unless asked.',
+    ] : []),
+    ...(extras.earlier?.length ? [`<earlier>${cleanEarlier(extras.earlier).join(' / ')}</earlier>`, 'Those were earlier asks for this widget, already done. Do only the new one.'] : []),
     `<description>${text}</description>`,
     '',
     'Answer with the JSON object only.',

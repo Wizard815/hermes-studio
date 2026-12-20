@@ -394,3 +394,119 @@ export function sketchNode(node: LayoutNode, id = '0', now = Date.now()): Render
   if (node.children) out.children = node.children.map((kid, i) => sketchNode(kid, `${id}.${i}`, now))
   return out
 }
+
+// --- Editing by hand (the settings page) -------------------------------------------
+// Pieces are found by their place in the tree ("0.2.1"), like taps. Every
+// function returns a new layout; the input is never changed.
+
+export const CONTAINER_TYPES: readonly NodeType[] = ['column', 'row', 'stack']
+
+/** A new piece of a type, filled in enough to show something. */
+export function starterNode(type: NodeType): LayoutNode {
+  switch (type) {
+    case 'column': case 'row': case 'stack': return { type, gap: 6, children: [] }
+    case 'text': return { type, text: 'Text' }
+    case 'chip': return { type, text: 'Chip' }
+    case 'icon': return { type, icon: 'star' }
+    case 'progress': return { type, value: '50', max: '100' }
+    case 'spark': return { type, values: '' }
+    case 'list': return { type, source: 'tasks', limit: 4 }
+    case 'button': return { type, text: 'Refresh', action: { do: 'refresh' } }
+    case 'timer': return { type, to: 'next.at', text: 'In' }
+    default: return { type }
+  }
+}
+
+function placeParts(id: string): number[] | null {
+  if (!/^0(\.\d{1,2}){0,6}$/.test(id)) return null
+  return id.split('.').slice(1).map(Number)
+}
+
+export function pieceAt(layout: LayoutNode, id: string): LayoutNode | null {
+  const parts = placeParts(id)
+  if (!parts) return null
+  let at: LayoutNode | undefined = layout
+  for (const part of parts) at = at?.children?.[part]
+  return at || null
+}
+
+function edited(custom: CustomLayout, change: (root: LayoutNode) => void): CustomLayout {
+  const copy: CustomLayout = JSON.parse(JSON.stringify(custom))
+  change(copy.layout)
+  return copy
+}
+
+/** Set fields on one piece; `undefined` removes a field. */
+export function setPiece(custom: CustomLayout, id: string, fields: Partial<LayoutNode>): CustomLayout {
+  return edited(custom, root => {
+    const node = pieceAt(root, id)
+    if (!node) return
+    for (const [key, value] of Object.entries(fields)) {
+      if (key === 'children' || key === 'type') continue
+      if (value === undefined || value === '') delete (node as any)[key]
+      else (node as any)[key] = value
+    }
+  })
+}
+
+/**
+ * Add a piece: inside `id` when it holds pieces, else just after it.
+ * Returns the new layout and the new piece's place (null when it did not fit).
+ */
+export function addPiece(custom: CustomLayout, id: string, type: NodeType): { custom: CustomLayout; id: string | null } {
+  let added: string | null = null
+  const next = edited(custom, root => {
+    const target = pieceAt(root, id)
+    if (!target) return
+    const depth = id.split('.').length
+    if (CONTAINER_TYPES.includes(target.type) && depth < LAYOUT_LIMITS.depth) {
+      target.children = target.children || []
+      if (target.children.length >= LAYOUT_LIMITS.children) return
+      target.children.push(starterNode(type))
+      added = `${id}.${target.children.length - 1}`
+      return
+    }
+    const parentId = id.split('.').slice(0, -1).join('.')
+    const parent = parentId ? pieceAt(root, parentId) : null
+    if (!parent?.children || parent.children.length >= LAYOUT_LIMITS.children) return
+    const index = Number(id.split('.').at(-1)) + 1
+    parent.children.splice(index, 0, starterNode(type))
+    added = `${parentId}.${index}`
+  })
+  return { custom: added ? next : custom, id: added }
+}
+
+/** Move a piece one place up (-1) or down (+1) among its siblings. Returns its new place. */
+export function movePiece(custom: CustomLayout, id: string, by: -1 | 1): { custom: CustomLayout; id: string } {
+  const parentId = id.split('.').slice(0, -1).join('.')
+  const index = Number(id.split('.').at(-1))
+  const parent = parentId ? pieceAt(custom.layout, parentId) : null
+  const to = index + by
+  if (!parent?.children || to < 0 || to >= parent.children.length) return { custom, id }
+  const next = edited(custom, root => {
+    const kids = pieceAt(root, parentId)!.children!
+    const [node] = kids.splice(index, 1)
+    kids.splice(to, 0, node)
+  })
+  return { custom: next, id: `${parentId}.${to}` }
+}
+
+/** Remove a piece. The outermost piece stays. */
+export function removePiece(custom: CustomLayout, id: string): CustomLayout {
+  const parentId = id.split('.').slice(0, -1).join('.')
+  if (!parentId) return custom
+  return edited(custom, root => {
+    pieceAt(root, parentId)?.children?.splice(Number(id.split('.').at(-1)), 1)
+  })
+}
+
+/** Values a text can show, for the "Insert a value" menu. */
+export function bindingChoices(custom: CustomLayout, feeds: string[] = [], ha = false): string[] {
+  const out: string[] = []
+  for (const name of Object.keys(custom.counters)) out.push(`{{counter.${name}}}`, `{{goal.${name}}}`)
+  for (const name of Object.keys(custom.lists)) out.push(`{{list.${name}.left}}`)
+  out.push('{{next.title}}', '{{next.at|time}}', '{{next.at|in}}', '{{next.notes}}', '{{today.count}}', '{{tasks.open}}', '{{approvals.count}}', '{{now.at|time}}', '{{now.at|date}}')
+  for (const feed of feeds) out.push(`{{feed.${feed}.}}`)
+  if (ha) out.push('{{ha.sensor.NAME.state}}')
+  return out
+}

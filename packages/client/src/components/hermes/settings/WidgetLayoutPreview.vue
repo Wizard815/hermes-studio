@@ -7,7 +7,14 @@ import { NODE_COLORS, TEXT_SIZE_SP, type RenderedNode } from '../../../../../sha
  * (docs/widgets.md). Taps do nothing here; the phone sends them to Studio.
  */
 defineOptions({ name: 'WidgetLayoutPreview' })
-const props = defineProps<{ node: RenderedNode; inRow?: boolean }>()
+const props = defineProps<{ node: RenderedNode; inRow?: boolean; selected?: string; pickable?: boolean }>()
+const emit = defineEmits<{ select: [id: string] }>()
+
+function pick(event: Event) {
+  if (!props.pickable) return
+  event.stopPropagation()
+  emit('select', props.node.id)
+}
 
 const ICON_GLYPHS: Record<string, string> = {
   calendar: '📅', drop: '💧', bag: '🛍️', clock: '⏰', check: '✅', star: '⭐',
@@ -49,11 +56,16 @@ const timerText = computed(() => {
 <template>
   <div
     class="wl"
-    :class="[`wl--${node.type}`, `wl--align-${node.align || 'start'}`, { 'wl--fill': fill, 'wl--bg': node.bg, 'wl--ink': node.color, 'wl--bold': node.bold, 'wl--tap': node.tap }]"
+    :class="[`wl--${node.type}`, `wl--align-${node.align || 'start'}`, { 'wl--fill': fill, 'wl--bg': node.bg, 'wl--ink': node.color, 'wl--bold': node.bold, 'wl--tap': node.tap, 'wl--picked': pickable && selected === node.id, 'wl--pickable': pickable }]"
     :style="style"
+    :data-node="node.id"
+    @click="pick"
   >
     <template v-if="node.type === 'column' || node.type === 'row' || node.type === 'stack'">
-      <WidgetLayoutPreview v-for="kid in node.children || []" :key="kid.id" :node="kid" :in-row="node.type === 'row'" />
+      <WidgetLayoutPreview
+        v-for="kid in node.children || []" :key="kid.id" :node="kid" :in-row="node.type === 'row'"
+        :selected="selected" :pickable="pickable" @select="id => emit('select', id)"
+      />
     </template>
     <span v-else-if="node.type === 'icon'" class="wl__text">{{ ICON_GLYPHS[node.icon || ''] || '⭐' }}</span>
     <span v-else-if="node.type === 'text' || node.type === 'chip' || node.type === 'button'" class="wl__text">{{ node.text }}</span>
@@ -73,6 +85,8 @@ const timerText = computed(() => {
 </template>
 
 <style scoped lang="scss">
+@use '@/styles/variables' as *;
+
 .wl {
   display: flex;
   min-width: 0;
@@ -84,6 +98,8 @@ const timerText = computed(() => {
 }
 
 .wl--row { flex-direction: row; align-items: flex-start; }
+.wl--pickable { cursor: pointer; }
+.wl--picked { outline: 2px dashed $accent-primary; outline-offset: 1px; }
 .wl--stack { display: grid; }
 .wl--stack > * { grid-area: 1 / 1; }
 .wl--fill { flex: 1 1 0; }

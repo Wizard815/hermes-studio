@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  cleanLine, readWidgetAnswer, sanitizeWidgetDraft, widgetMakerPrompt,
+  cleanEarlier, cleanLine, readWidgetAnswer, sanitizeWidgetDraft, widgetMakerPrompt,
   WIDGET_ACTIONS, WIDGET_COLORS, WIDGET_LIMITS, WIDGET_MAKER_RULES, WIDGET_TEMPLATES,
   type PhoneWidget, type WidgetAction, type WidgetDraft, type WidgetSpec, type WidgetTemplate, type WidgetView,
 } from '../../../../../../shared/widgets'
@@ -89,7 +89,7 @@ export class WidgetsService {
    * the page shows it and the person saves it. The answer is data: it must be
    * one JSON object and passes the same check as a template.
    */
-  async make(description: string, startFrom?: unknown): Promise<WidgetDraft> {
+  async make(description: string, startFrom?: unknown, earlier?: unknown): Promise<WidgetDraft> {
     const text = cleanLine(description, 600)
     if (!text) throw new WidgetsError('Describe the widget in a few words first.')
     const endpoint = widgetModelEndpoint(this.env)
@@ -99,7 +99,7 @@ export class WidgetsService {
       model: endpoint.model,
       messages: [
         { role: 'system', content: WIDGET_MAKER_RULES },
-        { role: 'user', content: widgetMakerPrompt(text, start, this.houseExtras()) },
+        { role: 'user', content: widgetMakerPrompt(text, start, { ...this.houseExtras(), earlier: start ? cleanEarlier(earlier) : [] }) },
       ],
       // Custom layouts are longer than the simple kinds.
       max_tokens: Number(this.env.STUDIO_WIDGET_MAX_TOKENS) || 1500,
