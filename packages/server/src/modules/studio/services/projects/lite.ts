@@ -9,7 +9,7 @@
 
 /**
  * full: the big model coordinates. lite: a small decision model routes.
- * simple: words route, no model. auto: Simple first; when it is not sure,
+ * simple: Lite's word rules, no model. auto: Lite's rules first; when they would ask,
  * Lite while Argos is busy, else Full with Simple's guesses.
  */
 export type CoordinatorMode = 'full' | 'lite' | 'simple' | 'auto'
@@ -23,8 +23,8 @@ export function coordinatorMode(value: unknown): CoordinatorMode {
 export const MODE_NOTES: Record<CoordinatorMode, string> = {
   full: 'Full coordinator: the model coordinates this project again. It sees what Simple and Lite did.',
   lite: 'Lite coordinator: a small decision model routes what you write to the thread it fits, or starts one (words when no model is set). It does not chat. `help` lists the rest.',
-  simple: 'Simple coordinator: word matching only, no model. What you write goes to the thread it fits, or starts one. `help` lists the rest.',
-  auto: 'Auto: Simple tries first. When it is sure, it acts. When not, Lite decides while Argos is busy, else the Full coordinator gets it with Simple\'s guesses.',
+  simple: 'Simple coordinator: Lite\'s word rules, no model. What you write goes to the thread it fits or starts one, and when it is not sure it asks you with numbered choices. `help` lists the rest.',
+  auto: 'Auto: Lite\'s rules try first (words, or the ranker when set). They act unless they would ask or it is a question; then the project\'s Lite decides while Argos is busy, else the Full coordinator gets it with their picks.',
 }
 
 /** Words that say nothing about which thread a message is for. */
@@ -196,7 +196,7 @@ export const LITE_HELP = [
   '- Write normally: it goes to the open thread whose words match best, or starts a new thread when none fits.',
   '- `@<thread id or number> text` sends it to that thread. `new: text` always starts a new thread.',
   '- `status` lists the threads. `resolve done` puts away the done ones.',
-  '- `/full` hands back to the big model, `/lite` a small decision model, `/simple` words only, `/auto` Simple first and a model only when it is not sure.',
+  '- `/full` hands back to the big model, `/lite` a small decision model, `/simple` words only, `/auto` Lite\'s rules first and a model only when they would ask.',
 ].join('\n')
 
 export const OVERALL_HELP = [
@@ -699,6 +699,13 @@ const NEW_THING = /\b(new|another|separate|its own|own|sub) ?(repo|repository|ap
 /** A one- or two-word fix of the last message ("user?*", "*thread"). */
 const CORRECTION = /^\W*\*\s*\S+(\s+\S+)?\s*$|^\s*\S+(\s+\S+)?\s*\*\W*$/
 
+/** How many different words the message shares with a thread. */
+function overlap(query: string, doc: LiteDoc | undefined): number {
+  if (!doc) return 0
+  const have = new Set([...words(doc.title), ...words(doc.text)])
+  return new Set(words(query).filter(word => have.has(word))).size
+}
+
 /** Error check: a send must share a word with the thread, or the ranker must be very sure. */
 export function sharesWords(query: string, doc: LiteDoc | undefined): boolean {
   if (!doc) return false
@@ -762,6 +769,9 @@ export function rankerMove(query: string, docs: LiteDoc[], scores: LiteScore[], 
   if (best && second && best.score >= rules.sure && !clear && !question) return { move: 'ask', say: '', ids: scores.filter(item => item.score * rules.margin > best.score).slice(0, 4).map(item => item.id) }
   // 4. A fair, clear fit that is not new work: send.
   if (best && best.score >= rules.fit && clear && !fresh && !question && !(work && content.length >= 15) && sharesWords(text, doc)) return { move: 'send', id: best.id, say: '' }
+  // 4b. Word scores are small in a project with few threads (5 or fewer): two or more words shared with one
+  // thread only (and not new work or a question) is a fit too.
+  if (best && docs.length <= 5 && !fresh && !question && !(work && content.length >= 15) && overlap(text, doc) >= 2 && docs.every(item => item.id === best.id || overlap(text, item) < 2)) return { move: 'send', id: best.id, say: '' }
   // 5. Nothing fits well: a question wants an answer (Full), work wants a thread.
   if (question) return { move: 'full', say: '' }
   if (work || content.length >= 8) return { move: 'start', title: '', say: '' }
@@ -850,8 +860,9 @@ export function answerAsk(ask: LiteAsk | null | undefined, input: string, now = 
   if (/^\W*(new|a new (one|thread)|new (one|thread)|start (a )?(new )?(one|thread)|make (a )?new (one|thread))\W*$/i.test(text)) return { kind: 'new' }
   if (/^\W*(no|nope|neither|none|never ?mind|nvm|cancel|drop it|forget it|skip)\W*$/i.test(text)) return { kind: 'drop' }
   if (ask.ids.length === 1 && /^\W*(yes|yeah|yep|yup|sure|ok(ay)?|that one|correct|right)\W*$/i.test(text)) return { kind: 'send', id: ask.ids[0] }
-  // A long message is a new message, not an answer.
+  // A long message, or a new question, is a new message, not an answer.
   if (text.split(/\s+/).length > 25) return null
+  if (/\?\s*$/.test(text) && text.split(/\s+/).length > 4) return null
   // "the license one", "for the mod kit": added to the first message, routed again.
   return { kind: 'more', text }
 }

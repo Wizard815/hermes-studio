@@ -523,7 +523,7 @@ describe('TestLite_decisionModel', () => {
     expect(model.calls.length).toBe(before)
   })
 
-  it('auto: Simple acts when it is sure, else Lite while Argos is busy, else Full with its guesses', async () => {
+  it('auto: the word rules act when sure, else Lite while Argos is busy, else Full with their picks', async () => {
     const fake = fakeRuntime()
     const model = fakeModel(() => '2')
     const env = { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_MODEL: 'lite-2b' }
@@ -537,8 +537,8 @@ describe('TestLite_decisionModel', () => {
     expect(await svc.liteTurn(project.coordinatorSessionId, 'safari login test still red')).toContain(`(${login.id})`)
     expect(model.calls).toHaveLength(0)
 
-    // Not sure and Argos idle: Full runs (null) and gets Simple's guesses once.
-    expect(await svc.liteTurn(project.coordinatorSessionId, 'how is it going with that')).toBeNull()
+    // A question for the coordinator and Argos idle: Full runs (null) and gets the word rules' read once.
+    expect(await svc.liteTurn(project.coordinatorSessionId, 'which model would you pick for a phone?')).toBeNull()
     const context = await svc.contextFor(project.coordinatorSessionId)
     expect(context).toContain('<studio_auto_hint>')
     expect(await svc.contextFor(project.coordinatorSessionId)).not.toContain('<studio_auto_hint>')
@@ -704,5 +704,26 @@ describe('TestLite_rankerCop', () => {
     expect(rankerMove('what model is best here?', docs, wordScores('what model is best here?', docs), rules, last, 60_000).move).toBe('full')
     // "like that?" still points back at the last thread.
     expect(rankerMove('like that but faster?', docs, wordScores('like that but faster?', docs), rules, last, 60_000)).toEqual({ move: 'send', id: 'apps', say: '' })
+  })
+
+  it('Simple uses the word rules and asks with numbers; Full gets the word rules\' read and the ask-when-unsure rule', async () => {
+    const fake = fakeRuntime()
+    const model = fakeModel(() => '1')
+    const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1' }, model.fetcher)
+    const simple = await svc.create({ name: 'Words', folder: '/srv/words', coordinatorMode: 'simple' })
+    const login = await svc.startThread(simple.id, { brief: 'Fix the Safari login test' })
+    await svc.startThread(simple.id, { brief: 'Upgrade herdr panes' })
+    expect(await svc.liteTurn(simple.coordinatorSessionId, 'the safari login test still fails')).toContain(`(${login.id})`)
+    expect(await svc.liteTurn(simple.coordinatorSessionId, "it's broken again")).toMatch(/1\. .*\n2\. /)
+    expect(await svc.liteTurn(simple.coordinatorSessionId, 'which model would you pick for a phone?')).toContain('/full')
+    expect(model.calls).toHaveLength(0)
+
+    const full = await svc.create({ name: 'Big', folder: '/srv/big', coordinatorMode: 'full' })
+    const panes = await svc.startThread(full.id, { brief: 'Upgrade herdr panes' })
+    await svc.startThread(full.id, { brief: 'Fix the Safari login test' })
+    expect(await svc.liteTurn(full.coordinatorSessionId, 'the herdr panes upgrade needs the new layout too')).toBeNull()
+    const context = await svc.contextFor(full.coordinatorSessionId)
+    expect(context).toContain(`it continues ${panes.id}`)
+    expect(context).toContain('ask the person in one short line with numbered choices')
   })
 })

@@ -239,17 +239,32 @@ In every run, nothing was typed into a blocked thread and nothing was resolved.
 
 ## Auto
 
-Auto runs Simple first. When Simple is sure (a clear best thread, or a clear
-new task), it acts and no model runs. When it isn't:
+Auto runs Lite's rules first (word scores, or the ranker when
+`STUDIO_LITE_RANKER_MODEL` is set, plus the check ranker). Every move but an
+ask or a question is acted on at once, with no model. When the rules would
+ask, or read the message as a question for the coordinator:
 
 - **Argos is busy** (requests queued, a model loading, serving off, or the
   coordinator's model not loaded; `GET ARGOS_URL/api/schedule/status`, cached
-  15 seconds): Lite decides.
-- **Argos is free:** the Full coordinator gets the message, with Simple's top
-  3 guesses in a `<studio_auto_hint>` line so it starts with the likely
-  threads.
+  15 seconds): the project's Lite decides.
+- **Argos is free:** the Full coordinator gets the message, with the rules'
+  picks in a `<studio_auto_hint>` line so it starts with the likely threads.
 - **A thread or app wrote, not you:** Lite decides, so a big model isn't woken
   for routine updates.
+
+Simple is now the same word rules with no ranker and no check (it asks with
+numbered choices). Full gets Lite's read of each message as a hint (a guess,
+never an order) and a rule to ask with numbered choices instead of guessing.
+
+Replay, 792 mixed real and rewritten messages (Full = qwen4-35b-a3b, routing
+only; Full's numbers move about ±15 between runs):
+
+| Mode | Right before → after | Wrong thread before → after |
+| --- | --- | --- |
+| Simple | 111 → 317 | 158 → 70 |
+| Lite (words + jina-tiny check) | 305 → 304 | 38 → 38 |
+| Full | 336 → 375 | 208 → 159 |
+| Auto | 345 → 361 | 251 → 146 |
 
 With `ARGOS_URL` unset or Argos not answering, Argos counts as free.
 
