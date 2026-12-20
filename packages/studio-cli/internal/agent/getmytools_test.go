@@ -158,7 +158,7 @@ func TestAgent_GetMyToolsFollowsTheLinkedStudioUntilSetHere(t *testing.T) {
 			return
 		}
 		profile = r.Header.Get("X-Hermes-Profile")
-		fmt.Fprint(w, `{"tools":{"getmytools":{"enabled":"on","model":"gemma-4-26b-a4b","max":2}}}`)
+		fmt.Fprint(w, `{"tools":{"getmytools":{"enabled":"on","model":"gemma-4-26b-a4b","max":2,"mode":"lite","ranker_model":"qwen3-reranker-0.6b","ranker_url":"file:///x"}}}`)
 	}))
 	defer st.Close()
 	radio := fakes.NewMCP()
@@ -171,6 +171,9 @@ func TestAgent_GetMyToolsFollowsTheLinkedStudioUntilSetHere(t *testing.T) {
 	a, _ := newAgent(t, cfg, Hooks{})
 	if profile != "rea" || a.GetMyToolsFrom != "Studio (rea)" || !a.GetMyToolsOn() || cfg.GetMyTools.Model != "gemma-4-26b-a4b" || cfg.GetMyToolsMax() != 2 {
 		t.Fatalf("didn't follow Studio: from %q on %v %+v", a.GetMyToolsFrom, a.GetMyToolsOn(), cfg.GetMyTools)
+	}
+	if !cfg.GetMyToolsLite() || cfg.GetMyTools.RankerModel != "qwen3-reranker-0.6b" || cfg.GetMyTools.RankerURL != "" {
+		t.Fatalf("Studio's lite picker (and only an http address) should follow: %+v", cfg.GetMyTools)
 	}
 	if a.tool("get_tool") == nil {
 		t.Fatal("Studio says on: get_tool should be in the list")

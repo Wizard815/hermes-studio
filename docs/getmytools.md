@@ -89,14 +89,20 @@ keeps ranker scores so the rules can be tuned for free, and
 ## Hermes chats in Studio
 
 - `/getmytools` in a Hermes chat turns it on or off for the chat's profile.
-  `/getmytools on|off|status|max N|model NAME`. `/getmytools settings` opens
-  Settings → Tools, which has the same switch, the picker model and tools per
-  ask. Changes need a super admin: the profile is shared by its chats.
+  `/getmytools on|off|status|full|lite RANKER|ranker NAME|max N|model NAME`.
+  `/getmytools settings` opens Settings → Tools, which has the same switch,
+  Full or Lite, the picker or ranker models and tools per ask. Changes need a super admin: the profile is shared by its chats.
 - It writes `tools.getmytools: {enabled: on|off, model, max}` to the profile's
   `config.yaml`. The Hermes fork (`tools/getmytools_pick.py`) then turns tool
   search on with no listing, and a decision model answers each `tool_search`
   with the tools that fit, with their parameters. The model runs them with
   `tool_call`. Every MCP and plugin tool is behind it; Hermes's core tools stay.
+- Lite writes `mode: lite` and `ranker_model` (plus `ranker_url`,
+  `ranker_check`). An empty ranker address means the profile's own model
+  server (`model.base_url`). A ranker that needs a key reads it from the env
+  var named in `ranker_key_env`, set by hand in `config.yaml`; Studio keeps it.
+- A linked Studio-cli follows the card's Full/Lite and ranker settings too,
+  until they are set on that machine.
 - The picker model is the auxiliary `getmytools` task's route (the main model
   by default), or the model you set. If it fails, the search falls back to
   Hermes's word search, so it never gets worse than plain tool search.

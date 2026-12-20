@@ -1392,7 +1392,7 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 		}
 		say("getmytools is %s.\n  Picker %s · up to %d tools per ask · memory %s\n  %s", state(), picker, cfg.GetMyToolsMax(), map[bool]string{true: "off", false: "on"}[cfg.GetMyTools.NoMemory], from)
 	case "full":
-		cfg.GetMyTools.Mode = "full"
+		cfg.GetMyTools.Mode, cfg.GetMyTools.Local = "full", true
 		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools picks with a chat model that reads the whole toolbox.", say)
 	case "lite":
 		if arg != "" {
@@ -1402,16 +1402,16 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 			say("%s", r.red("Lite needs a ranker model: /getmytools lite NAME (a /v1/rerank model, like a Qwen3 or bge reranker)."))
 			return
 		}
-		cfg.GetMyTools.Mode = "lite"
+		cfg.GetMyTools.Mode, cfg.GetMyTools.Local = "lite", true
 		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools picks with the ranker "+cfg.GetMyTools.RankerModel+"; code makes the call, no chat model.", say)
 	case "ranker":
-		cfg.GetMyTools.RankerModel = arg
+		cfg.GetMyTools.RankerModel, cfg.GetMyTools.Local = arg, true
 		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker model saved.", say)
 	case "ranker-url", "rankerurl":
-		cfg.GetMyTools.RankerURL = arg
+		cfg.GetMyTools.RankerURL, cfg.GetMyTools.Local = arg, true
 		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker address saved (empty = the chat's model server).", say)
 	case "check":
-		cfg.GetMyTools.RankerCheck = arg
+		cfg.GetMyTools.RankerCheck, cfg.GetMyTools.Local = arg, true
 		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Check ranker saved (empty = none).", say)
 	case "studio", "follow":
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

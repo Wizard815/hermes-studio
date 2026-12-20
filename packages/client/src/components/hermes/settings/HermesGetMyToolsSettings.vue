@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { NInput, NInputNumber, NSwitch, useMessage } from 'naive-ui'
+import { NInput, NInputNumber, NRadioButton, NRadioGroup, NSwitch, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import { isStoredSuperAdmin } from '@/api/client'
 import { fetchGetMyTools, saveGetMyTools, type GetMyToolsSettings } from '@/api/studio/tool-load'
@@ -9,16 +9,19 @@ import SettingRow from './SettingRow.vue'
 
 /**
  * Settings → Tools → getmytools for this profile (config.yaml `tools.getmytools`,
- * docs/getmytools.md): on, the picker model, tools per ask. `/getmytools` in a
- * chat flips the same switch.
+ * docs/getmytools.md): on, full or lite, the picker or ranker models, tools per
+ * ask. `/getmytools` in a chat flips the same switch.
  */
 const { t } = useI18n()
 const message = useMessage()
 const profiles = useProfilesStore()
 const canEdit = isStoredSuperAdmin()
 const profile = computed(() => profiles.activeProfileName || 'default')
-const settings = ref<GetMyToolsSettings>({ enabled: false, model: '', max: 3 })
+const settings = ref<GetMyToolsSettings>({ enabled: false, model: '', max: 3, mode: 'full', rankerModel: '', rankerUrl: '', rankerCheck: '', rankerKeyEnv: '' })
 const modelDraft = ref('')
+const rankerDraft = ref('')
+const rankerUrlDraft = ref('')
+const checkDraft = ref('')
 const loaded = ref(false)
 const saving = ref(false)
 
@@ -27,6 +30,9 @@ async function load() {
   try {
     settings.value = await fetchGetMyTools(profile.value)
     modelDraft.value = settings.value.model
+    rankerDraft.value = settings.value.rankerModel
+    rankerUrlDraft.value = settings.value.rankerUrl
+    checkDraft.value = settings.value.rankerCheck
     loaded.value = true
   } catch {
     message.error(t('toolLoad.loadFailed'))
@@ -71,7 +77,61 @@ async function save(patch: Partial<GetMyToolsSettings>) {
       </div>
     </SettingRow>
 
-    <SettingRow :label="t('getMyTools.modelLabel')" :hint="t('getMyTools.modelHint')">
+    <SettingRow :label="t('getMyTools.kindLabel')" :hint="t('getMyTools.kindHint')">
+      <NRadioGroup
+        :value="settings.mode"
+        size="small"
+        :disabled="!loaded || saving || !canEdit"
+        :aria-label="t('getMyTools.kindLabel')"
+        data-testid="getmytools-kind"
+        @update:value="(mode: 'full' | 'lite') => save({ mode })"
+      >
+        <NRadioButton value="full" data-testid="getmytools-kind-full">{{ t('getMyTools.kindFull') }}</NRadioButton>
+        <NRadioButton value="lite" data-testid="getmytools-kind-lite">{{ t('getMyTools.kindLite') }}</NRadioButton>
+      </NRadioGroup>
+    </SettingRow>
+
+    <template v-if="settings.mode === 'lite'">
+      <p v-if="!settings.rankerModel" class="section-hint" role="status">{{ t('getMyTools.rankerMissing') }}</p>
+      <SettingRow :label="t('getMyTools.rankerLabel')" :hint="t('getMyTools.rankerHint')">
+        <NInput
+          v-model:value="rankerDraft"
+          :placeholder="t('getMyTools.rankerPlaceholder')"
+          :disabled="!loaded || !canEdit"
+          size="small"
+          class="getmytools-input"
+          :aria-label="t('getMyTools.rankerLabel')"
+          data-testid="getmytools-ranker"
+          @blur="rankerDraft.trim() !== settings.rankerModel && save({ rankerModel: rankerDraft.trim() })"
+        />
+      </SettingRow>
+      <SettingRow :label="t('getMyTools.rankerUrlLabel')" :hint="t('getMyTools.rankerUrlHint')">
+        <NInput
+          v-model:value="rankerUrlDraft"
+          :placeholder="t('getMyTools.rankerUrlPlaceholder')"
+          :disabled="!loaded || !canEdit"
+          size="small"
+          class="getmytools-input"
+          :aria-label="t('getMyTools.rankerUrlLabel')"
+          data-testid="getmytools-ranker-url"
+          @blur="rankerUrlDraft.trim() !== settings.rankerUrl && save({ rankerUrl: rankerUrlDraft.trim() })"
+        />
+      </SettingRow>
+      <SettingRow :label="t('getMyTools.checkLabel')" :hint="t('getMyTools.checkHint')">
+        <NInput
+          v-model:value="checkDraft"
+          :placeholder="t('getMyTools.checkPlaceholder')"
+          :disabled="!loaded || !canEdit"
+          size="small"
+          class="getmytools-input"
+          :aria-label="t('getMyTools.checkLabel')"
+          data-testid="getmytools-check"
+          @blur="checkDraft.trim() !== settings.rankerCheck && save({ rankerCheck: checkDraft.trim() })"
+        />
+      </SettingRow>
+    </template>
+
+    <SettingRow v-else :label="t('getMyTools.modelLabel')" :hint="t('getMyTools.modelHint')">
       <NInput
         v-model:value="modelDraft"
         :placeholder="t('getMyTools.modelPlaceholder')"

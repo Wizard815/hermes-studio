@@ -63,7 +63,9 @@ func (a *Agent) FollowStudioGetMyTools(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	a.Cfg.GetMyTools.On, a.Cfg.GetMyTools.Model, a.Cfg.GetMyTools.Max = s.On, s.Model, s.Max
+	g := &a.Cfg.GetMyTools
+	g.On, g.Model, g.Max = s.On, s.Model, s.Max
+	g.Mode, g.RankerModel, g.RankerURL, g.RankerCheck = s.Mode, s.RankerModel, s.RankerURL, s.RankerCheck
 	profile := a.Cfg.Studio.Profile
 	if profile == "" {
 		profile = "active profile"

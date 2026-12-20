@@ -977,6 +977,7 @@ func (p *panel) getMyToolsPage(add func(string, string, func())) {
 		} else {
 			cfg.GetMyTools.Mode = "lite"
 		}
+		cfg.GetMyTools.Local = true
 		msg := "Picker kind saved."
 		if cfg.GetMyTools.Mode == "lite" && cfg.GetMyTools.RankerModel == "" {
 			msg = "Lite saved. Set a ranker model below, or full stays in use."
@@ -990,7 +991,7 @@ func (p *panel) getMyToolsPage(add func(string, string, func())) {
 		}
 		add("Ranker model", rk+" · Enter: type a /v1/rerank model name", func() {
 			p.ask("Ranker model: ", false, cfg.GetMyTools.RankerModel, func(v string) {
-				cfg.GetMyTools.RankerModel = v
+				cfg.GetMyTools.RankerModel, cfg.GetMyTools.Local = v, true
 				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker model saved.")
 			})
 		})
@@ -1000,7 +1001,7 @@ func (p *panel) getMyToolsPage(add func(string, string, func())) {
 		}
 		add("Ranker address", ru+" · Enter: type a /v1 address (empty = the chat's server)", func() {
 			p.ask("Ranker address: ", false, cfg.GetMyTools.RankerURL, func(v string) {
-				cfg.GetMyTools.RankerURL = v
+				cfg.GetMyTools.RankerURL, cfg.GetMyTools.Local = v, true
 				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker address saved.")
 			})
 		})
@@ -1010,7 +1011,7 @@ func (p *panel) getMyToolsPage(add func(string, string, func())) {
 		}
 		add("Check ranker", ck+" · Enter: a second ranker that must agree on a single pick", func() {
 			p.ask("Check ranker: ", false, cfg.GetMyTools.RankerCheck, func(v string) {
-				cfg.GetMyTools.RankerCheck = v
+				cfg.GetMyTools.RankerCheck, cfg.GetMyTools.Local = v, true
 				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Check ranker saved.")
 			})
 		})

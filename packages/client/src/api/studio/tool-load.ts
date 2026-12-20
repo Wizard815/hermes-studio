@@ -53,7 +53,17 @@ export interface GetMyToolsSettings {
   enabled: boolean
   model: string
   max: number
+  /** full: a chat model picks; lite: a /v1/rerank model scores and code picks. */
+  mode: 'full' | 'lite'
+  rankerModel: string
+  /** Empty: Hermes uses the profile's own model server. */
+  rankerUrl: string
+  rankerCheck: string
+  /** Kept as found (set in config.yaml by hand): the env var with the ranker's key. */
+  rankerKeyEnv: string
 }
+
+const line = (v: unknown) => (typeof v === 'string' && !/[\r\n]/.test(v) ? v.trim() : '')
 
 export async function fetchGetMyTools(profile?: string): Promise<GetMyToolsSettings> {
   const result = await request<{ tools?: { getmytools?: Record<string, unknown> } }>('/api/hermes/config?section=tools', { headers: profileHeaders(profile) })
@@ -63,6 +73,11 @@ export async function fetchGetMyTools(profile?: string): Promise<GetMyToolsSetti
     enabled: raw.enabled === true || ['on', 'true', '1', 'yes'].includes(String(raw.enabled ?? 'off').toLowerCase()),
     model: typeof raw.model === 'string' ? raw.model : '',
     max: Number.isFinite(max) ? Math.max(1, Math.min(5, max)) : 3,
+    mode: String(raw.mode ?? '').toLowerCase() === 'lite' ? 'lite' : 'full',
+    rankerModel: line(raw.ranker_model),
+    rankerUrl: line(raw.ranker_url),
+    rankerCheck: line(raw.ranker_check),
+    rankerKeyEnv: line(raw.ranker_key_env),
   }
 }
 
@@ -70,6 +85,15 @@ export async function saveGetMyTools(settings: GetMyToolsSettings, profile?: str
   await request('/api/hermes/config', {
     method: 'PUT',
     headers: profileHeaders(profile),
-    body: JSON.stringify({ section: 'tools', values: { getmytools: { enabled: settings.enabled ? 'on' : 'off', model: settings.model.trim(), max: settings.max } } }),
+    body: JSON.stringify({
+      section: 'tools',
+      values: {
+        getmytools: {
+          enabled: settings.enabled ? 'on' : 'off', model: settings.model.trim(), max: settings.max, mode: settings.mode,
+          ranker_model: settings.rankerModel.trim(), ranker_url: settings.rankerUrl.trim(), ranker_check: settings.rankerCheck.trim(),
+          ...(settings.rankerKeyEnv ? { ranker_key_env: settings.rankerKeyEnv } : {}),
+        },
+      },
+    }),
   })
 }

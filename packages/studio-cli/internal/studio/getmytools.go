@@ -14,9 +14,13 @@ import (
 
 // GetMyTools is a Studio profile's getmytools card (Settings → Tools; config.yaml tools.getmytools).
 type GetMyTools struct {
-	On    bool
-	Model string
-	Max   int
+	On          bool
+	Model       string
+	Max         int
+	Mode        string // full or lite
+	RankerModel string
+	RankerURL   string
+	RankerCheck string
 }
 
 // GetMyTools reads that card for a profile ("" = the account's active profile).
@@ -63,8 +67,19 @@ func (c *Client) GetMyTools(ctx context.Context, profile string) (GetMyTools, er
 			s.On = true
 		}
 	}
-	if m, ok := g["model"].(string); ok && !strings.ContainsAny(m, "\r\n") {
-		s.Model = strings.TrimSpace(m)
+	line := func(key string) string {
+		if m, ok := g[key].(string); ok && !strings.ContainsAny(m, "\r\n") {
+			return strings.TrimSpace(m)
+		}
+		return ""
+	}
+	s.Model, s.RankerModel, s.RankerCheck = line("model"), line("ranker_model"), line("ranker_check")
+	if u := line("ranker_url"); strings.HasPrefix(u, "http://") || strings.HasPrefix(u, "https://") {
+		s.RankerURL = u
+	}
+	s.Mode = "full"
+	if strings.EqualFold(line("mode"), "lite") {
+		s.Mode = "lite"
 	}
 	switch v := g["max"].(type) {
 	case float64:
