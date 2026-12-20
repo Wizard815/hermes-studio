@@ -22,7 +22,12 @@ export interface WidgetState {
   /** Last counts before each tap, newest last, for Undo. */
   undo: number[]
   items: WidgetListItem[]
+  /** custom layouts: their named counters and Studio lists. */
+  counters: Record<string, CounterState>
+  lists: Record<string, WidgetListItem[]>
 }
+
+export interface CounterState { count: number; day: string; undo: number[] }
 
 interface FileShape {
   users: Record<string, WidgetSpec[]>
@@ -33,24 +38,37 @@ export const MAX_WIDGETS_PER_USER = 30
 export const MAX_LIST_ITEMS = 100
 const MAX_UNDO = 20
 
-const emptyState = (): WidgetState => ({ count: 0, day: '', undo: [], items: [] })
+const emptyState = (): WidgetState => ({ count: 0, day: '', undo: [], items: [], counters: {}, lists: {} })
+const NAME = /^[a-z][a-z0-9_]{0,23}$/
 
 function cleanSpec(raw: any): WidgetSpec | null {
   if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^w_[A-Za-z0-9_-]{6,40}$/.test(raw.id)) return null
   return { ...sanitizeWidgetDraft(raw), id: raw.id, createdAt: Number(raw.createdAt) || 0, updatedAt: Number(raw.updatedAt) || 0 }
 }
 
-function cleanState(raw: any): WidgetState {
-  const state = emptyState()
-  if (!raw || typeof raw !== 'object') return state
-  state.count = Math.max(0, Math.min(99_999, Math.round(Number(raw.count) || 0)))
-  state.day = typeof raw.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) ? raw.day : ''
-  state.undo = Array.isArray(raw.undo) ? raw.undo.map(Number).filter(Number.isFinite).slice(-MAX_UNDO) : []
-  state.items = Array.isArray(raw.items)
-    ? raw.items.filter((i: any) => i && typeof i.id === 'string').slice(0, MAX_LIST_ITEMS)
+function cleanCounter(raw: any): CounterState {
+  return {
+    count: Math.max(0, Math.min(99_999, Math.round(Number(raw?.count) || 0))),
+    day: typeof raw?.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.day) ? raw.day : '',
+    undo: Array.isArray(raw?.undo) ? raw.undo.map(Number).filter(Number.isFinite).slice(-MAX_UNDO) : [],
+  }
+}
+
+function cleanItems(raw: any): WidgetListItem[] {
+  return Array.isArray(raw)
+    ? raw.filter((i: any) => i && typeof i.id === 'string').slice(0, MAX_LIST_ITEMS)
       .map((i: any) => ({ id: String(i.id).slice(0, 40), title: cleanLine(i.title, WIDGET_LIMITS.item), done: !!i.done }))
       .filter((i: WidgetListItem) => i.title)
     : []
+}
+
+function cleanState(raw: any): WidgetState {
+  const state = emptyState()
+  if (!raw || typeof raw !== 'object') return state
+  Object.assign(state, cleanCounter(raw))
+  state.items = cleanItems(raw.items)
+  for (const [name, value] of Object.entries(raw.counters || {}).slice(0, 8)) if (NAME.test(name)) state.counters[name] = cleanCounter(value)
+  for (const [name, value] of Object.entries(raw.lists || {}).slice(0, 4)) if (NAME.test(name)) state.lists[name] = cleanItems(value)
   return state
 }
 
@@ -131,7 +149,7 @@ export class WidgetsFile {
 
   state(id: string): WidgetState {
     const found = this.load().state[id]
-    return found ? { ...found, undo: [...found.undo], items: found.items.map(i => ({ ...i })) } : emptyState()
+    return found ? cleanState(JSON.parse(JSON.stringify(found))) : emptyState()
   }
 
   setState(id: string, state: WidgetState): void {

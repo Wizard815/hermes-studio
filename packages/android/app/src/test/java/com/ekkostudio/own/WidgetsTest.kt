@@ -64,4 +64,94 @@ class WidgetsTest {
         assertEquals(emptyMap<Int, String>(), Widgets.decodeLinks(null))
         assertEquals(mapOf(3 to "w_abcdefgh"), Widgets.decodeLinks("x=w_bad,3=w_abcdefgh,4=../x"))
     }
+
+    private val custom = """{"id":"w_day12345678","title":"Today","kind":"custom","background":"#0f3d3a","icon":"home","view":{"kind":"custom","root":
+        {"id":"0","type":"column","gap":99,"pad":-4,"children":[
+          {"id":"0.0","type":"text","text":"9:30 AM  Dentist","size":"l","bold":true,"color":"muted","lines":9},
+          {"id":"0.1","type":"webview","text":"<script>"},
+          {"id":"../0","type":"text","text":"bad id"},
+          {"id":"0.3","type":"row","children":[
+            {"id":"0.3.0","type":"button","text":"+ Cup","tap":true,"bg":"blue"},
+            {"id":"0.3.1","type":"chip","text":"Open","tap":true,"open":"/hermes/chat"},
+            {"id":"0.3.2","type":"chip","text":"Sneaky","tap":true,"open":"//evil.example/x"}
+          ]},
+          {"id":"0.4","type":"progress","progress":4000},
+          {"id":"0.5","type":"spark","points":[1,2,"x",3]},
+          {"id":"0.6","type":"list","checkable":true,"items":[{"id":"i1","title":"Milk"},{"id":"bad id","title":"Gone"}]},
+          {"id":"0.7","type":"list","checkable":false,"items":[{"id":"Dentist at 9","title":"Dentist","sub":"9:30 AM"}]}
+        ]}}}"""
+
+    @Test
+    fun parsesACustomLayoutAndDropsWhatItCannotDraw() {
+        val widget = Widgets.parseWidget(JSONObject(custom))!!
+        assertEquals("custom", widget.view)
+        val root = widget.root!!
+        assertEquals(listOf("0.0", "0.3", "0.4", "0.5", "0.6", "0.7"), root.children.map { it.id })
+        assertEquals(24, root.gap)
+        assertEquals(0, root.pad)
+        val text = root.children[0]
+        assertEquals(19f, text.size)
+        assertEquals(6, text.lines)
+        assertEquals(0xFFC9D1D9.toInt(), text.color)
+        val row = root.children[1]
+        assertEquals(0xFF60A5FA.toInt(), row.children[0].bg)
+        assertEquals("/hermes/chat", row.children[1].open)
+        assertEquals("", row.children[2].open)
+        assertEquals(1000, root.children[2].progress)
+        assertEquals(listOf(1f, 2f, 3f), root.children[3].points)
+        assertEquals(listOf("i1"), root.children[4].items.map { it.id })
+        // Items that are only shown keep their words without an id.
+        assertEquals("", root.children[5].items[0].id)
+        assertEquals("9:30 AM", root.children[5].items[0].sub)
+        assertEquals(10, Widgets.walk(root).size)
+    }
+
+    @Test
+    fun aCustomWidgetWithNoTreeShowsWords() {
+        val widget = Widgets.parseWidget(JSONObject("""{"id":"w_day12345678","title":"T","kind":"custom","view":{"kind":"custom","root":{"id":"1","type":"text"}}}"""))!!
+        assertEquals("empty", widget.view)
+        assertNull(widget.root)
+    }
+
+    @Test
+    fun capsHowManyPiecesAndHowDeep() {
+        var deep = """{"id":"0.0.0.0.0.0.0","type":"text","text":"deep"}"""
+        for (depth in 6 downTo 0) {
+            val id = "0" + ".0".repeat(depth)
+            deep = """{"id":"$id","type":"column","children":[$deep]}"""
+        }
+        val root = Widgets.parseNode(JSONObject(deep), 0, intArrayOf(Widgets.MAX_NODES))!!
+        assertEquals(Widgets.MAX_DEPTH, Widgets.walk(root).size)
+        val kids = (0 until 12).joinToString(",") { """{"id":"0.$it","type":"text","text":"x"}""" }
+        val wide = Widgets.parseNode(JSONObject("""{"id":"0","type":"column","children":[$kids]}"""), 0, intArrayOf(5))!!
+        assertEquals(5, Widgets.walk(wide).size)
+    }
+
+    @Test
+    fun tapsSendOnlyAPlace() {
+        val tap = JSONObject(Widgets.actBody("tap", node = "0.3.0")!!)
+        assertEquals(setOf("action", "node"), tap.keys().asSequence().toSet())
+        assertEquals("0.3.0", tap.getString("node"))
+        val tick = JSONObject(Widgets.actBody("tap", item = "i1", node = "0.6")!!)
+        assertEquals("i1", tick.getString("item"))
+        assertNull(Widgets.actBody("tap"))
+        assertNull(Widgets.actBody("tap", node = "../0"))
+        assertNull(Widgets.actBody("tap", node = "0.123"))
+        assertNull(Widgets.actBody("add", node = "0.1"))
+    }
+
+    @Test
+    fun linksStayOnTheStudioServer() {
+        assertEquals("studio-own://open?url=https%3A%2F%2Fstudio.example%2F%23%2Fhermes%2Fchat", Widgets.openLink("https://studio.example/", "/hermes/chat"))
+        assertNull(Widgets.openLink("https://studio.example", "//evil.example"))
+        assertNull(Widgets.openLink("https://studio.example", "/../x"))
+        assertNull(Widgets.openLink("javascript:alert(1)", "/hermes"))
+        assertNull(Widgets.openLink(null, "/hermes"))
+        assertEquals("ekkostudio-own://chat?text=How%20are%20the%20GPUs%3F", Widgets.chatLink("How are the GPUs?"))
+        assertNull(Widgets.chatLink("  "))
+        assertEquals("In 100%% %s", Widgets.timerFormat("In 100%"))
+        assertEquals("%s", Widgets.timerFormat(""))
+        assertEquals(listOf(1f, 0.5f, 0f), Widgets.sparkline(listOf(0f, 5f, 10f)))
+        assertEquals(listOf(0.5f, 0.5f), Widgets.sparkline(listOf(3f, 3f)))
+    }
 }

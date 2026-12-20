@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { NButton, NInput, NInputNumber, NSelect, NSwitch, useDialog, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import {
@@ -9,6 +9,8 @@ import {
   sanitizeWidgetDraft, WIDGET_COLORS, WIDGET_ICONS, WIDGET_KINDS, WIDGET_LIMITS, WIDGET_SOURCES,
   type PhoneWidget, type WidgetDraft, type WidgetIcon, type WidgetSpec, type WidgetTemplate,
 } from '../../../../../shared/widgets'
+import { sanitizeCustom, sketchNode, type CustomLayout } from '../../../../../shared/widget-layout'
+import WidgetLayoutPreview from './WidgetLayoutPreview.vue'
 
 /** Settings → Android app → Widgets (docs/widgets.md): a gallery of templates, "Describe your own", your widgets. */
 const { t, locale } = useI18n()
@@ -31,6 +33,45 @@ const makeError = ref('')
 const saving = ref(false)
 /** The widget being made or edited; null when the editor is closed. */
 const editing = ref<{ id: string | null; draft: WidgetDraft } | null>(null)
+/** The custom layout as JSON text while it is edited; parsed into the draft when it is valid. */
+const layoutText = ref('')
+const layoutError = ref('')
+const STARTER_LAYOUT: CustomLayout = {
+  layout: { type: 'column', gap: 6, children: [{ type: 'text', text: '{{now.at|date}}', size: 's', color: 'muted' }, { type: 'text', text: 'Hello', size: 'l', bold: true }] },
+  counters: {},
+  lists: {},
+}
+
+function showLayout(draft: WidgetDraft | undefined) {
+  layoutText.value = draft?.custom ? JSON.stringify(draft.custom, null, 2) : ''
+  layoutError.value = ''
+}
+
+function onLayoutInput(text: string) {
+  layoutText.value = text
+  if (!editing.value) return
+  try {
+    editing.value.draft.custom = JSON.parse(text)
+    layoutError.value = ''
+  } catch (error) {
+    layoutError.value = t('widgets.layout.bad', { error: error instanceof Error ? error.message : String(error) })
+  }
+}
+
+watch(() => editing.value?.draft.kind, kind => {
+  if (kind === 'custom' && editing.value && !editing.value.draft.custom) {
+    editing.value.draft.custom = structuredClone(STARTER_LAYOUT)
+    showLayout(editing.value.draft)
+  }
+})
+
+/** The layout being edited, drawn with bindings as written. */
+const sketch = computed(() => {
+  const draft = editing.value?.draft
+  if (draft?.kind !== 'custom') return null
+  const custom = sanitizeCustom(draft.custom)
+  return custom ? sketchNode(custom.layout) : null
+})
 
 const kindOptions = computed(() => WIDGET_KINDS.map(kind => ({ value: kind, label: t(`widgets.kinds.${kind}`) })))
 const colorOptions = computed(() => Object.keys(WIDGET_COLORS).map(color => ({ value: color, label: color })))
@@ -64,13 +105,15 @@ function swatch(color: string) {
 }
 
 function pickTemplate(template: WidgetTemplate) {
-  editing.value = { id: null, draft: { ...template.draft } }
+  editing.value = { id: null, draft: structuredClone(template.draft) }
+  showLayout(editing.value.draft)
   makeError.value = ''
 }
 
 function edit(widget: WidgetSpec) {
   const { id, createdAt: _c, updatedAt: _u, ...draft } = widget
-  editing.value = { id, draft }
+  editing.value = { id, draft: structuredClone(draft) }
+  showLayout(editing.value.draft)
 }
 
 async function make() {
@@ -81,6 +124,7 @@ async function make() {
   try {
     const { widget } = await makeWidget(text, editing.value?.draft)
     editing.value = { id: editing.value?.id ?? null, draft: widget }
+    showLayout(widget)
   } catch (error) {
     makeError.value = error instanceof Error ? error.message : t('widgets.actionFailed')
   } finally {
@@ -139,6 +183,7 @@ function headline(shown: PhoneWidget | undefined): string {
     case 'countdown': return `${view.title} · ${t('widgets.view.at', { time: clock(view.at) })}`
     case 'note': return view.text
     case 'approvals': return t('widgets.view.waiting', { n: view.count })
+    case 'custom': return t('widgets.layout.view')
     case 'empty': return view.text || t('widgets.view.nothing')
   }
   return ''
@@ -182,7 +227,11 @@ function headline(shown: PhoneWidget | undefined): string {
     <div v-if="editing" class="widgets__card" data-theme-surface="card" data-testid="widgets-editor">
       <h5 class="widgets__label">{{ t('widgets.editor') }}</h5>
       <div class="widgets__editor">
-        <div class="widgets__tile widgets__tile--big" :style="swatch(editing.draft.color)" aria-hidden="true">
+        <div v-if="sketch" class="widgets__tile widgets__tile--big widgets__tile--layout" :style="swatch(editing.draft.color)" role="img" :aria-label="t('widgets.layout.preview')" data-testid="widgets-layout-sketch">
+          <span class="widgets__tile-title">{{ ICON_GLYPHS[editing.draft.icon] }} {{ editing.draft.title }}</span>
+          <WidgetLayoutPreview :node="sketch" />
+        </div>
+        <div v-else class="widgets__tile widgets__tile--big" :style="swatch(editing.draft.color)" aria-hidden="true">
           <span class="widgets__tile-title">{{ ICON_GLYPHS[editing.draft.icon] }} {{ editing.draft.title }}</span>
           <span class="widgets__tile-kind">{{ t(`widgets.kinds.${editing.draft.kind}`) }}</span>
         </div>
@@ -226,6 +275,19 @@ function headline(shown: PhoneWidget | undefined): string {
               <NInput v-model:value="editing.draft.label" size="small" :maxlength="WIDGET_LIMITS.label" />
             </label>
           </template>
+          <label v-if="editing.draft.kind === 'custom'" class="widgets__field widgets__field--wide">{{ t('widgets.layout.field') }}
+            <NInput
+              :value="layoutText"
+              type="textarea"
+              size="small"
+              :autosize="{ minRows: 6, maxRows: 18 }"
+              class="widgets__code"
+              data-testid="widgets-layout-json"
+              @update:value="onLayoutInput"
+            />
+            <span class="section-hint">{{ t('widgets.layout.hint') }} {{ t('widgets.layout.previewHint') }}</span>
+            <span v-if="layoutError" class="widgets__error" role="status" aria-live="polite">{{ layoutError }}</span>
+          </label>
           <label v-if="editing.draft.kind === 'note'" class="widgets__field">{{ t('widgets.fields.text') }}
             <NInput v-model:value="editing.draft.text" type="textarea" size="small" :maxlength="WIDGET_LIMITS.text" :autosize="{ minRows: 2, maxRows: 5 }" />
           </label>
@@ -245,6 +307,16 @@ function headline(shown: PhoneWidget | undefined): string {
           <strong>{{ widget.title }}</strong>
           <span>{{ t(`widgets.kinds.${widget.kind}`) }} · {{ headline(previews[widget.id]) }}</span>
           <span v-if="previews[widget.id]?.error" class="widgets__error">{{ previews[widget.id].error }}</span>
+          <div
+            v-if="previews[widget.id]?.view.kind === 'custom'"
+            class="widgets__tile widgets__tile--layout widgets__tile--mine"
+            :style="swatch(widget.color)"
+            role="img"
+            :aria-label="t('widgets.layout.preview')"
+            data-testid="widgets-layout-live"
+          >
+            <WidgetLayoutPreview :node="(previews[widget.id].view as { kind: 'custom'; root: any }).root" />
+          </div>
         </div>
         <NButton size="small" quaternary @click="edit(widget)">{{ t('widgets.edit') }}</NButton>
         <NButton size="small" quaternary :aria-label="t('widgets.removeLabel', { name: widget.title })" @click="confirmRemove(widget)">{{ t('widgets.remove') }}</NButton>
@@ -327,6 +399,16 @@ function headline(shown: PhoneWidget | undefined): string {
 }
 
 .widgets__tile-title { font-size: 14px; font-weight: 600; }
+
+.widgets__tile--layout {
+  width: 300px;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.widgets__tile--mine { margin-top: 6px; cursor: default; }
+.widgets__field--wide { grid-column: 1 / -1; }
+.widgets__code :deep(textarea) { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .widgets__tile-kind { font-size: 20px; font-weight: 700; }
 .widgets__name { color: $text-primary; font-size: 13px; }
 .widgets__needs { color: $text-muted; font-size: 12px; }

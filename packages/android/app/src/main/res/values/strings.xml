@@ -75,6 +75,8 @@
     <string name="widget_add_one">Add one %1$s</string>
     <string name="widget_add_item">Add an item</string>
     <string name="widget_add_hint">Milk</string>
+    <string name="widget_list_empty">Nothing here</string>
+    <string name="widget_yes">Yes, do it</string>
     <string name="widget_add">Add</string>
     <string name="widget_item_open">%1$s, not done. Tap to check off.</string>
     <string name="widget_item_done">%1$s, done. Tap to put it back.</string>

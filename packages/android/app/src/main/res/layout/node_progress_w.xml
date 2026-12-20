@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ProgressBar xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@android:style/Widget.Material.ProgressBar.Horizontal"
+    android:id="@+id/node_progress"
+    android:layout_width="0dp"
+    android:layout_weight="1"
+    android:layout_height="10dp"
+    android:layout_gravity="center_vertical"
+    android:max="1000"
+    android:progressTint="#FFFFFFFF"
+    android:progressBackgroundTint="#55FFFFFF" />

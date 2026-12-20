@@ -8,11 +8,24 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
+import android.util.TypedValue
+import android.view.Gravity
 import android.text.format.DateFormat
 import android.view.View
 import android.widget.ArrayAdapter
@@ -47,6 +60,9 @@ object StudioWidgets {
     const val EXTRA_STUDIO_ID = "studio_widget_id"
     const val EXTRA_ACTION = "widget_action"
     const val EXTRA_ITEM = "widget_item"
+    const val EXTRA_NODE = "widget_node"
+    const val EXTRA_CONFIRM = "widget_confirm"
+    const val EXTRA_INPUT = "widget_input"
     private const val PREFS = "studio_widgets"
     private const val KEY_CACHE = "cache"
     private const val KEY_LINKS = "links"
@@ -113,11 +129,11 @@ object StudioWidgets {
     }
 
     /** A tap on a widget button: send the action, then draw what Studio sent back. */
-    fun act(context: Context, studioId: String, action: String, item: String? = null, text: String? = null) {
+    fun act(context: Context, studioId: String, action: String, item: String? = null, text: String? = null, node: String? = null) {
         val app = context.applicationContext
         val client = ApprovalAlertStore(app).client()
         if (client == null) { toast(app, app.getString(R.string.widget_pair_first)); return }
-        val response = client.widgetAct(studioId, action, item, text)
+        val response = client.widgetAct(studioId, action, item, text, node)
         if (response.status in 200..299 && Widgets.parseOne(response.body) != null) {
             replaceCached(app, response.body)
             drawAll(app)
@@ -161,7 +177,8 @@ object StudioWidgets {
 
     fun views(context: Context, appWidgetId: Int, widget: Widgets.Widget?, linked: Boolean): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_studio)
-        for (id in intArrayOf(R.id.widget_timer, R.id.widget_sub, R.id.widget_items, R.id.widget_error, R.id.widget_buttons, R.id.widget_undo)) views.setViewVisibility(id, View.GONE)
+        for (id in intArrayOf(R.id.widget_timer, R.id.widget_sub, R.id.widget_items, R.id.widget_error, R.id.widget_buttons, R.id.widget_undo, R.id.widget_custom)) views.setViewVisibility(id, View.GONE)
+        views.setViewVisibility(R.id.widget_big, View.VISIBLE)
         val open = activity(context, appWidgetId, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         if (widget == null) {
             views.setInt(R.id.widget_bg, "setColorFilter", Widgets.color(""))
@@ -239,8 +256,238 @@ object StudioWidgets {
                 views.setTextViewText(R.id.widget_sub, widget.lines.joinToString("\n") { "•  $it" })
             }
             "note" -> views.setFloat(R.id.widget_big, "setTextSize", if (widget.text.length > 40) 16f else 22f)
+            "custom" -> widget.root?.let { root ->
+                views.setViewVisibility(R.id.widget_big, View.GONE)
+                views.setViewVisibility(R.id.widget_custom, View.VISIBLE)
+                views.removeAllViews(R.id.widget_custom)
+                views.addView(R.id.widget_custom, Drawer(context, appWidgetId, widget.id).draw(root, inRow = false))
+            }
         }
         return views
+    }
+}
+
+/**
+ * Draws a custom layout (docs/widgets.md) with real views: one small layout
+ * file per piece, nested with addView. Only values are set; a tap sends the
+ * piece's place in the tree, and Studio looks up what it does.
+ */
+class Drawer(private val context: Context, private val appWidgetId: Int, private val studioId: String) {
+    private val density = context.resources.displayMetrics.density
+    private val server = ApprovalAlertStore(context).server
+
+    private fun dp(value: Int): Int = (value * density).toInt()
+
+    /**
+     * [inRow]: the piece sits in a row. [fill]: it shares the row's width
+     * (pieces in a row without a spacer do; with a spacer, the spacer takes
+     * the room and the others keep their own size).
+     */
+    fun draw(node: Widgets.Node, inRow: Boolean, fill: Boolean = inRow): RemoteViews = when (node.type) {
+        "column", "row", "stack" -> box(node, inRow)
+        "text" -> text(node, if (fill) "fill" else if (inRow) "own" else "")
+        "icon" -> text(node, if (inRow) "own" else "")
+        "chip", "button" -> pill(node)
+        "progress" -> progress(node, inRow)
+        "spark" -> spark(node, inRow)
+        "list" -> list(node, inRow)
+        "timer" -> timer(node)
+        "spacer" -> RemoteViews(context.packageName, R.layout.node_spacer)
+        else -> RemoteViews(context.packageName, if (inRow) R.layout.node_divider_v else R.layout.node_divider_h)
+    }
+
+    private fun box(node: Widgets.Node, inRow: Boolean): RemoteViews {
+        val layout = when (node.type) {
+            "row" -> if (inRow) R.layout.node_row_w else R.layout.node_row
+            "stack" -> R.layout.node_stack
+            else -> if (inRow) R.layout.node_column_w else R.layout.node_column
+        }
+        val views = RemoteViews(context.packageName, layout)
+        if (node.bg != null) {
+            views.setViewVisibility(R.id.node_bg, View.VISIBLE)
+            tint(views, R.id.node_bg, node.bg)
+        }
+        val pad = dp(node.pad ?: if (node.bg != null) 8 else 0)
+        views.setViewPadding(R.id.node_box, pad, pad, pad, pad)
+        val row = node.type == "row"
+        val spacer = node.children.any { it.type == "spacer" }
+        if (node.type != "stack") views.setInt(R.id.node_box, "setGravity", gravity(node.align, row))
+        node.children.forEachIndexed { index, kid ->
+            if (index > 0 && node.gap > 0 && node.type != "stack") {
+                val gap = RemoteViews(context.packageName, R.layout.node_gap)
+                if (row) gap.setViewPadding(R.id.node_gap, dp(node.gap), 0, 0, 0) else gap.setViewPadding(R.id.node_gap, 0, dp(node.gap), 0, 0)
+                views.addView(R.id.node_box, gap)
+            }
+            views.addView(R.id.node_box, draw(kid, inRow = row, fill = row && !spacer))
+        }
+        tap(views, R.id.node_frame, node)
+        return views
+    }
+
+    /** Colour a white shape. A colour filter keeps the shape's own alpha, so see-through colours ("glass") set the image's alpha too. */
+    private fun tint(views: RemoteViews, viewId: Int, color: Int) {
+        views.setInt(viewId, "setColorFilter", color or 0xFF000000.toInt())
+        views.setInt(viewId, "setImageAlpha", (color ushr 24) and 0xFF)
+    }
+
+    private fun gravity(align: String, row: Boolean): Int {
+        val along = when (align) { "center" -> if (row) Gravity.CENTER_VERTICAL else Gravity.CENTER_HORIZONTAL; "end" -> if (row) Gravity.BOTTOM else Gravity.END; else -> if (row) Gravity.TOP else Gravity.START }
+        return if (row) along or Gravity.START else along or Gravity.TOP
+    }
+
+    private fun styled(text: String, bold: Boolean): CharSequence =
+        if (!bold) text else SpannableString(text).apply { setSpan(StyleSpan(Typeface.BOLD), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+
+    /** [width]: "" the whole width, "fill" a share of a row, "own" just the text's width. */
+    private fun text(node: Widgets.Node, width: String): RemoteViews {
+        // TextView.setGravity is not a RemoteViews call, so each alignment has its own layout.
+        val fill = width == "fill"
+        val layout = when {
+            width == "own" -> R.layout.node_text_r
+            node.align == "center" -> if (fill) R.layout.node_text_c_w else R.layout.node_text_c
+            node.align == "end" -> if (fill) R.layout.node_text_e_w else R.layout.node_text_e
+            else -> if (fill) R.layout.node_text_w else R.layout.node_text
+        }
+        val views = RemoteViews(context.packageName, layout)
+        val icon = node.type == "icon"
+        val words = if (icon) Widgets.glyph(node.icon) else node.text
+        views.setTextViewText(R.id.node_text, styled(words, node.bold))
+        views.setTextViewTextSize(R.id.node_text, TypedValue.COMPLEX_UNIT_SP, node.size ?: if (icon) 19f else 15f)
+        views.setTextColor(R.id.node_text, node.color ?: Widgets.NODE_COLORS.getValue("auto"))
+        views.setInt(R.id.node_text, "setMaxLines", if (node.lines > 0) node.lines else 2)
+        if (icon) views.setContentDescription(R.id.node_text, node.icon)
+        tap(views, R.id.node_text, node)
+        return views
+    }
+
+    private fun pill(node: Widgets.Node): RemoteViews {
+        val views = RemoteViews(context.packageName, if (node.type == "button") R.layout.node_button else R.layout.node_chip)
+        val button = node.type == "button"
+        // A button with no colours is white with dark text, like the + on the list widgets.
+        val bg = node.bg ?: if (button) 0xFFFFFFFF.toInt() else Widgets.NODE_COLORS.getValue("glass")
+        val ink = node.color ?: if (button && node.bg == null) 0xFF1E3A78.toInt() else Widgets.NODE_COLORS.getValue("auto")
+        tint(views, R.id.node_bg, bg)
+        views.setTextViewText(R.id.node_text, styled(node.text, node.bold || button))
+        views.setTextViewTextSize(R.id.node_text, TypedValue.COMPLEX_UNIT_SP, node.size ?: if (button) 15f else 13f)
+        views.setTextColor(R.id.node_text, ink)
+        tap(views, R.id.node_frame, node)
+        return views
+    }
+
+    private fun progress(node: Widgets.Node, inRow: Boolean): RemoteViews {
+        val views = RemoteViews(context.packageName, if (inRow) R.layout.node_progress_w else R.layout.node_progress)
+        views.setProgressBar(R.id.node_progress, 1000, node.progress, false)
+        if (Build.VERSION.SDK_INT >= 31) views.setColorStateList(R.id.node_progress, "setProgressTintList", ColorStateList.valueOf(node.color ?: Widgets.NODE_COLORS.getValue("auto")))
+        views.setContentDescription(R.id.node_progress, "${node.progress / 10}%")
+        tap(views, R.id.node_progress, node)
+        return views
+    }
+
+    private fun spark(node: Widgets.Node, inRow: Boolean): RemoteViews {
+        val views = RemoteViews(context.packageName, if (inRow) R.layout.node_spark_w else R.layout.node_spark)
+        val width = dp(if (inRow) 120 else 240).coerceAtMost(720)
+        val height = dp(36).coerceAtMost(144)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val ys = Widgets.sparkline(node.points)
+        if (ys.isNotEmpty()) {
+            val stroke = 2f * density
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = node.color ?: Widgets.NODE_COLORS.getValue("auto")
+                style = Paint.Style.STROKE
+                strokeWidth = stroke
+                strokeJoin = Paint.Join.ROUND
+                strokeCap = Paint.Cap.ROUND
+            }
+            val path = Path()
+            val step = if (ys.size > 1) (width - 2 * stroke) / (ys.size - 1) else 0f
+            ys.forEachIndexed { index, y ->
+                val x = stroke + step * index
+                val py = stroke + y * (height - 2 * stroke)
+                if (index == 0) path.moveTo(x, py) else path.lineTo(x, py)
+            }
+            if (ys.size == 1) path.lineTo(width - stroke, stroke + ys[0] * (height - 2 * stroke))
+            Canvas(bitmap).drawPath(path, paint)
+        }
+        views.setImageViewBitmap(R.id.node_spark, bitmap)
+        views.setContentDescription(R.id.node_spark, node.points.lastOrNull()?.let { "Last ${"%.0f".format(it)}" } ?: "No data")
+        tap(views, R.id.node_spark, node)
+        return views
+    }
+
+    private fun list(node: Widgets.Node, inRow: Boolean): RemoteViews {
+        val views = RemoteViews(context.packageName, if (inRow) R.layout.node_list_w else R.layout.node_list)
+        if (node.items.isEmpty()) {
+            val empty = RemoteViews(context.packageName, R.layout.node_item)
+            empty.setTextViewText(R.id.node_text, context.getString(R.string.widget_list_empty))
+            views.addView(R.id.node_box, empty)
+        }
+        for (item in node.items) {
+            val row = RemoteViews(context.packageName, R.layout.node_item)
+            val mark = if (!node.checkable) "•" else if (item.done) "☑" else "☐"
+            val sub = if (item.sub.isEmpty()) "" else "  ·  ${item.sub}"
+            row.setTextViewText(R.id.node_text, "$mark  ${item.title}$sub")
+            if (node.checkable && item.id.isNotEmpty()) {
+                row.setContentDescription(R.id.node_text, context.getString(if (item.done) R.string.widget_item_done else R.string.widget_item_open, item.title))
+                row.setOnClickPendingIntent(R.id.node_text, broadcast(node.id, item.id))
+            }
+            views.addView(R.id.node_box, row)
+        }
+        return views
+    }
+
+    private fun timer(node: Widgets.Node): RemoteViews {
+        val left = node.at - System.currentTimeMillis()
+        if (left !in 1 until 24 * 3_600_000L) {
+            // Past, unset or more than a day off: words, refreshed with the widget.
+            val words = if (node.at <= 0) "—" else Widgets.countdown(node.at, System.currentTimeMillis())
+            return text(node.copy(type = "text", text = if (node.text.isBlank()) words else "${node.text} ${words.removePrefix("In ")}"), "")
+        }
+        val views = RemoteViews(context.packageName, R.layout.node_timer)
+        views.setChronometer(R.id.node_timer, SystemClock.elapsedRealtime() + left, Widgets.timerFormat(node.text), true)
+        views.setChronometerCountDown(R.id.node_timer, true)
+        views.setTextViewTextSize(R.id.node_timer, TypedValue.COMPLEX_UNIT_SP, node.size ?: 15f)
+        views.setTextColor(R.id.node_timer, node.color ?: Widgets.NODE_COLORS.getValue("auto"))
+        tap(views, R.id.node_timer, node)
+        return views
+    }
+
+    /** A unique link per piece, so Android keeps each tap's PendingIntent apart. */
+    private fun key(node: String, item: String?): Uri = Uri.parse("studio-own-widget://w/$appWidgetId/$studioId/$node/${item.orEmpty()}")
+
+    private fun broadcast(node: String, item: String? = null): PendingIntent {
+        val intent = Intent(context, StudioWidgetProvider::class.java).setAction(StudioWidgets.ACTION_TAP).setData(key(node, item))
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            .putExtra(StudioWidgets.EXTRA_STUDIO_ID, studioId)
+            .putExtra(StudioWidgets.EXTRA_ACTION, "tap")
+            .putExtra(StudioWidgets.EXTRA_NODE, node)
+        if (item != null) intent.putExtra(StudioWidgets.EXTRA_ITEM, item)
+        return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun activity(intent: Intent): PendingIntent =
+        PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+
+    private fun tap(views: RemoteViews, viewId: Int, node: Widgets.Node) {
+        if (!node.tap) return
+        val link = when {
+            node.open.isNotEmpty() -> Widgets.openLink(server, node.open)
+            node.chat.isNotEmpty() -> Widgets.chatLink(node.chat)
+            else -> null
+        }
+        val pending = when {
+            link != null -> activity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            node.open.isNotEmpty() || node.chat.isNotEmpty() -> return
+            node.confirm.isNotEmpty() || node.input.isNotEmpty() -> activity(
+                Intent(context, WidgetAddActivity::class.java).setData(key(node.id, null))
+                    .putExtra(StudioWidgets.EXTRA_STUDIO_ID, studioId)
+                    .putExtra(StudioWidgets.EXTRA_NODE, node.id)
+                    .putExtra(StudioWidgets.EXTRA_CONFIRM, node.confirm)
+                    .putExtra(StudioWidgets.EXTRA_INPUT, node.input)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            )
+            else -> broadcast(node.id)
+        }
+        views.setOnClickPendingIntent(viewId, pending)
     }
 }
 
@@ -265,9 +512,10 @@ class StudioWidgetProvider : AppWidgetProvider() {
         val studioId = intent.getStringExtra(StudioWidgets.EXTRA_STUDIO_ID) ?: return
         val action = intent.getStringExtra(StudioWidgets.EXTRA_ACTION) ?: return
         val item = intent.getStringExtra(StudioWidgets.EXTRA_ITEM)
+        val node = intent.getStringExtra(StudioWidgets.EXTRA_NODE)
         val pending = goAsync()
         thread(name = "studio-widget-tap") {
-            try { StudioWidgets.act(context, studioId, action, item) } catch (_: Exception) { } finally { pending.finish() }
+            try { StudioWidgets.act(context, studioId, action, item, node = node) } catch (_: Exception) { } finally { pending.finish() }
         }
     }
 }
@@ -314,25 +562,48 @@ class WidgetPickActivity : Activity() {
     }
 }
 
-/** The + on a list widget: type what to add. */
+/**
+ * The + on a list widget (type what to add), and a custom widget piece that
+ * asks first: a line of text (list.add) or a Yes (Home Assistant, clearing,
+ * resetting).
+ */
 class WidgetAddActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val studioId = intent?.getStringExtra(StudioWidgets.EXTRA_STUDIO_ID)
         if (studioId == null || Widgets.actPath(studioId) == null) { finish(); return }
+        val node = intent.getStringExtra(StudioWidgets.EXTRA_NODE)
+        val confirm = intent.getStringExtra(StudioWidgets.EXTRA_CONFIRM).orEmpty()
+        val app = applicationContext
+        if (node != null && confirm.isNotEmpty()) {
+            val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage(confirm.take(120))
+                .setPositiveButton(R.string.widget_yes) { _, _ ->
+                    thread(name = "studio-widget-tap") { try { StudioWidgets.act(app, studioId, "tap", node = node) } catch (_: Exception) { } }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .create()
+            dialog.setOnDismissListener { finish() }
+            dialog.show()
+            return
+        }
         val input = EditText(this).apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             hint = getString(R.string.widget_add_hint)
             setSingleLine()
         }
         val dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(intent.getStringExtra("title")?.take(40) ?: getString(R.string.widget_add_item))
+            .setTitle((intent.getStringExtra(StudioWidgets.EXTRA_INPUT)?.takeIf { it.isNotBlank() } ?: intent.getStringExtra("title"))?.take(60) ?: getString(R.string.widget_add_item))
             .setView(input)
             .setPositiveButton(R.string.widget_add) { _, _ ->
                 val text = input.text.toString().trim()
                 if (text.isNotEmpty()) {
-                    val app = applicationContext
-                    thread(name = "studio-widget-add") { try { StudioWidgets.act(app, studioId, "add", text = text) } catch (_: Exception) { } }
+                    thread(name = "studio-widget-add") {
+                        try {
+                            if (node != null) StudioWidgets.act(app, studioId, "tap", text = text, node = node)
+                            else StudioWidgets.act(app, studioId, "add", text = text)
+                        } catch (_: Exception) { }
+                    }
                 }
             }
             .setNegativeButton(android.R.string.cancel, null)

@@ -54,9 +54,9 @@ class ApprovalAlertClient(private val server: String, private val key: String = 
     fun widgets(): Response = call(Widgets.LIST_PATH, "GET")
 
     /** One listed action on one widget: add, undo, toggle an item, clear done items. */
-    fun widgetAct(widgetId: String, action: String, item: String? = null, text: String? = null): Response {
+    fun widgetAct(widgetId: String, action: String, item: String? = null, text: String? = null, node: String? = null): Response {
         val path = Widgets.actPath(widgetId) ?: return Response(400, """{"error":"Not a widget from Studio."}""")
-        val body = Widgets.actBody(action, item, text) ?: return Response(400, """{"error":"A widget cannot do that."}""")
+        val body = Widgets.actBody(action, item, text, node) ?: return Response(400, """{"error":"A widget cannot do that."}""")
         return call(path, "POST", body)
     }
 

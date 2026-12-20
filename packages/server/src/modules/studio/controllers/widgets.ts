@@ -19,7 +19,7 @@ const id = (ctx: Context) => String(ctx.params.id || '').slice(0, 60)
 export async function list(ctx: Context) {
   try {
     const service = getWidgets()
-    ctx.body = { widgets: service.list(userId(ctx)), templates: service.templates(), modelReady: service.modelReady() }
+    ctx.body = { widgets: service.list(userId(ctx)), templates: service.templates(), modelReady: service.modelReady(), house: service.houseExtras() }
   } catch (error) { fail(ctx, error) }
 }
 
@@ -60,6 +60,6 @@ export async function deviceList(ctx: Context) {
 export async function deviceAct(ctx: Context) {
   try {
     const input = body(ctx)
-    ctx.body = { widget: await getWidgets().act(phoneOwner(ctx), id(ctx), input.action, { item: input.item, text: input.text }) }
+    ctx.body = { widget: await getWidgets().act(phoneOwner(ctx), id(ctx), input.action, { item: input.item, text: input.text, node: input.node }) }
   } catch (error) { fail(ctx, error) }
 }

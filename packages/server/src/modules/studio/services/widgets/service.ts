@@ -6,6 +6,8 @@ import {
 } from '../../../../../../shared/widgets'
 import { localTime, type AllGlanceEvent, type WidgetAllGlance } from './allglance'
 import { MAX_LIST_ITEMS, WidgetsError, type WidgetsFile } from './store'
+import { renderCustom, tapCustom, type CustomContext } from './custom'
+import { House } from './house'
 
 /**
  * Home screen widgets (docs/widgets.md). Studio keeps each user's widgets and
@@ -19,6 +21,8 @@ export interface WidgetsDeps {
   allglance: WidgetAllGlance
   /** The user's waiting approvals (titles only). */
   approvals: (userId: number) => Array<{ title: string }>
+  /** House feeds and Home Assistant for custom layouts; built from env when left out. */
+  house?: House
   env?: NodeJS.ProcessEnv
   fetcher?: typeof fetch
   now?: () => number
@@ -51,11 +55,19 @@ export class WidgetsService {
   private readonly env: NodeJS.ProcessEnv
   private readonly fetcher: typeof fetch
   private readonly now: () => number
+  private readonly house: House
 
   constructor(private readonly deps: WidgetsDeps) {
     this.env = deps.env || process.env
     this.fetcher = deps.fetcher || fetch
     this.now = deps.now || Date.now
+    this.house = deps.house || new House(this.env, this.fetcher, this.now)
+  }
+
+  /** What custom layouts can bind beyond the built-in data, by name only. */
+  houseExtras() {
+    const ha = this.house.ha()
+    return { feeds: this.house.feedNames(), haEntities: !!ha, haActions: ha?.actions || [] }
   }
 
   templates(): WidgetTemplate[] { return WIDGET_TEMPLATES.map(t => ({ ...t, draft: { ...t.draft } })) }
@@ -87,9 +99,10 @@ export class WidgetsService {
       model: endpoint.model,
       messages: [
         { role: 'system', content: WIDGET_MAKER_RULES },
-        { role: 'user', content: widgetMakerPrompt(text, start) },
+        { role: 'user', content: widgetMakerPrompt(text, start, this.houseExtras()) },
       ],
-      max_tokens: Number(this.env.STUDIO_WIDGET_MAX_TOKENS) || 300,
+      // Custom layouts are longer than the simple kinds.
+      max_tokens: Number(this.env.STUDIO_WIDGET_MAX_TOKENS) || 1500,
       temperature: 0.2,
       chat_template_kwargs: { enable_thinking: false },
     })
@@ -131,6 +144,10 @@ export class WidgetsService {
     return Promise.all(widgets.map(async widget => {
       const base = { id: widget.id, title: widget.title, kind: widget.kind, color: widget.color, background: WIDGET_COLORS[widget.color], icon: widget.icon }
       try {
+        if (widget.kind === 'custom' && widget.custom) {
+          const { root, error } = await renderCustom(widget.custom, this.customContext(userId, widget, day))
+          return { ...base, view: { kind: 'custom', root } as WidgetView, error }
+        }
         return { ...base, view: await this.view(userId, widget, day), error: '' }
       } catch (error) {
         return { ...base, view: { kind: 'empty', text: 'Can\'t load right now' } as WidgetView, error: error instanceof Error ? error.message.slice(0, 160) : String(error) }
@@ -142,6 +159,20 @@ export class WidgetsService {
     const found = (await this.render(userId)).find(w => w.id === id)
     if (!found) throw new WidgetsError('That widget is gone. Pick another one on the phone.', 404)
     return found
+  }
+
+  private customContext(userId: number, widget: WidgetSpec, day: (date: string) => Promise<AllGlanceEvent[]>): CustomContext {
+    return {
+      now: this.now(),
+      today: dayKey(this.now()),
+      state: this.deps.file.state(widget.id),
+      allglance: this.deps.allglance,
+      house: this.house,
+      approvals: () => this.deps.approvals(userId),
+      upcoming: timed => this.upcoming(day, timed),
+      day,
+      timeZone: this.env.TZ || undefined,
+    }
   }
 
   private counterState(widget: WidgetSpec) {
@@ -202,10 +233,19 @@ export class WidgetsService {
   // --- Taps on the phone --------------------------------------------------------
 
   /** One of the listed actions on one of the user's widgets; nothing else. */
-  async act(userId: number, id: string, rawAction: unknown, input: { item?: unknown; text?: unknown } = {}): Promise<PhoneWidget> {
+  async act(userId: number, id: string, rawAction: unknown, input: { item?: unknown; text?: unknown; node?: unknown } = {}): Promise<PhoneWidget> {
     const action = String(rawAction || '') as WidgetAction
     if (!(WIDGET_ACTIONS as readonly string[]).includes(action)) throw new WidgetsError('The phone asked for something a widget cannot do.')
     const widget = this.deps.file.get(userId, id)
+    if (widget.kind === 'custom' && widget.custom) {
+      if (action !== 'tap') throw new WidgetsError('A custom widget only takes taps.')
+      const days = new Map<string, Promise<AllGlanceEvent[]>>()
+      const day = (date: string) => { if (!days.has(date)) days.set(date, this.deps.allglance.day(date)); return days.get(date)! }
+      const ctx = this.customContext(userId, widget, day)
+      this.deps.file.setState(id, await tapCustom(widget.custom, ctx, { node: input.node, item: input.item, text: input.text }))
+      return this.renderOne(userId, id)
+    }
+    if (action === 'tap') throw new WidgetsError('This widget has no pieces to tap.')
     if (widget.kind === 'counter') {
       const state = this.counterState(widget)
       if (action === 'add') {

@@ -23,10 +23,11 @@ type Entry = {
   loadFailed: string
   actionFailed: string
   fields: { title: string; kind: string; color: string; icon: string; goal: string; unit: string; daily: string; source: string; project: string; date: string; label: string; text: string }
-  kinds: { counter: string; list: string; next: string; countdown: string; note: string; approvals: string }
+  kinds: { counter: string; list: string; next: string; countdown: string; note: string; approvals: string; custom: string }
   sources: { studio: string; allglance: string }
   hints: { project: string; date: string }
   view: { of: string; left: string; waiting: string; nothing: string; at: string }
+  layout: { field: string; hint: string; bad: string; preview: string; previewHint: string; view: string }
 }
 
 const entries: Record<string, Entry> = {
@@ -54,10 +55,11 @@ const entries: Record<string, Entry> = {
     loadFailed: 'Could not load your widgets. Check that Studio is running, then reload the page.',
     actionFailed: 'That did not work. Check that Studio is running, then try again.',
     fields: { title: 'Title', kind: 'Kind', color: 'Colour', icon: 'Icon', goal: 'Goal (0 = none)', unit: 'One tap adds', daily: 'Start at 0 each day', source: 'Comes from', project: 'Vikunja list', date: 'Count down to', label: 'Counting down to', text: 'Text' },
-    kinds: { counter: 'Counter', list: 'Checklist', next: 'Next event', countdown: 'Countdown', note: 'Sticky note', approvals: 'Approvals' },
+    kinds: { counter: 'Counter', list: 'Checklist', next: 'Next event', countdown: 'Countdown', note: 'Sticky note', approvals: 'Approvals', custom: 'Custom layout' },
     sources: { studio: 'Kept in Studio', allglance: 'ALLGlance' },
     hints: { project: 'The list name in Vikunja, like Groceries. Empty: every open task.', date: 'YYYY-MM-DD or YYYY-MM-DD HH:MM. Empty: the next calendar event.' },
     view: { of: '{value} of {goal}', left: '{n} left', waiting: '{n} waiting', nothing: 'Nothing to show yet', at: 'At {time}' },
+    layout: { field: 'Layout (JSON)', hint: 'The pieces the widget is made of: rows, columns, text, buttons, bars, lists. Studio checks it when you save and drops anything it cannot draw.', bad: 'That is not valid JSON: {error}', preview: 'Preview', previewHint: 'Before you save, values from your house show as written. After you save, the list below shows them filled in.', view: 'Custom layout' },
   },
   zh: {
     title: '主屏幕小组件',
@@ -83,10 +85,11 @@ const entries: Record<string, Entry> = {
     loadFailed: '无法加载小组件。请确认 Studio 正在运行，然后刷新页面。',
     actionFailed: '操作失败。请确认 Studio 正在运行，然后重试。',
     fields: { title: '标题', kind: '类型', color: '颜色', icon: '图标', goal: '目标（0 = 无）', unit: '每次点按增加', daily: '每天从 0 开始', source: '来源', project: 'Vikunja 列表', date: '倒计时到', label: '倒计时目标', text: '文字' },
-    kinds: { counter: '计数器', list: '清单', next: '下一个日程', countdown: '倒计时', note: '便签', approvals: '待审批' },
+    kinds: { counter: '计数器', list: '清单', next: '下一个日程', countdown: '倒计时', note: '便签', approvals: '待审批', custom: '自定义布局' },
     sources: { studio: '保存在 Studio', allglance: 'ALLGlance' },
     hints: { project: 'Vikunja 中的列表名，例如 Groceries。留空：所有未完成任务。', date: 'YYYY-MM-DD 或 YYYY-MM-DD HH:MM。留空：下一个日程。' },
     view: { of: '{value} / {goal}', left: '剩 {n} 项', waiting: '{n} 项待处理', nothing: '暂无内容', at: '{time}' },
+    layout: { field: '布局 (JSON)', hint: '组成小组件的部件：行、列、文字、按钮、进度条、列表。保存时 Studio 会检查，并去掉无法绘制的部分。', bad: '不是有效的 JSON：{error}', preview: '预览', previewHint: '保存前，来自家里的数据按原样显示。保存后，下方列表会显示真实数据。', view: '自定义布局' },
   },
   'zh-TW': {
     title: '主畫面小工具',
@@ -112,10 +115,11 @@ const entries: Record<string, Entry> = {
     loadFailed: '無法載入小工具。請確認 Studio 正在執行，然後重新整理頁面。',
     actionFailed: '操作失敗。請確認 Studio 正在執行，然後再試一次。',
     fields: { title: '標題', kind: '類型', color: '顏色', icon: '圖示', goal: '目標（0 = 無）', unit: '每次點按增加', daily: '每天從 0 開始', source: '來源', project: 'Vikunja 清單', date: '倒數到', label: '倒數目標', text: '文字' },
-    kinds: { counter: '計數器', list: '清單', next: '下一個行程', countdown: '倒數', note: '便利貼', approvals: '待核准' },
+    kinds: { counter: '計數器', list: '清單', next: '下一個行程', countdown: '倒數', note: '便利貼', approvals: '待核准', custom: '自訂版面' },
     sources: { studio: '儲存在 Studio', allglance: 'ALLGlance' },
     hints: { project: 'Vikunja 中的清單名稱，例如 Groceries。留空：所有未完成任務。', date: 'YYYY-MM-DD 或 YYYY-MM-DD HH:MM。留空：下一個行程。' },
     view: { of: '{value} / {goal}', left: '剩 {n} 項', waiting: '{n} 項待處理', nothing: '目前沒有內容', at: '{time}' },
+    layout: { field: '版面 (JSON)', hint: '組成小工具的元件：列、欄、文字、按鈕、進度條、清單。儲存時 Studio 會檢查，並移除無法繪製的部分。', bad: '不是有效的 JSON：{error}', preview: '預覽', previewHint: '儲存前，來自家中的數值照原樣顯示。儲存後，下方清單會顯示真實數值。', view: '自訂版面' },
   },
   ja: {
     title: 'ホーム画面ウィジェット',
@@ -141,10 +145,11 @@ const entries: Record<string, Entry> = {
     loadFailed: 'ウィジェットを読み込めません。Studio が動いているか確認して、ページを再読み込みしてください。',
     actionFailed: 'うまくいきませんでした。Studio が動いているか確認して、もう一度お試しください。',
     fields: { title: 'タイトル', kind: '種類', color: '色', icon: 'アイコン', goal: '目標（0 = なし）', unit: '1回のタップで', daily: '毎日 0 から', source: 'データ元', project: 'Vikunja のリスト', date: 'カウントダウン先', label: '何までの', text: 'テキスト' },
-    kinds: { counter: 'カウンター', list: 'チェックリスト', next: '次の予定', countdown: 'カウントダウン', note: '付箋', approvals: '承認待ち' },
+    kinds: { counter: 'カウンター', list: 'チェックリスト', next: '次の予定', countdown: 'カウントダウン', note: '付箋', approvals: '承認待ち', custom: 'カスタムレイアウト' },
     sources: { studio: 'Studio に保存', allglance: 'ALLGlance' },
     hints: { project: 'Vikunja のリスト名（例: Groceries）。空欄: 未完了のすべてのタスク。', date: 'YYYY-MM-DD または YYYY-MM-DD HH:MM。空欄: 次の予定。' },
     view: { of: '{value} / {goal}', left: '残り {n}', waiting: '{n} 件待ち', nothing: 'まだ何もありません', at: '{time}' },
+    layout: { field: 'レイアウト (JSON)', hint: 'ウィジェットの部品：行、列、テキスト、ボタン、バー、リスト。保存時に Studio が確認し、描けないものは外します。', bad: 'JSON として正しくありません：{error}', preview: 'プレビュー', previewHint: '保存前は家のデータが書いたままで表示されます。保存後は下の一覧に実際の値が出ます。', view: 'カスタムレイアウト' },
   },
   ko: {
     title: '홈 화면 위젯',
@@ -170,10 +175,11 @@ const entries: Record<string, Entry> = {
     loadFailed: '위젯을 불러오지 못했습니다. Studio가 실행 중인지 확인하고 페이지를 새로 고치세요.',
     actionFailed: '되지 않았습니다. Studio가 실행 중인지 확인하고 다시 시도하세요.',
     fields: { title: '제목', kind: '종류', color: '색', icon: '아이콘', goal: '목표 (0 = 없음)', unit: '한 번 누르면', daily: '매일 0부터', source: '가져올 곳', project: 'Vikunja 목록', date: '카운트다운 대상', label: '무엇까지', text: '글' },
-    kinds: { counter: '카운터', list: '체크리스트', next: '다음 일정', countdown: '카운트다운', note: '메모', approvals: '승인 대기' },
+    kinds: { counter: '카운터', list: '체크리스트', next: '다음 일정', countdown: '카운트다운', note: '메모', approvals: '승인 대기', custom: '사용자 레이아웃' },
     sources: { studio: 'Studio에 저장', allglance: 'ALLGlance' },
     hints: { project: 'Vikunja의 목록 이름 (예: Groceries). 비우면 모든 열린 작업.', date: 'YYYY-MM-DD 또는 YYYY-MM-DD HH:MM. 비우면 다음 일정.' },
     view: { of: '{value} / {goal}', left: '{n}개 남음', waiting: '{n}개 대기', nothing: '아직 표시할 것이 없습니다', at: '{time}' },
+    layout: { field: '레이아웃 (JSON)', hint: '위젯을 이루는 부품: 행, 열, 텍스트, 버튼, 막대, 목록. 저장할 때 Studio가 확인하고 그릴 수 없는 것은 뺍니다.', bad: '올바른 JSON이 아닙니다: {error}', preview: '미리보기', previewHint: '저장 전에는 집 데이터가 쓴 그대로 보입니다. 저장 후에는 아래 목록에 실제 값이 보입니다.', view: '사용자 레이아웃' },
   },
   de: {
     title: 'Startbildschirm-Widgets',
@@ -199,10 +205,11 @@ const entries: Record<string, Entry> = {
     loadFailed: 'Widgets konnten nicht geladen werden. Prüfe, ob Studio läuft, und lade die Seite neu.',
     actionFailed: 'Das hat nicht geklappt. Prüfe, ob Studio läuft, und versuche es noch einmal.',
     fields: { title: 'Titel', kind: 'Art', color: 'Farbe', icon: 'Symbol', goal: 'Ziel (0 = keins)', unit: 'Ein Tipp zählt', daily: 'Jeden Tag bei 0 anfangen', source: 'Kommt aus', project: 'Vikunja-Liste', date: 'Countdown bis', label: 'Countdown zu', text: 'Text' },
-    kinds: { counter: 'Zähler', list: 'Checkliste', next: 'Nächster Termin', countdown: 'Countdown', note: 'Notizzettel', approvals: 'Freigaben' },
+    kinds: { counter: 'Zähler', list: 'Checkliste', next: 'Nächster Termin', countdown: 'Countdown', note: 'Notizzettel', approvals: 'Freigaben', custom: 'Eigenes Layout' },
     sources: { studio: 'In Studio', allglance: 'ALLGlance' },
     hints: { project: 'Der Listenname in Vikunja, z. B. Groceries. Leer: alle offenen Aufgaben.', date: 'YYYY-MM-DD oder YYYY-MM-DD HH:MM. Leer: der nächste Termin.' },
     view: { of: '{value} von {goal}', left: 'noch {n}', waiting: '{n} warten', nothing: 'Noch nichts', at: 'Um {time}' },
+    layout: { field: 'Layout (JSON)', hint: 'Die Teile des Widgets: Zeilen, Spalten, Text, Knöpfe, Balken, Listen. Studio prüft es beim Speichern und lässt weg, was es nicht zeichnen kann.', bad: 'Das ist kein gültiges JSON: {error}', preview: 'Vorschau', previewHint: 'Vor dem Speichern stehen Werte aus dem Haus so da, wie sie geschrieben sind. Nach dem Speichern zeigt die Liste unten echte Werte.', view: 'Eigenes Layout' },
   },
   es: {
     title: 'Widgets de la pantalla de inicio',
@@ -228,10 +235,11 @@ const entries: Record<string, Entry> = {
     loadFailed: 'No se pudieron cargar tus widgets. Comprueba que Studio está en marcha y recarga la página.',
     actionFailed: 'No funcionó. Comprueba que Studio está en marcha e inténtalo de nuevo.',
     fields: { title: 'Título', kind: 'Tipo', color: 'Color', icon: 'Icono', goal: 'Meta (0 = ninguna)', unit: 'Cada toque suma', daily: 'Empezar en 0 cada día', source: 'Viene de', project: 'Lista de Vikunja', date: 'Cuenta atrás hasta', label: 'Cuenta atrás para', text: 'Texto' },
-    kinds: { counter: 'Contador', list: 'Lista', next: 'Próximo evento', countdown: 'Cuenta atrás', note: 'Nota', approvals: 'Aprobaciones' },
+    kinds: { counter: 'Contador', list: 'Lista', next: 'Próximo evento', countdown: 'Cuenta atrás', note: 'Nota', approvals: 'Aprobaciones', custom: 'Diseño propio' },
     sources: { studio: 'Guardado en Studio', allglance: 'ALLGlance' },
     hints: { project: 'El nombre de la lista en Vikunja, como Groceries. Vacío: todas las tareas abiertas.', date: 'YYYY-MM-DD o YYYY-MM-DD HH:MM. Vacío: el próximo evento.' },
     view: { of: '{value} de {goal}', left: 'quedan {n}', waiting: '{n} esperando', nothing: 'Nada que mostrar aún', at: 'A las {time}' },
+    layout: { field: 'Diseño (JSON)', hint: 'Las piezas del widget: filas, columnas, texto, botones, barras, listas. Studio lo revisa al guardar y quita lo que no puede dibujar.', bad: 'No es JSON válido: {error}', preview: 'Vista previa', previewHint: 'Antes de guardar, los datos de casa se ven tal como están escritos. Al guardar, la lista de abajo los muestra con valores reales.', view: 'Diseño propio' },
   },
   fr: {
     title: "Widgets de l'écran d'accueil",
@@ -257,10 +265,11 @@ const entries: Record<string, Entry> = {
     loadFailed: 'Impossible de charger tes widgets. Vérifie que Studio tourne, puis recharge la page.',
     actionFailed: "Ça n'a pas marché. Vérifie que Studio tourne, puis réessaie.",
     fields: { title: 'Titre', kind: 'Type', color: 'Couleur', icon: 'Icône', goal: 'Objectif (0 = aucun)', unit: 'Un appui ajoute', daily: 'Repartir de 0 chaque jour', source: 'Vient de', project: 'Liste Vikunja', date: "Compte à rebours jusqu'au", label: 'Compte à rebours pour', text: 'Texte' },
-    kinds: { counter: 'Compteur', list: 'Liste', next: 'Prochain évènement', countdown: 'Compte à rebours', note: 'Pense-bête', approvals: 'Validations' },
+    kinds: { counter: 'Compteur', list: 'Liste', next: 'Prochain évènement', countdown: 'Compte à rebours', note: 'Pense-bête', approvals: 'Validations', custom: 'Mise en page libre' },
     sources: { studio: 'Gardé dans Studio', allglance: 'ALLGlance' },
     hints: { project: 'Le nom de la liste dans Vikunja, comme Groceries. Vide : toutes les tâches ouvertes.', date: 'YYYY-MM-DD ou YYYY-MM-DD HH:MM. Vide : le prochain évènement.' },
     view: { of: '{value} sur {goal}', left: 'encore {n}', waiting: '{n} en attente', nothing: 'Rien pour le moment', at: 'À {time}' },
+    layout: { field: 'Mise en page (JSON)', hint: 'Les pièces du widget : lignes, colonnes, texte, boutons, barres, listes. Studio la vérifie à l’enregistrement et retire ce qu’il ne sait pas dessiner.', bad: 'Ce n’est pas du JSON valide : {error}', preview: 'Aperçu', previewHint: 'Avant l’enregistrement, les valeurs de la maison s’affichent telles qu’écrites. Après, la liste ci-dessous les montre remplies.', view: 'Mise en page libre' },
   },
   pt: {
     title: 'Widgets da tela inicial',
@@ -286,10 +295,11 @@ const entries: Record<string, Entry> = {
     loadFailed: 'Não foi possível carregar seus widgets. Verifique se o Studio está rodando e recarregue a página.',
     actionFailed: 'Não deu certo. Verifique se o Studio está rodando e tente de novo.',
     fields: { title: 'Título', kind: 'Tipo', color: 'Cor', icon: 'Ícone', goal: 'Meta (0 = nenhuma)', unit: 'Cada toque soma', daily: 'Começar em 0 todo dia', source: 'Vem de', project: 'Lista do Vikunja', date: 'Contagem até', label: 'Contagem para', text: 'Texto' },
-    kinds: { counter: 'Contador', list: 'Lista', next: 'Próximo evento', countdown: 'Contagem regressiva', note: 'Lembrete', approvals: 'Aprovações' },
+    kinds: { counter: 'Contador', list: 'Lista', next: 'Próximo evento', countdown: 'Contagem regressiva', note: 'Lembrete', approvals: 'Aprovações', custom: 'Layout próprio' },
     sources: { studio: 'Guardado no Studio', allglance: 'ALLGlance' },
     hints: { project: 'O nome da lista no Vikunja, como Groceries. Vazio: todas as tarefas abertas.', date: 'YYYY-MM-DD ou YYYY-MM-DD HH:MM. Vazio: o próximo evento.' },
     view: { of: '{value} de {goal}', left: 'faltam {n}', waiting: '{n} esperando', nothing: 'Nada ainda', at: 'Às {time}' },
+    layout: { field: 'Layout (JSON)', hint: 'As peças do widget: linhas, colunas, texto, botões, barras, listas. O Studio verifica ao salvar e remove o que não consegue desenhar.', bad: 'Não é um JSON válido: {error}', preview: 'Pré-visualização', previewHint: 'Antes de salvar, os dados da casa aparecem como escritos. Depois de salvar, a lista abaixo mostra os valores reais.', view: 'Layout próprio' },
   },
   ru: {
     title: 'Виджеты главного экрана',
@@ -315,10 +325,11 @@ const entries: Record<string, Entry> = {
     loadFailed: 'Не удалось загрузить виджеты. Проверьте, что Studio работает, и обновите страницу.',
     actionFailed: 'Не получилось. Проверьте, что Studio работает, и попробуйте ещё раз.',
     fields: { title: 'Название', kind: 'Вид', color: 'Цвет', icon: 'Значок', goal: 'Цель (0 = нет)', unit: 'Одно нажатие добавляет', daily: 'Каждый день с 0', source: 'Откуда', project: 'Список Vikunja', date: 'Отсчёт до', label: 'Отсчёт к', text: 'Текст' },
-    kinds: { counter: 'Счётчик', list: 'Список', next: 'Следующее событие', countdown: 'Обратный отсчёт', note: 'Заметка', approvals: 'Одобрения' },
+    kinds: { counter: 'Счётчик', list: 'Список', next: 'Следующее событие', countdown: 'Обратный отсчёт', note: 'Заметка', approvals: 'Одобрения', custom: 'Свой макет' },
     sources: { studio: 'Хранится в Studio', allglance: 'ALLGlance' },
     hints: { project: 'Название списка в Vikunja, например Groceries. Пусто: все открытые задачи.', date: 'YYYY-MM-DD или YYYY-MM-DD HH:MM. Пусто: следующее событие.' },
     view: { of: '{value} из {goal}', left: 'осталось {n}', waiting: 'ждут: {n}', nothing: 'Пока пусто', at: 'В {time}' },
+    layout: { field: 'Макет (JSON)', hint: 'Части виджета: строки, столбцы, текст, кнопки, полосы, списки. Studio проверяет его при сохранении и убирает то, что не может нарисовать.', bad: 'Это не корректный JSON: {error}', preview: 'Предпросмотр', previewHint: 'До сохранения данные из дома показаны как написаны. После сохранения список ниже покажет настоящие значения.', view: 'Свой макет' },
   },
   tr: {
     title: 'Ana ekran widget\'ları',
@@ -344,10 +355,11 @@ const entries: Record<string, Entry> = {
     loadFailed: 'Widget\'lar yüklenemedi. Studio\'nun çalıştığını kontrol et ve sayfayı yenile.',
     actionFailed: 'Olmadı. Studio\'nun çalıştığını kontrol et ve tekrar dene.',
     fields: { title: 'Başlık', kind: 'Tür', color: 'Renk', icon: 'Simge', goal: 'Hedef (0 = yok)', unit: 'Bir dokunuş ekler', daily: 'Her gün 0\'dan başla', source: 'Kaynak', project: 'Vikunja listesi', date: 'Geri sayım tarihi', label: 'Neye geri sayım', text: 'Metin' },
-    kinds: { counter: 'Sayaç', list: 'Liste', next: 'Sıradaki etkinlik', countdown: 'Geri sayım', note: 'Not', approvals: 'Onaylar' },
+    kinds: { counter: 'Sayaç', list: 'Liste', next: 'Sıradaki etkinlik', countdown: 'Geri sayım', note: 'Not', approvals: 'Onaylar', custom: 'Özel düzen' },
     sources: { studio: 'Studio\'da', allglance: 'ALLGlance' },
     hints: { project: 'Vikunja\'daki liste adı, örneğin Groceries. Boş: tüm açık görevler.', date: 'YYYY-MM-DD veya YYYY-MM-DD HH:MM. Boş: sıradaki etkinlik.' },
     view: { of: '{value} / {goal}', left: '{n} kaldı', waiting: '{n} bekliyor', nothing: 'Henüz bir şey yok', at: '{time}' },
+    layout: { field: 'Düzen (JSON)', hint: 'Widget’ın parçaları: satırlar, sütunlar, metin, düğmeler, çubuklar, listeler. Studio kaydederken denetler ve çizemediğini çıkarır.', bad: 'Geçerli bir JSON değil: {error}', preview: 'Önizleme', previewHint: 'Kaydetmeden önce evdeki değerler yazıldığı gibi görünür. Kaydettikten sonra aşağıdaki liste gerçek değerleri gösterir.', view: 'Özel düzen' },
   },
   ar: {
     title: 'أدوات الشاشة الرئيسية',
@@ -373,10 +385,11 @@ const entries: Record<string, Entry> = {
     loadFailed: 'تعذّر تحميل أدواتك. تحقّق من أن Studio يعمل ثم أعد تحميل الصفحة.',
     actionFailed: 'لم ينجح ذلك. تحقّق من أن Studio يعمل ثم أعد المحاولة.',
     fields: { title: 'العنوان', kind: 'النوع', color: 'اللون', icon: 'الرمز', goal: 'الهدف (0 = لا شيء)', unit: 'كل نقرة تضيف', daily: 'ابدأ من 0 كل يوم', source: 'المصدر', project: 'قائمة Vikunja', date: 'العد التنازلي حتى', label: 'العد التنازلي إلى', text: 'النص' },
-    kinds: { counter: 'عدّاد', list: 'قائمة', next: 'الحدث التالي', countdown: 'عد تنازلي', note: 'ملاحظة', approvals: 'الموافقات' },
+    kinds: { counter: 'عدّاد', list: 'قائمة', next: 'الحدث التالي', countdown: 'عد تنازلي', note: 'ملاحظة', approvals: 'الموافقات', custom: 'تخطيط مخصص' },
     sources: { studio: 'محفوظ في Studio', allglance: 'ALLGlance' },
     hints: { project: 'اسم القائمة في Vikunja، مثل Groceries. فارغ: كل المهام المفتوحة.', date: 'YYYY-MM-DD أو YYYY-MM-DD HH:MM. فارغ: الحدث التالي.' },
     view: { of: '{value} من {goal}', left: 'بقي {n}', waiting: '{n} بانتظارك', nothing: 'لا شيء بعد', at: 'الساعة {time}' },
+    layout: { field: 'التخطيط (JSON)', hint: 'أجزاء الأداة: صفوف وأعمدة ونصوص وأزرار وأشرطة وقوائم. يتحقق Studio منه عند الحفظ ويحذف ما لا يستطيع رسمه.', bad: 'هذا ليس JSON صالحًا: {error}', preview: 'معاينة', previewHint: 'قبل الحفظ تظهر بيانات المنزل كما كُتبت. بعد الحفظ تعرض القائمة أدناه القيم الحقيقية.', view: 'تخطيط مخصص' },
   },
 }
 

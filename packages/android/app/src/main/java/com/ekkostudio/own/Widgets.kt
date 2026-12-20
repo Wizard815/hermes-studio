@@ -13,8 +13,21 @@ object Widgets {
     const val LIST_PATH = "/api/studio/widgets/device"
     const val MAX_ITEMS = 4
 
-    val KINDS = setOf("counter", "list", "next", "countdown", "note", "approvals", "empty")
-    val ACTIONS = setOf("add", "undo", "toggle", "clear-done")
+    val KINDS = setOf("counter", "list", "next", "countdown", "note", "approvals", "custom", "empty")
+    val ACTIONS = setOf("add", "undo", "toggle", "clear-done", "tap")
+
+    /** The pieces a custom layout is made of (shared/widget-layout.ts). Anything else is dropped. */
+    val NODE_TYPES = setOf("column", "row", "stack", "text", "icon", "chip", "progress", "spark", "list", "button", "timer", "spacer", "divider")
+    const val MAX_NODES = 80
+    const val MAX_DEPTH = 7
+    private val nodeId = Regex("^0(\\.\\d{1,2}){0,6}$")
+    private val pagePath = Regex("^/[A-Za-z0-9/_.?=&%-]{0,119}$")
+    val TEXT_SP = mapOf("xs" to 11f, "s" to 13f, "m" to 15f, "l" to 19f, "xl" to 26f, "xxl" to 38f)
+    val NODE_COLORS: Map<String, Int> = mapOf<String, Long>(
+        "auto" to 0xFFFFFFFF, "muted" to 0xFFC9D1D9, "white" to 0xFFFFFFFF, "black" to 0xFF111111, "green" to 0xFF4ADE80,
+        "red" to 0xFFF87171, "amber" to 0xFFFBBF24, "blue" to 0xFF60A5FA, "purple" to 0xFFC084FC, "teal" to 0xFF2DD4BF,
+        "pink" to 0xFFF472B6, "glass" to 0x33FFFFFF,
+    ).mapValues { it.value.toInt() }
 
     private val widgetId = Regex("^w_[A-Za-z0-9_-]{6,40}$")
     private val itemId = Regex("^[A-Za-z0-9_-]{1,40}$")
@@ -27,7 +40,38 @@ object Widgets {
 
     fun glyph(icon: String): String = ICONS[icon] ?: "⭐"
 
-    data class Item(val id: String, val title: String, val done: Boolean)
+    data class Item(val id: String, val title: String, val done: Boolean, val sub: String = "")
+
+    /**
+     * One piece of a custom layout, with every value filled in by Studio.
+     * [id] is its place in the tree ("0.2.1"); a tap sends only that back.
+     */
+    data class Node(
+        val id: String,
+        val type: String,
+        val text: String = "",
+        val size: Float? = null,
+        val bold: Boolean = false,
+        val color: Int? = null,
+        val bg: Int? = null,
+        val align: String = "start",
+        val gap: Int = 0,
+        val pad: Int? = null,
+        val lines: Int = 0,
+        val icon: String = "",
+        /** progress: 0-1000 */
+        val progress: Int = 0,
+        val points: List<Float> = emptyList(),
+        val items: List<Item> = emptyList(),
+        val checkable: Boolean = false,
+        val at: Long = 0,
+        val tap: Boolean = false,
+        val confirm: String = "",
+        val input: String = "",
+        val open: String = "",
+        val chat: String = "",
+        val children: List<Node> = emptyList(),
+    )
 
     data class Widget(
         val id: String,
@@ -52,6 +96,7 @@ object Widgets {
         val count: Int = 0,
         val text: String = "",
         val error: String = "",
+        val root: Node? = null,
     )
 
     /** `#rrggbb` as an opaque colour; a slate grey for anything else. */
@@ -98,9 +143,89 @@ object Widgets {
             "countdown" -> base.copy(headline = line(view.optString("title"), 80), at = view.optLong("at"))
             "note" -> base.copy(text = line(view.optString("text"), 280))
             "approvals" -> base.copy(count = view.optInt("count").coerceAtLeast(0), lines = lines(view.optJSONArray("lines"), 3))
+            "custom" -> {
+                val root = view.optJSONObject("root")?.let { parseNode(it, 0, intArrayOf(MAX_NODES)) }
+                if (root == null) base.copy(view = "empty", text = "Nothing to show yet") else base.copy(root = root)
+            }
             else -> base.copy(text = line(view.optString("text"), 120))
         }
     }
+
+    /**
+     * One piece of a custom layout. Unknown types, bad ids and anything past
+     * [MAX_NODES] or [MAX_DEPTH] are dropped; numbers are kept in range.
+     */
+    fun parseNode(json: JSONObject, depth: Int, budget: IntArray): Node? {
+        val id = json.optString("id")
+        val type = json.optString("type")
+        if (depth >= MAX_DEPTH || budget[0] <= 0 || !nodeId.matches(id) || type !in NODE_TYPES) return null
+        budget[0]--
+        val kids = json.optJSONArray("children")
+        val children = if (kids == null || type !in setOf("column", "row", "stack")) emptyList()
+        else (0 until minOf(kids.length(), 12)).mapNotNull { kids.optJSONObject(it)?.let { kid -> parseNode(kid, depth + 1, budget) } }
+        val rawItems = json.optJSONArray("items")
+        val checkable = json.optBoolean("checkable")
+        val items = if (rawItems == null) emptyList() else (0 until minOf(rawItems.length(), 8)).mapNotNull { index ->
+            val item = rawItems.optJSONObject(index) ?: return@mapNotNull null
+            val key = item.optString("id")
+            // Items that can be ticked need an id Studio could have sent; others are only shown.
+            if (checkable && !itemId.matches(key)) return@mapNotNull null
+            Item(if (itemId.matches(key)) key else "", line(item.optString("title"), 60), item.optBoolean("done"), line(item.optString("sub"), 40))
+        }
+        val rawPoints = json.optJSONArray("points")
+        val points = if (rawPoints == null) emptyList() else (0 until minOf(rawPoints.length(), 40)).mapNotNull { rawPoints.optDouble(it).takeIf { v -> v.isFinite() }?.toFloat() }
+        val open = json.optString("open").takeIf { pagePath.matches(it) && !it.contains("//") && !it.contains("..") }.orEmpty()
+        return Node(
+            id = id,
+            type = type,
+            text = line(json.optString("text"), 200),
+            size = TEXT_SP[json.optString("size")],
+            bold = json.optBoolean("bold"),
+            color = NODE_COLORS[json.optString("color")],
+            bg = NODE_COLORS[json.optString("bg")],
+            align = json.optString("align").takeIf { it in setOf("start", "center", "end") } ?: "start",
+            gap = json.optInt("gap").coerceIn(0, 24),
+            pad = if (json.has("pad")) json.optInt("pad").coerceIn(0, 24) else null,
+            lines = json.optInt("lines").coerceIn(0, 6),
+            icon = json.optString("icon").take(16),
+            progress = json.optInt("progress").coerceIn(0, 1000),
+            points = points,
+            items = items,
+            checkable = checkable,
+            at = json.optLong("at").coerceAtLeast(0),
+            tap = json.optBoolean("tap"),
+            confirm = line(json.optString("confirm"), 120),
+            input = line(json.optString("input"), 60),
+            open = open,
+            chat = line(json.optString("chat"), 400),
+            children = children,
+        )
+    }
+
+    /** The link that opens a Studio page in the app; null for a path Studio could not have sent. */
+    fun openLink(server: String?, path: String): String? {
+        val base = server?.trimEnd('/')?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
+        if (!pagePath.matches(path) || path.contains("//") || path.contains("..")) return null
+        return "studio-own://open?url=" + java.net.URLEncoder.encode("$base/#$path", "UTF-8")
+    }
+
+    /** The link that starts a new chat with [text] in the composer (you press Send). */
+    fun chatLink(text: String): String? =
+        line(text, 400).takeIf { it.isNotEmpty() }?.let { "ekkostudio-own://chat?text=" + java.net.URLEncoder.encode(it, "UTF-8").replace("+", "%20") }
+
+    /** A Chronometer format: the timer's words, then the time. `%` in the words is kept as text. */
+    fun timerFormat(text: String): String = (if (text.isBlank()) "" else text.replace("%", "%%") + " ") + "%s"
+
+    /** Where the sparkline goes: y from 0 (top) to 1 (bottom) for each point, flat when they are all the same. */
+    fun sparkline(points: List<Float>): List<Float> {
+        if (points.isEmpty()) return emptyList()
+        val low = points.min()
+        val high = points.max()
+        return if (high - low < 1e-6f) points.map { 0.5f } else points.map { 1f - (it - low) / (high - low) }
+    }
+
+    /** Every piece in a tree, the root first. */
+    fun walk(node: Node): List<Node> = listOf(node) + node.children.flatMap { walk(it) }
 
     /** `{"widgets":[…]}` from the list route. Bad entries are skipped; null when it is not that shape. */
     fun parseList(body: String?): List<Widget>? {
@@ -119,9 +244,11 @@ object Widgets {
     fun actPath(id: String): String? = if (widgetId.matches(id)) "$LIST_PATH/$id/act" else null
 
     /** The action body; null for an action that is not on the list. */
-    fun actBody(action: String, item: String? = null, text: String? = null): String? {
+    fun actBody(action: String, item: String? = null, text: String? = null, node: String? = null): String? {
         if (action !in ACTIONS) return null
+        if ((action == "tap") != (node != null)) return null
         val body = JSONObject().put("action", action)
+        if (node != null) { if (!nodeId.matches(node)) return null; body.put("node", node) }
         if (item != null) { if (!itemId.matches(item)) return null; body.put("item", item) }
         if (text != null) body.put("text", line(text, 120))
         return body.toString()

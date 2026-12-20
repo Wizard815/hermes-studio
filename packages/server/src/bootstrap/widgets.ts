@@ -7,7 +7,7 @@ import { AllGlanceRest, closeWidgets, configureWidgets, WidgetsFile } from '../m
 /**
  * Home screen widgets for Studio Own (docs/widgets.md): widgets.json under
  * HERMES_WEB_UI_HOME, ALLGlance from Connections → Agent work, approvals from
- * the approval alerts service.
+ * the approval alerts service, house feeds and Home Assistant from STUDIO_WIDGET_* env (house.ts).
  */
 export function startWidgets(): { close: () => void } {
   const agentWork = new AgentWorkSettingsFile(join(getWebUiHome(), 'agent-work', 'settings.json'))
