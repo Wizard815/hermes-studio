@@ -401,3 +401,29 @@ func TestAgent_SkillsAreListedByPath(t *testing.T) {
 		t.Fatal("the prompt doesn't list the skill or the mode")
 	}
 }
+
+func TestAgent_PromptCarriesAddOnsAndWhatEachServerIsFor(t *testing.T) {
+	home, cwd := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	os.WriteFile(filepath.Join(cwd, "AGENTS.md"), []byte("Project rule: run go vet."), 0o644)
+	p := SystemPrompt(PromptInput{
+		Home: home, Cwd: cwd, Mode: ModeAsk,
+		Servers: map[string][]string{"workshop": {"run_job", "start_workspace"}},
+		About:   map[string]string{"workshop": "Workshop runs throwaway jobs\nand keeps workspaces."},
+		Addons:  "\n## house\n\nUse Workshop for package tries.\n",
+	})
+	for _, want := range []string{
+		"Where to run things",
+		"What it says it is for: Workshop runs throwaway jobs and keeps workspaces.",
+		"# The user's add-on prompts",
+		"Use Workshop for package tries.",
+		"Project rule: run go vet.",
+	} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("missing %q", want)
+		}
+	}
+	if strings.Index(p, "Use Workshop for package tries.") > strings.Index(p, "Project rule") {
+		t.Fatal("add-ons go before the project's own rules, which win")
+	}
+}

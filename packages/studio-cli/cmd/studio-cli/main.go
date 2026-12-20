@@ -9,6 +9,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/prompts"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/workshop"
 	"io"
 	"os"
 	"os/exec"
@@ -33,7 +35,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.6.0"
+var version = "0.7.0"
 
 const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
 
@@ -50,6 +52,10 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
   studio-cli coordinator          this PC's coordinator chat: it lists, reads and asks your other chats here
   studio-cli mcp list | tools <server> | call <server> <tool> '<json>'
   studio-cli skills add <git-url|folder> | list | remove <pack>   skill packs (superpowers, Anthropic's skills …)
+  studio-cli workshop connect <url> | status | off | on | forget
+                                  the house's Workshop: give its address and paste its API key
+  studio-cli prompts add <file|https-url> [name] | list | show | on | off | update | remove <name>
+                                  add-on system prompts: added to every chat (also in /settings)
   studio-cli studio chats | read <chat> | ask <chat> "text" | start "text"   your Hermes Studio's chats
   studio-cli studio projects | tell <project>[@<studio>] "text"   its projects; a note for a project's coordinator
   studio-cli acp                  speak the Agent Client Protocol on stdin/stdout (Hermes Studio, Zed)
@@ -116,6 +122,12 @@ func main() {
 			os.Exit(tools.WorkshopExec(args[1:], os.Stdout))
 		case "skills":
 			skillsCmd(args[1:])
+			return
+		case "prompts", "prompt":
+			promptsCmd(args[1:])
+			return
+		case "workshop":
+			workshopCmd(args[1:])
 			return
 		case "mcp":
 			mcpCommand(args[1:])
@@ -553,6 +565,195 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 		return 1
 	}
 	return 0
+}
+
+// workshopCmd links Studio-cli to the house's Workshop (also /settings → Workshop).
+func workshopCmd(args []string) {
+	cfg, err := config.Load()
+	if err != nil {
+		fatal(err)
+	}
+	if len(args) == 0 {
+		args = []string{"status"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 11*time.Minute)
+	defer cancel()
+	needURL := func() string {
+		if len(args) < 2 || !strings.HasPrefix(args[1], "http") {
+			fatal(fmt.Errorf("usage: studio-cli workshop %s http://<workshop>:8175", args[0]))
+		}
+		return strings.TrimSuffix(strings.TrimRight(args[1], "/"), "/mcp")
+	}
+	switch args[0] {
+	case "status", "test", "check":
+		u, key, env, from := cfg.WorkshopAddr()
+		if u == "" {
+			if from == "off" {
+				fmt.Println("Workshop is turned off (studio-cli workshop on).")
+			} else {
+				fmt.Println("No Workshop yet. studio-cli workshop connect http://<workshop>:8175")
+			}
+			return
+		}
+		l, err := workshop.Client{URL: u}.Check(ctx, key)
+		if err != nil {
+			fatal(fmt.Errorf("%s (key in %s, from %s): %v", u, env, from, err))
+		}
+		fmt.Printf("Workshop %s answers: %s. Key in %s (%s).\n", u, l.Line(), env, from)
+	case "connect":
+		u := needURL()
+		fmt.Fprint(os.Stderr, "Paste Workshop's API key (from its page, API keys card; it isn't shown): ")
+		key := readSecret()
+		if key == "" {
+			fatal(errors.New("no key given"))
+		}
+		l, err := workshop.Client{URL: u}.Check(ctx, key)
+		if err != nil {
+			fatal(err)
+		}
+		saveWorkshop(cfg, u, key)
+		fmt.Printf("\nConnected: %s.\n", l.Line())
+	case "off", "on":
+		cfg.Workshop.Off = args[0] == "off"
+		if err := cfg.SetKey("workshop", cfg.Workshop); err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Workshop is %s for new chats.\n", args[0])
+	case "forget":
+		if err := cfg.UseWorkshop("", ""); err != nil {
+			fatal(err)
+		}
+		fmt.Println("Forgot Workshop's address. Its key stays in keys.env until you remove the STUDIO_CLI_KEY_WORKSHOP line; remove it on Workshop's API keys card if it should stop working.")
+	default:
+		fatal(errors.New("usage: studio-cli workshop connect <url> | status | off | on | forget"))
+	}
+}
+
+func saveWorkshop(cfg *config.Config, url, key string) {
+	env, err := cfg.KeyFor("workshop", key)
+	if err != nil {
+		fatal(err)
+	}
+	if err := cfg.UseWorkshop(url, env); err != nil {
+		fatal(err)
+	}
+}
+
+// readSecret reads one line without echo when stdin is a terminal.
+func readSecret() string {
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		b, err := term.ReadPassword(int(os.Stdin.Fd()))
+		if err == nil {
+			return strings.TrimSpace(string(b))
+		}
+	}
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	return strings.TrimSpace(line)
+}
+
+// promptsCmd manages the add-on system prompts in <home>/prompts.
+func promptsCmd(args []string) {
+	cfg, err := config.Load()
+	if err != nil {
+		fatal(err)
+	}
+	if len(args) == 0 {
+		args = []string{"list"}
+	}
+	need := func() string {
+		if len(args) < 2 {
+			fatal(fmt.Errorf("usage: studio-cli prompts %s <name>", args[0]))
+		}
+		n, err := prompts.CleanName(args[1])
+		if err != nil {
+			fatal(err)
+		}
+		return n
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	switch args[0] {
+	case "list", "ls":
+		list := prompts.List(cfg.Home, cfg.PromptsOff)
+		if len(list) == 0 {
+			fmt.Printf("No add-on prompts. Put a .md file in %s, or: studio-cli prompts add <file|https-url>\n", prompts.Dir(cfg.Home))
+			return
+		}
+		for _, p := range list {
+			state := "on "
+			if !p.On {
+				state = "off"
+			}
+			from := p.Source
+			if from == "" {
+				from = p.Path
+			}
+			fmt.Printf("  %s  %-24s %6d bytes  %s\n", state, p.Name, p.Bytes, from)
+		}
+	case "add":
+		if len(args) < 2 {
+			fatal(errors.New("usage: studio-cli prompts add <file|https-url> [name]"))
+		}
+		name := ""
+		if len(args) > 2 {
+			name = args[2]
+		}
+		p, err := prompts.Add(ctx, cfg.Home, args[1], name)
+		if err != nil {
+			fatal(err)
+		}
+		_ = cfg.SetPromptOn(p.Name, true)
+		fmt.Printf("Added %s (%d bytes) to %s. New chats get it; /settings or `studio-cli prompts off %s` turns it off.\n", p.Name, p.Bytes, p.Path, p.Name)
+	case "show", "cat":
+		n := need()
+		for _, p := range prompts.List(cfg.Home, nil) {
+			if p.Name == n {
+				raw, err := os.ReadFile(p.Path)
+				if err != nil {
+					fatal(err)
+				}
+				os.Stdout.Write(raw)
+				return
+			}
+		}
+		fatal(fmt.Errorf("there is no add-on prompt named %s", n))
+	case "on", "off":
+		n := need()
+		if err := cfg.SetPromptOn(n, args[0] == "on"); err != nil {
+			fatal(err)
+		}
+		fmt.Printf("%s is %s for new chats.\n", n, args[0])
+	case "update":
+		names := []string{}
+		if len(args) > 1 {
+			names = append(names, need())
+		} else {
+			for _, p := range prompts.List(cfg.Home, nil) {
+				if p.Source != "" {
+					names = append(names, p.Name)
+				}
+			}
+		}
+		for _, n := range names {
+			p, err := prompts.Update(ctx, cfg.Home, n)
+			if err != nil {
+				fatal(err)
+			}
+			fmt.Printf("Updated %s from %s (%d bytes).\n", p.Name, p.Source, p.Bytes)
+		}
+		if len(names) == 0 {
+			fmt.Println("No add-on prompt came from an address, so there is nothing to fetch again.")
+		}
+	case "remove", "rm":
+		n := need()
+		if err := prompts.Remove(cfg.Home, n); err != nil {
+			fatal(err)
+		}
+		_ = cfg.SetPromptOn(n, true) // forget it in prompts_off
+		fmt.Printf("Removed %s.\n", n)
+	default:
+		fatal(errors.New("usage: studio-cli prompts add <file|https-url> [name] | list | show | on | off | update | remove <name>"))
+	}
 }
 
 // skillsCmd installs, lists and removes skill packs. Nothing in a pack is ever run.

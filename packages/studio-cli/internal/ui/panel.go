@@ -3,6 +3,10 @@ package ui
 import (
 	"context"
 	"fmt"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/prompts"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/workshop"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -123,7 +127,7 @@ func (p *panel) shown() []prow {
 }
 
 func (p *panel) title() string {
-	names := map[string]string{"main": "settings", "servers": "model servers", "models": "default model", "mcp": "MCP servers", "skills": "skills"}
+	names := map[string]string{"main": "settings", "servers": "model servers", "models": "default model", "mcp": "MCP servers", "skills": "skills", "prompts": "add-on prompts", "workshop": "workshop"}
 	var parts []string
 	for _, pg := range p.pages {
 		if n, ok := names[pg]; ok {
@@ -177,6 +181,20 @@ func (p *panel) build() {
 		add("Default model", a.Model, func() { p.open("models") })
 		add("MCP servers", fmt.Sprintf("%d on, %d off", on, off), func() { p.open("mcp") })
 		add("Skills", fmt.Sprintf("%d packs", len(skills.Packs(cfg.Home))), func() { p.open("skills") })
+		if u, _, _, from := cfg.WorkshopAddr(); u != "" {
+			add("Workshop", u+" · throwaway jobs and workspaces", func() { p.open("workshop") })
+		} else if from == "off" {
+			add("Workshop", "off · Enter: settings", func() { p.open("workshop") })
+		} else {
+			add("Workshop", "not set · address + API key", func() { p.open("workshop") })
+		}
+		on, all := 0, prompts.List(cfg.Home, cfg.PromptsOff)
+		for _, pr := range all {
+			if pr.On {
+				on++
+			}
+		}
+		add("Add-on prompts", fmt.Sprintf("%d on, %d off · added to every chat's system prompt", on, len(all)-on), func() { p.open("prompts") })
 		theme := cfg.Theme
 		if theme == "" {
 			theme = "default"
@@ -453,6 +471,62 @@ func (p *panel) build() {
 					} else {
 						a.Rebuild()
 						p.say("Added %s: %d skills.", pack, len(list))
+					}
+					if r.bar == b {
+						b.draw()
+					}
+				}()
+			})
+		}})
+	case "workshop":
+		p.workshopPage(add)
+	case "prompts":
+		for _, pr := range prompts.List(cfg.Home, cfg.PromptsOff) {
+			pr := pr
+			mark, hint := "● ", "on · Enter: turn off"
+			if !pr.On {
+				mark, hint = "○ ", "off · Enter: turn on"
+			}
+			from := pr.Source
+			if from == "" {
+				from = pr.Path
+			}
+			add(mark+pr.Name, hint+" · "+clipRunes(from, 50), func() {
+				err := cfg.SetPromptOn(pr.Name, !pr.On)
+				a.Rebuild()
+				state := "on"
+				if pr.On {
+					state = "off"
+				}
+				p.saved(err, pr.Name+" is "+state+", for this chat and new ones.")
+			})
+		}
+		p.rows = append(p.rows, prow{text: "+ Add a prompt", hint: "a .md file here or an https address · or drop files in " + clipRunes(prompts.Dir(cfg.Home), 40), fixed: true, act: func() {
+			p.ask("file or https address", false, "", func(v string) {
+				if v == "" {
+					return
+				}
+				if !strings.Contains(v, "://") {
+					if h, err := os.UserHomeDir(); err == nil && strings.HasPrefix(v, "~/") {
+						v = filepath.Join(h, v[2:])
+					} else if !filepath.IsAbs(v) {
+						v = filepath.Join(a.Env.Cwd(), v)
+					}
+				}
+				p.busy = "getting " + v + " …"
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+					defer cancel()
+					pr, err := prompts.Add(ctx, cfg.Home, v, "")
+					r.mu.Lock()
+					defer r.mu.Unlock()
+					p.busy = ""
+					if err != nil {
+						p.fail("%v", err)
+					} else {
+						_ = cfg.SetPromptOn(pr.Name, true)
+						a.Rebuild()
+						p.say("Added %s (%d bytes); it is on.", pr.Name, pr.Bytes)
 					}
 					if r.bar == b {
 						b.draw()
@@ -756,4 +830,109 @@ func (p *panel) mcpConnect(name string) {
 			b.draw()
 		}
 	}()
+}
+
+// workshopPage is /settings → Workshop: address, key, test, on/off. Every change applies to this chat at once.
+func (p *panel) workshopPage(add func(text, hint string, act func())) {
+	b, r := p.b, p.b.r
+	a, cfg := r.A, r.A.Cfg
+	u, key, env, from := cfg.WorkshopAddr()
+	if from == "off" {
+		add("Turn Workshop on", "for this chat and new ones", func() {
+			cfg.Workshop.Off = false
+			err := cfg.SetKey("workshop", cfg.Workshop)
+			p.workshopApply(err, "Workshop is on.")
+		})
+		return
+	}
+	where := "not set"
+	if u != "" {
+		where = u
+		if from == "STUDIO_WORKSHOP_URL" {
+			where += " · from STUDIO_WORKSHOP_URL (saving here takes over)"
+		}
+	}
+	add("Address", where, func() {
+		start := u
+		if start == "" {
+			start = "http://"
+		}
+		p.ask("Workshop's address (http://<host>:8175)", false, start, func(v string) {
+			v = strings.TrimSuffix(cleanURL(v), "/mcp")
+			if v == "" {
+				p.fail("An address starts with http:// or https://.")
+				return
+			}
+			p.workshopApply(cfg.UseWorkshop(v, env), "Address saved.")
+		})
+	})
+	keyHint := "none · paste the API key from Workshop's page"
+	if key != "" {
+		keyHint = "set (" + env + ")"
+	}
+	add("Key", keyHint, func() {
+		if u == "" {
+			p.fail("Set the address first.")
+			return
+		}
+		p.ask("key (paste it, or type the NAME of a variable)", true, "", func(v string) {
+			e, err := cfg.KeyFor("workshop", v)
+			if err != nil {
+				p.fail("%v", err)
+				return
+			}
+			p.workshopApply(cfg.UseWorkshop(u, e), "Key saved in keys.env.")
+		})
+	})
+	if u != "" {
+		add("Test", "ask Workshop who this key is and what it may do", func() {
+			p.busy = "asking Workshop …"
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				l, err := workshop.Client{URL: u}.Check(ctx, key)
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				p.busy = ""
+				if err != nil {
+					p.fail("%v", err)
+				} else {
+					p.say("Workshop answers: %s.", l.Line())
+				}
+				if r.bar == b {
+					b.draw()
+				}
+			}()
+		})
+		add("Turn Workshop off", "keep the settings; the model stops seeing Workshop", func() {
+			cfg.Workshop.Off = true
+			err := cfg.SetKey("workshop", cfg.Workshop)
+			delete(cfg.MCP, "workshop")
+			a.DropMCP("workshop")
+			a.Rebuild()
+			p.saved(err, "Workshop is off for this chat and new ones.")
+		})
+	}
+	if cfg.Sandbox.Kind == "workshop" {
+		add("Clean room", "this chat's bash runs in a Workshop workspace (--sandbox workshop); it uses these settings when a chat starts", nil)
+	}
+}
+
+// workshopApply reconnects Workshop's MCP server after a change, so this chat has it at once.
+func (p *panel) workshopApply(err error, done string) {
+	a, cfg := p.b.r.A, p.b.r.A.Cfg
+	if err != nil {
+		p.fail("%v", err)
+		return
+	}
+	cfg.Workshop.Off = false
+	_ = cfg.UseWorkshop(cfg.Workshop.URL, cfg.Workshop.KeyEnv)
+	a.DropMCP("workshop")
+	if _, ok := cfg.MCP["workshop"]; ok {
+		p.say("%s", done)
+		p.mcpConnect("workshop")
+		return
+	}
+	a.Rebuild()
+	p.say("%s", done)
 }

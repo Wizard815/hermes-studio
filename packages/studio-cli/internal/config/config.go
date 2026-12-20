@@ -112,6 +112,62 @@ func (g Guard) Scans(kind string) bool {
 	return false
 }
 
+// WorkshopLink is where Workshop is and which key Studio-cli uses there.
+type WorkshopLink struct {
+	URL    string `json:"url,omitempty"`     // e.g. http://unraid:8175 (no /mcp)
+	KeyEnv string `json:"key_env,omitempty"` // the variable (or keys.env entry) with the key
+	Off    bool   `json:"off,omitempty"`     // keep the settings but don't use Workshop
+}
+
+// WorkshopAddr is Workshop's address and key: the settings first, then
+// STUDIO_WORKSHOP_URL / STUDIO_WORKSHOP_KEY (env or keys.env). from says which.
+func (c *Config) WorkshopAddr() (url, key, keyEnv, from string) {
+	if c.Workshop.Off {
+		return "", "", "", "off"
+	}
+	if c.Workshop.URL != "" {
+		env := c.Workshop.KeyEnv
+		if env == "" {
+			env = "STUDIO_WORKSHOP_KEY"
+		}
+		return strings.TrimRight(c.Workshop.URL, "/"), Getenv(env), env, "settings"
+	}
+	if u := Getenv("STUDIO_WORKSHOP_URL"); u != "" {
+		return strings.TrimRight(u, "/"), Getenv("STUDIO_WORKSHOP_KEY"), "STUDIO_WORKSHOP_KEY", "STUDIO_WORKSHOP_URL"
+	}
+	return "", "", "", ""
+}
+
+// UseWorkshop sets (or with url "" removes) the Workshop link, live: the MCP
+// entry is remade so a Rebuild picks it up. It saves the settings.
+func (c *Config) UseWorkshop(url, keyEnv string) error {
+	c.Workshop = WorkshopLink{URL: strings.TrimRight(strings.TrimSpace(url), "/"), KeyEnv: keyEnv}
+	if s, ok := c.MCP["workshop"]; ok && s.From != "config" {
+		delete(c.MCP, "workshop")
+	}
+	c.addWorkshopMCP()
+	return c.SetKey("workshop", c.Workshop)
+}
+
+func (c *Config) addWorkshopMCP() {
+	if s, ok := c.MCP["workshop"]; ok && s.From == "config" {
+		return // an own "mcp" entry named workshop wins
+	}
+	u, key, env, from := c.WorkshopAddr()
+	if u == "" {
+		delete(c.MCP, "workshop")
+		return
+	}
+	s := MCPServer{URL: u + "/mcp", From: from}
+	if from == "settings" {
+		s.From = "workshop"
+	}
+	if key != "" {
+		s.Headers = map[string]string{"Authorization": "Bearer ${" + env + "}"}
+	}
+	c.MCP["workshop"] = s
+}
+
 // Sandbox runs the model's bash in a throwaway Docker container.
 type Sandbox struct {
 	Kind    string `json:"kind,omitempty"`    // "" (this machine), "docker" or "workshop" (a workspace on Workshop: STUDIO_WORKSHOP_URL and _KEY)
@@ -167,6 +223,13 @@ type Config struct {
 	LoopCut *bool `json:"loop_cut,omitempty"`
 	// Forget: true gives the model a forget tool to drop old tool results itself.
 	Forget bool `json:"forget,omitempty"`
+	// Workshop is the house's Workshop (throwaway jobs and workspaces): its
+	// address and the name of the variable or keys.env entry that holds this
+	// caller's key. Set it in /settings → Workshop or with `studio-cli workshop connect`.
+	// STUDIO_WORKSHOP_URL and STUDIO_WORKSHOP_KEY still work when it is empty.
+	Workshop WorkshopLink `json:"workshop,omitempty"`
+	// PromptsOff names add-on prompts (files in <home>/prompts) that are not added to chats.
+	PromptsOff []string `json:"prompts_off,omitempty"`
 	// HooksEnv names secret-looking env vars that hooks may still see.
 	HooksEnv []string `json:"hooks_env,omitempty"`
 	// TrustedMCP lists project .mcp.json files the user said yes to.
@@ -302,6 +365,9 @@ func (c *Config) env() {
 	if c.Homelab == nil || *c.Homelab {
 		c.homelab()
 	}
+	if c.Workshop.URL != "" || c.Homelab == nil || *c.Homelab {
+		c.addWorkshopMCP()
+	}
 }
 
 // homelab adds the house's MCP servers from the env names Hermes Studio uses.
@@ -321,7 +387,6 @@ func (c *Config) homelab() {
 		c.MCP[name] = s
 	}
 	add("radio", "STUDIO_RADIO_URL", "STUDIO_RADIO_KEY")
-	add("workshop", "STUDIO_WORKSHOP_URL", "STUDIO_WORKSHOP_KEY")
 	if c.ArgosURL != "" && os.Getenv("STUDIO_CLI_ARGOS_MCP") == "on" {
 		if _, ok := c.MCP["argos"]; !ok {
 			s := MCPServer{URL: c.ArgosURL + "/mcp", From: "ARGOS_URL"}
@@ -489,6 +554,21 @@ func (c *Config) SetKey(key string, value any) error {
 		return err
 	}
 	return os.WriteFile(c.Path, append(raw, '\n'), 0o600)
+}
+
+// SetPromptOn turns an add-on prompt on or off (prompts_off) and saves it.
+func (c *Config) SetPromptOn(name string, on bool) error {
+	off := []string{}
+	for _, n := range c.PromptsOff {
+		if n != name {
+			off = append(off, n)
+		}
+	}
+	if !on {
+		off = append(off, name)
+	}
+	c.PromptsOff = off
+	return c.SetKey("prompts_off", off)
 }
 
 // ProjectMCP reads a project's .mcp.json (Claude Code's format).
