@@ -607,11 +607,13 @@ describe('TestLite_rankerCop', () => {
     expect((await rankWithArgos('q', docs, { ...env, STUDIO_LITE_RANKER_SIGMOID: 'off' }, answer([-2, 1])))![1].score).toBe(-2)
   })
 
-  it('reads the thresholds from env and is null when the ranker does not answer', async () => {
+  it('reads the thresholds from env and falls back to word scores when the ranker does not answer', async () => {
     expect(rankerCopRules({ STUDIO_LITE_RANKER_SURE: '0.8', STUDIO_LITE_RANKER_MIN: '0.2', STUDIO_LITE_RANKER_MARGIN: '3' })).toEqual({ sure: 0.8, fit: 0.2, margin: 3 })
     const broken = (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch
-    expect(await copWithRanker('the workshop queue', docs, { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_RANKER_MODEL: 'rr' }, broken)).toBeNull()
-    expect(await copWithRanker('the workshop queue', docs, {}, broken)).toBeNull()
+    // No ranker, or it fails: the word scores run the same rules.
+    expect(await copWithRanker('workshop test containers: the queue of runs drops jobs', docs, { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_RANKER_MODEL: 'rr' }, broken)).toEqual({ move: 'send', id: 'a', say: '' })
+    expect(await copWithRanker('workshop test containers: the queue of runs drops jobs', docs, {}, broken)).toEqual({ move: 'send', id: 'a', say: '' })
+    expect(await copWithRanker('what model would you pick for a phone?', docs, {}, broken)).toEqual({ move: 'full', say: '' })
   })
 
   it('a project with Lite model "ranker" routes with the ranker only, follow-ups included', async () => {

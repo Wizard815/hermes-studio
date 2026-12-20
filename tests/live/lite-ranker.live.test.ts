@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { copPrecheck, copWithModel, copWithRanker, decide, isChatter, looksLikeTask, looksLikeWork, type CopMove, type LiteDoc, type LiteLast } from '../../packages/server/src/modules/studio/services/projects/lite'
+import { checkMove, copPrecheck, copWithModel, copWithRanker, decide, rankerCopRules, rankerMove, scoreDocs, isChatter, looksLikeTask, looksLikeWork, type CopMove, type LiteDoc, type LiteLast } from '../../packages/server/src/modules/studio/services/projects/lite'
 
 // Replay of a real project's coordinator traffic (fixtures/lite-homelab-replay.json: 74 of the
 // person's messages from the HomeLab-Projects project, with what its coordinator really did).
@@ -68,10 +68,19 @@ async function route(router: string, text: string, docs: LiteDoc[], last: LiteLa
   const split = router.indexOf(':')
   const kind = router.slice(0, split)
   const model = router.slice(split + 1)
+  if (kind === 'logic') {
+    // No ranker at all: word scores squashed to 0..1 (k = the model part), then the same rules.
+    const k = Number(model) || 5
+    const scores = scoreDocs(text, docs).map(item => ({ id: item.id, score: item.score / (item.score + k) })).sort((a, b) => b.score - a.score)
+    const move = rankerMove(text, docs, scores, rankerCopRules({ STUDIO_LITE_RANKER_SURE: process.env.LIVE_SURE || '', STUDIO_LITE_RANKER_MIN: process.env.LIVE_MIN || '', STUDIO_LITE_RANKER_MARGIN: process.env.LIVE_MARGIN || '' }), last, now)
+    // LIVE_CHECK_MODEL at LIVE_CHECK_URL: a real ranker as the error check on the words' sends.
+    const check = { STUDIO_LITE_RANKER_CHECK_MODEL: process.env.LIVE_CHECK_MODEL || '', STUDIO_LITE_RANKER_CHECK_URL: process.env.LIVE_CHECK_URL || '', STUDIO_LITE_RANKER_TIMEOUT_MS: process.env.LIVE_RANKER_TIMEOUT_MS || '30000' }
+    return outcome(await checkMove(text, docs, move, check, fetcher, last, now))
+  }
   if (kind === 'ranker') {
     // "first+check": the second ranker is the error check (STUDIO_LITE_RANKER_CHECK_MODEL).
     const [first, check = ''] = model.split('+')
-    const env = { STUDIO_LITE_RANKER_MODEL: first, STUDIO_LITE_RANKER_CHECK_MODEL: check, STUDIO_LITE_RANKER_CHECK_URL: process.env.LIVE_CHECK_URL || '', STUDIO_LITE_RANKER_URL: process.env.LIVE_RANKER_URL || OR, STUDIO_LITE_RANKER_SIGMOID: process.env.LIVE_SIGMOID || '', STUDIO_LITE_RANKER_TIMEOUT_MS: process.env.LIVE_RANKER_TIMEOUT_MS || '30000' }
+    const env = { STUDIO_LITE_RANKER_SURE: process.env.LIVE_SURE || '', STUDIO_LITE_RANKER_MIN: process.env.LIVE_MIN || '', STUDIO_LITE_RANKER_MARGIN: process.env.LIVE_MARGIN || '', STUDIO_LITE_RANKER_MODEL: first, STUDIO_LITE_RANKER_CHECK_MODEL: check, STUDIO_LITE_RANKER_CHECK_URL: process.env.LIVE_CHECK_URL || '', STUDIO_LITE_RANKER_URL: process.env.LIVE_RANKER_URL || OR, STUDIO_LITE_RANKER_SIGMOID: process.env.LIVE_SIGMOID || '', STUDIO_LITE_RANKER_TIMEOUT_MS: process.env.LIVE_RANKER_TIMEOUT_MS || '30000' }
     const move = await copWithRanker(text, docs, env, fetcher, last, now)
     if (!move) throw new Error(`${model}: no answer`)
     return outcome(move)
@@ -90,7 +99,7 @@ const right = (item: Item, got: Outcome) => item.want === 'route'
 
 describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project replay', () => {
   it('routes the replay', async () => {
-    const routers = ['simple', ...RANKERS.map(model => `ranker:${model}`), ...COPS.map(model => `cop:${model}`)]
+    const routers = ['simple', ...(process.env.LIVE_LOGIC || '').split(',').filter(Boolean).map(k => `logic:${k}`), ...RANKERS.map(model => `ranker:${model}`), ...COPS.map(model => `cop:${model}`)]
     const total = fixture.items.length
     const table: string[] = [`| Router | Right /${total} | Safe miss (asked back or handed to Full) | Wrong move | Sent to the wrong thread | Cost |`, '|---|---|---|---|---|---|']
     const log: string[] = []

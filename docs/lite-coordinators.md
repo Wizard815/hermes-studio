@@ -332,6 +332,17 @@ Small rankers on CPU (llama.cpp `--rerank`, 4 cores, the same 74 messages, $0):
 | bge-reranker-v2-m3 Q4_K_M | 438 MB | 39 | 17 | 4 |
 | bge-reranker-v2-m3 Q4_K_M + jina-v1-tiny check | 506 MB | 33 | 24 | 1 |
 
+With no ranker set (or when it doesn't answer), the ranker cop runs the same
+rules on word scores (BM25, squashed `s / (s + 20)`): 37 right, 4 wrong thread
+on the replay, 0 MB. Words plus jina-v1-tiny as the second-ranker check
+(`STUDIO_LITE_RANKER_CHECK_MODEL`): 34 right, 1 wrong thread.
+
+The stock jina-v1-tiny GGUF drops the model's pooler layer, so llama.cpp's
+scores for it are near 0 and don't match the model; the code checks do the
+work. Fixed in mx-llama.cpp PR 20. With correct scores, and also after a
+fine-tune on 1,000 made-up asks for this project's threads, jina-tiny alone
+routed worse (about 25 right, 5 to 8 wrong): words and the checks carry it.
+
 bge and jina v2 answer raw logits (below 0): Lite squashes any score outside
 0..1 with a sigmoid so the thresholds hold (`STUDIO_LITE_RANKER_SIGMOID=auto`,
 `on` or `off`). Start them with `llama-server -m <gguf> --rerank -ub 4096 -b 4096`;

@@ -759,11 +759,17 @@ export function rankerMove(query: string, docs: LiteDoc[], scores: LiteScore[], 
   return { move: 'ask', say: '' }
 }
 
-/** The ranker cop: scores from the ranker, the move from code. Null when the ranker is not set or fails. */
+/** Word (BM25) scores squashed to 0..1 for the ranker cop's rules: s / (s + 20). */
+export function wordScores(query: string, docs: LiteDoc[]): LiteScore[] {
+  return scoreDocs(query, docs).map(item => ({ id: item.id, score: item.score / (item.score + 20) })).sort((a, b) => b.score - a.score)
+}
+
+/** The ranker cop: scores from the ranker (or the words), the move from code. */
 export async function copWithRanker(query: string, docs: LiteDoc[], env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, last?: LiteLast | null, now = Date.now()): Promise<CopMove | null> {
   if (!docs.length) return QUESTION.test(query) && !looksLikeTask(query) && !PROBLEM.test(query) ? { move: 'full', say: '' } : { move: 'start', title: '', say: '' }
-  const scores = await rankWithArgos(query, docs, env, fetcher)
-  if (!scores) return null
+  // No ranker set, or it fails: word scores squashed to 0..1 run the same rules
+  // (on a real project's replay this did as well as a 68 MB ranker).
+  const scores = await rankWithArgos(query, docs, env, fetcher) ?? wordScores(query, docs)
   const move = rankerMove(query, docs, scores, rankerCopRules(env), last, now)
   return checkMove(query, docs, move, env, fetcher, last, now)
 }
