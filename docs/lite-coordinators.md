@@ -390,8 +390,12 @@ Replay, words + stock jina-tiny check:
 | Its last 65 only, before | 26 | 5 | 10 | |
 | Its last 65 only, after | 29 | 5 | 5 | 2 |
 
-The rules were written after looking at that project's misses, so its score is
-no longer fully held out. Many of its "wrong move" rows are judgement calls
+| Third project 60 (untouched), before | 23 | 5 | 4 | 4 |
+| Third project 60 (untouched), after | 24 | 9 | 2 | 2 |
+
+The rules were written after looking at the 130-message project's misses, so
+its score is no longer fully held out; the 60-message set was built after the
+rules were frozen, and it shows the same gain. Many of its "wrong move" rows are judgement calls
 (the real coordinator answered where Lite asks or starts a thread).
 
 ## The overall coordinator

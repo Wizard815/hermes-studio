@@ -111,6 +111,8 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
       const before = spent
       const sent = new Map<string, string[]>()
       let last: LiteLast | null = null
+      // A thread a message started is open for the next message, even within the same minute.
+      const opened = new Set<string>()
       let good = 0
       let wrong = 0
       let safe = 0
@@ -121,7 +123,7 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
         for (const [index, item] of fixture.items.entries()) {
           const now = Date.parse(`${item.at}:00Z`)
           const docs: LiteDoc[] = fixture.threads
-            .filter(thread => Date.parse(`${thread.created}:00Z`) < now && (!thread.resolved || Date.parse(`${thread.resolved}:00Z`) > now))
+            .filter(thread => (Date.parse(`${thread.created}:00Z`) < now || opened.has(thread.id)) && (!thread.resolved || Date.parse(`${thread.resolved}:00Z`) > now))
             .map(thread => ({ id: thread.id, title: thread.title, text: [...thread.text, ...(sent.get(thread.id) || []).slice(-2)].join(' ').slice(0, 1800) }))
           const got = await route(router, item.t, docs, last, now)
           const ok = right(item, got)
@@ -136,6 +138,7 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
             if (short && ok) shortGood++
             if (short && !ok && got.kind === 'route') shortWrong++
           }
+          if (item.started) opened.add(item.started)
           const target = got.kind === 'route' ? got.id : got.kind === 'new' ? item.started || '' : ''
           if (target) {
             sent.set(target, [...(sent.get(target) || []), item.t])
