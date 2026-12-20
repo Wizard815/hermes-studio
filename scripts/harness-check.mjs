@@ -436,12 +436,17 @@ for (const phrase of [
   }
 }
 
-for (const phrase of [
-  'https://download.ekkolearnai.com/latest',
-  'https://github.com/EKKOLearnAI/ekko-studio/releases/latest/download',
-]) {
-  if (!desktopUpdaterSource.includes(phrase)) {
-    fail(`desktop updater source must preserve the production primary and fallback feeds: ${phrase}`)
+// Wizard's fork: the app updates only from the fork's own releases
+// (docs/desktop-house.md). Never upstream Ekko's feeds, which ship stock Ekko.
+{
+  const houseRelease = await readText('packages/desktop/src/main/house-release.ts')
+  if (!desktopUpdaterSource.includes('HOUSE_UPDATE_FEED') || !houseRelease.includes("HOUSE_RELEASE_REPO = 'Wizard815/hermes-studio'")) {
+    fail('desktop updater source must use the fork feed from house-release.ts (docs/desktop-house.md)')
+  }
+  for (const upstream of ['download.ekkolearnai.com/latest', 'EKKOLearnAI/ekko-studio/releases/latest']) {
+    if (/const (PRIMARY|FALLBACK)_FEED = '[^']*/.exec(desktopUpdaterSource)?.[0].includes(upstream)) {
+      fail(`desktop updater must not update from upstream Ekko: ${upstream}`)
+    }
   }
 }
 
@@ -454,7 +459,9 @@ for (const phrase of [
   const publishBlock = /^publish:\n(?:[ \t]+.*\n)*/m.exec(builderConfig)?.[0] ?? ''
   const publishUrl = /^[ \t]+url:[ \t]*(\S+)[ \t]*$/m.exec(publishBlock)?.[1]
   if (!publishUrl) fail('packages/desktop/electron-builder.yml must declare the desktop publish url')
-  if (new URL(publishUrl).pathname.replace(/\/+$/, '') !== '/latest') {
+  // GitHub serves the latest release's assets at /releases/latest/download/<asset>.
+  const publishPath = new URL(publishUrl).pathname.replace(/\/+$/, '')
+  if (publishPath !== '/latest' && !/^\/[^/]+\/[^/]+\/releases\/latest\/download$/.test(publishPath)) {
     fail(`desktop publish url must point at the /latest directory so installer assets resolve under it: ${publishUrl}`)
   }
 }

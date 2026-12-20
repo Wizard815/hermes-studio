@@ -1,0 +1,229 @@
+name: Desktop (house builds)
+
+# Wizard's own desktop builds of Hermes Studio for Windows, macOS and Linux.
+# Every run makes a release `desktop-v<version>` (marked latest: the app's
+# updater reads releases/latest/download) and keeps the Hermes runtime for the
+# fork's hermes-agent main in the `hermes-<version>-runtime` release.
+# Upstream's desktop workflows still point at upstream Ekko; don't use them here.
+# macOS builds are ad-hoc signed only (no Apple account yet): first open needs
+# right-click > Open, or `xattr -dr com.apple.quarantine "/Applications/Ekko Studio.app"`.
+# Files are named Hermes-Studio-<version>-<arch>.<ext>; the app itself keeps upstream's name.
+
+on:
+  push:
+    branches: [main, claude/project-thread-1gxyy1]
+    paths:
+      - packages/desktop/**
+      - packages/server/**
+      - packages/client/**
+      - packages/shared/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/desktop-house.yml
+  workflow_dispatch:
+    inputs:
+      rebuild_runtime:
+        description: "Rebuild the Hermes runtime even if it matches hermes-agent main"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-house
+  cancel-in-progress: false
+
+env:
+  HERMES_SOURCE_REPOSITORY: https://github.com/Wizard815/hermes-agent.git
+  HERMES_SOURCE_REF: main
+  # The upstream Hermes release the fork's main is based on (its pyproject says 0.0.0).
+  HERMES_VERSION: "0.22.5"
+  NODE_VERSION: "24.22.1"
+
+jobs:
+  plan:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      runtime_tag: ${{ steps.plan.outputs.runtime_tag }}
+      hermes_commit: ${{ steps.plan.outputs.hermes_commit }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick version, tags and the hermes-agent commit
+        id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # No prerelease suffix: electron-updater would then look for <suffix>-*.yml.
+          # Upstream 0.8.40, run 7 -> 0.8.40007.
+          base="$(node -p "require('./packages/desktop/package.json').version")"
+          IFS=. read -r major minor patch <<< "${base%%-*}"
+          version="${major}.${minor}.$(( patch * 1000 + GITHUB_RUN_NUMBER ))"
+          commit="$(git ls-remote "$HERMES_SOURCE_REPOSITORY" "refs/heads/$HERMES_SOURCE_REF" | cut -f1)"
+          test -n "$commit"
+          runtime_tag="hermes-${HERMES_VERSION}-runtime"
+          {
+            echo "version=$version"
+            echo "tag=desktop-v$version"
+            echo "runtime_tag=$runtime_tag"
+            echo "hermes_commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+          gh release view "$runtime_tag" >/dev/null 2>&1 \
+            || gh release create "$runtime_tag" --prerelease --latest=false \
+                 --title "Hermes runtime ${HERMES_VERSION} (fork)" \
+                 --notes "Hermes runtime for the desktop app, built from Wizard815/hermes-agent main. Replaced when main moves."
+          gh release create "desktop-v$version" --draft --prerelease=false \
+            --target "$GITHUB_SHA" --title "Hermes Studio desktop $version" \
+            --notes "Desktop app built from ${GITHUB_REF_NAME} (${GITHUB_SHA}). Hermes Agent: Wizard815/hermes-agent@${commit}."
+
+  runtime:
+    name: Runtime (${{ matrix.label }})
+    needs: plan
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { label: Linux x64, runner: ubuntu-22.04, target_os: linux, target_arch: x64 }
+          - { label: Windows x64, runner: windows-latest, target_os: win32, target_arch: x64 }
+          - { label: macOS arm64, runner: macos-15, target_os: darwin, target_arch: arm64 }
+    env:
+      TARGET_OS: ${{ matrix.target_os }}
+      TARGET_ARCH: ${{ matrix.target_arch }}
+      HERMES_SOURCE_COMMIT: ${{ needs.plan.outputs.hermes_commit }}
+      RUNTIME_RELEASE_TAG: ${{ needs.plan.outputs.runtime_tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Is this runtime already built from the same commit?
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest="$(node packages/desktop/scripts/runtime-asset-name.mjs --manifest)"
+          echo "asset=$(node packages/desktop/scripts/runtime-asset-name.mjs)" >> "$GITHUB_OUTPUT"
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
+          have=""
+          if gh release download "$RUNTIME_RELEASE_TAG" --pattern "$manifest" --output current.json 2>/dev/null; then
+            have="$(node -p "(require('./current.json').hermesSource||{}).commit||''")"
+          fi
+          if [ "$have" = "$HERMES_SOURCE_COMMIT" ] && [ "${{ inputs.rebuild_runtime }}" != "true" ]; then
+            echo "missing=false" >> "$GITHUB_OUTPUT"
+            echo "Runtime already built from $have"
+          else
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.missing == 'true'
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: packages/desktop/package-lock.json
+      - uses: astral-sh/setup-uv@v3
+        if: steps.check.outputs.missing == 'true'
+      - name: Install desktop dependencies
+        if: steps.check.outputs.missing == 'true'
+        run: npm ci --prefix packages/desktop --no-audit --no-fund
+      - name: Prepare runtime (Python, Node, Git, the fork's Hermes)
+        if: steps.check.outputs.missing == 'true'
+        run: npm --prefix packages/desktop run prepare:runtime
+      - name: Package runtime
+        if: steps.check.outputs.missing == 'true'
+        run: npm --prefix packages/desktop run package:runtime
+      - name: Upload runtime
+        if: steps.check.outputs.missing == 'true'
+        shell: bash
+        run: |
+          cd packages/desktop/release/runtime
+          gh release upload "$RUNTIME_RELEASE_TAG" --clobber \
+            "${{ steps.check.outputs.asset }}" \
+            "${{ steps.check.outputs.asset }}.sha256" \
+            "${{ steps.check.outputs.manifest }}"
+
+  desktop:
+    name: Desktop (${{ matrix.label }})
+    needs: [plan, runtime]
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Linux x64
+            runner: ubuntu-22.04
+            target_os: linux
+            builder_args: --linux AppImage deb --x64 '-c.linux.artifactName=Hermes-Studio-${version}-${arch}.${ext}'
+            files: "*.AppImage *.deb latest-linux.yml"
+          - label: Windows x64
+            runner: windows-latest
+            target_os: win32
+            builder_args: --win nsis --x64 '-c.win.artifactName=Hermes-Studio-${version}-${arch}.${ext}'
+            files: "*.exe *.exe.blockmap latest.yml"
+          - label: macOS arm64
+            runner: macos-26
+            target_os: darwin
+            builder_args: --mac dmg zip --arm64 -c.mac.identity=- -c.mac.notarize=false -c.mac.hardenedRuntime=false '-c.mac.artifactName=Hermes-Studio-${version}-${arch}.${ext}'
+            files: "*.dmg *.zip *.zip.blockmap latest-mac.yml"
+    env:
+      RUNTIME_RELEASE_TAG: ${{ needs.plan.outputs.runtime_tag }}
+      HERMES_SOURCE_COMMIT: ${{ needs.plan.outputs.hermes_commit }}
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            packages/desktop/package-lock.json
+      - name: Install web UI dependencies
+        run: |
+          npm ci --ignore-scripts
+          npm rebuild node-pty
+      - name: Build web UI
+        run: npm run build
+      - name: Keep production web UI dependencies only
+        run: npm prune --omit=dev --no-audit --no-fund
+      - name: Verify image processing runtime
+        run: npm run verify:sharp-runtime
+      - name: Install desktop dependencies
+        run: npm ci --prefix packages/desktop --no-audit --no-fund
+      - name: Set the build version
+        shell: bash
+        run: npm --prefix packages/desktop version "${{ needs.plan.outputs.version }}" --no-git-tag-version --allow-same-version --ignore-scripts
+      - name: Write runtime release metadata
+        run: npm --prefix packages/desktop run write:runtime-release
+      - name: Build desktop app
+        shell: bash
+        run: |
+          if [ "${{ matrix.target_os }}" = "darwin" ]; then ulimit -n 10240 || true; fi
+          npm --prefix packages/desktop run dist -- ${{ matrix.builder_args }} --publish never
+      - name: Upload to the release
+        shell: bash
+        run: |
+          cd packages/desktop/release
+          ls -la
+          shopt -s nullglob
+          files=(${{ matrix.files }})
+          test "${#files[@]}" -gt 0
+          gh release upload "${{ needs.plan.outputs.tag }}" --clobber "${files[@]}"
+
+  publish:
+    needs: [plan, desktop]
+    runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the version list and publish the release as latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '{"schema":1,"hermes":["%s"]}\n' "$HERMES_VERSION" > versions.json
+          gh release upload "${{ needs.plan.outputs.tag }}" --clobber versions.json
+          gh release edit "${{ needs.plan.outputs.tag }}" --draft=false --latest

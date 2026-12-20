@@ -70,6 +70,20 @@ import { configureDesktopIdentity } from './desktop-identity'
 import { migrateWindowsLoginItem } from './login-item-migration'
 import { getOpenAtLogin as readOpenAtLogin, setOpenAtLogin as writeOpenAtLogin, refreshLinuxLoginItem } from './login-item-settings'
 import { PROVIDER_IMPORT_SCHEME, providerImportPayload, providerImportFromArgs, providerImportTarget } from './provider-import'
+import { WorkshopNode } from './workshop-node'
+import { WorkshopNodeWindow, electronKeyBox } from './workshop-node-window'
+
+// The Workshop node switch (tray → Workshop node…). Created on first use so
+// the IPC handlers exist only once and Docker is never called at startup.
+let workshopNodeWindow: WorkshopNodeWindow | null = null
+function openWorkshopNodeWindow(): void {
+  if (!workshopNodeWindow) {
+    workshopNodeWindow = new WorkshopNodeWindow(
+      new WorkshopNode(join(webUiHome(), 'desktop-workshop-node.json'), electronKeyBox),
+    )
+  }
+  workshopNodeWindow.open()
+}
 
 configureDesktopIdentity(app)
 const PORT = process.env.HERMES_DESKTOP_PORT === '0' ? 0 : Number(process.env.HERMES_DESKTOP_PORT) || 8748
@@ -551,6 +565,11 @@ function updateTrayMenu() {
           dialog.showErrorBox('Ekko Studio', t('desktop.switchDeviceFailed'))
         }
       },
+    },
+    {
+      label: t('tray.workshopNode'),
+      enabled: !process.env[DEVICE_INSTANCE_ENV],
+      click: () => openWorkshopNodeWindow(),
     },
     {
       label: t('tray.openAtLogin'),

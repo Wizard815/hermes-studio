@@ -13,7 +13,7 @@ directories:
 
 publish:
   provider: generic
-  url: https://download.ekkolearnai.com/latest
+  url: https://github.com/Wizard815/hermes-studio/releases/latest/download
 
 # Don't auto-prune our root node_modules; we curate `files` and `extraResources` ourselves.
 buildDependenciesFromSource: false
