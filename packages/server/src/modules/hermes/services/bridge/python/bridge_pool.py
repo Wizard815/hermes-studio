@@ -47,6 +47,7 @@ from bridge_runtime import (
     _tool_load_info,
     _tool_names_from_definitions,
     _tool_search_setting,
+    _getmytools_setting,
 )
 
 CLARIFY_TIMEOUT_SECONDS = 300
@@ -261,13 +262,14 @@ class AgentPool:
             return True
 
     def _tool_search_changed(self, session: AgentSession) -> bool:
-        """Studio's tool search switch changed config.yaml: rebuild this idle chat's tools."""
+        """Studio's tool search or getmytools switch changed config.yaml: rebuild this idle chat's tools."""
         try:
             with _profile_env(session.config.get("profile")):
-                current = _tool_search_setting(_load_cfg())
+                cfg = _load_cfg()
+                current, gmt = _tool_search_setting(cfg), _getmytools_setting(cfg)
         except Exception:
             return False
-        return session.config.get("tool_search", current) != current
+        return session.config.get("tool_search", current) != current or session.config.get("getmytools", gmt) != gmt
 
     def _repin_session_tools(self, agent: Any) -> None:
         """Hermes pins a conversation's tools (and keeps a pinned tool_search bridge) for the
@@ -716,6 +718,7 @@ class AgentPool:
                         "active_mcp_tool_count": len(mcp_tool_names),
                         "mcp_generation": self._mcp_generation,
                         "tool_search": _tool_search_setting(cfg),
+                        "getmytools": _getmytools_setting(cfg),
                         "db_error": self._db.error,
                         # This is an Agent-session policy, not a per-turn flag.
                         # Callers select it when the cached AIAgent is created.
@@ -732,6 +735,7 @@ class AgentPool:
                         "api_mode": session.config["api_mode"],
                         "mcp_generation": self._mcp_generation,
                         "tool_search": session.config["tool_search"],
+                        "getmytools": session.config.get("getmytools", "off"),
                         "mcp_tool_count": len(discovered_mcp_tools),
                         "active_mcp_tool_count": len(mcp_tool_names),
                         "mcp_restore_history": True,

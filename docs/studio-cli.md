@@ -357,6 +357,10 @@ default. Try bash-only with bigger models.
 
 If `studio-batch` is on the PATH the prompt mentions it.
 
+## getmytools (house tools behind a picker)
+
+`/getmytools` turns it on or off; `/getmytools settings` opens its page. When on, the MCP servers' tools leave the model's list and the model asks `get_tool` for the one to three it needs (`use_tool`, `put_back`). See [getmytools.md](getmytools.md).
+
 ## Keys (tokens and passwords)
 
 `studio-cli key add HA_TOKEN` saves a key, typed hidden and sealed in

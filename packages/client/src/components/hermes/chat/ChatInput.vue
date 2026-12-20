@@ -17,6 +17,7 @@ import { fetchSkills, type SkillCategory, type SkillInfo } from '@/api/hermes/sk
 import { deleteSkillBundleApi, fetchSkillBundles, type SkillBundleInfo } from '@/api/hermes/skill-bundles'
 import { NSpin, NButton, NTooltip, NModal, NInputNumber, NPopover, NSlider, NDropdown, useDialog, useMessage, type DropdownOption } from 'naive-ui'
 import { computed, ref, nextTick, onMounted, onUnmounted, watch, h } from 'vue'
+import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useToolTraceVisibility } from '@/composables/useToolTraceVisibility'
 import { extractClipboardFiles } from '@/utils/clipboard-files'
@@ -38,6 +39,7 @@ import { isEmojiToggleCommand, replyStyle, setReplyStyle, toggleEmojiReplies } f
 import { REPLY_STYLES, normalizeReplyStyle } from '../../../../../shared/reply-style'
 
 const chatStore = useChatStore()
+const router = useRouter()
 const appStore = useAppStore()
 const profilesStore = useProfilesStore()
 const settingsStore = useSettingsStore()
@@ -409,6 +411,8 @@ const filteredBridgeCommands = computed(() => {
         { key: 'command:limits', name: 'limits', args: '', description: t('runLimits.slashCommand') },
         // "/ctx": save or load this chat's context by name through Argos (docs/saved-context.md); coding agents run their own models.
         ...(isCodingAgentSession.value ? [] : [{ key: 'command:ctx', name: 'ctx', args: 'save NAME', description: t('runLimits.ctxSlashCommand') }]),
+        // "/getmytools": the profile's tool picker switch for Hermes chats (docs/getmytools.md).
+        ...(isBridgeSession.value ? [{ key: 'command:getmytools', name: 'getmytools', args: 'on|off|settings', description: t('getMyTools.slashCommand') }] : []),
       ]
   const withLimits = [...agentCommands, ...limitsCommand]
   const commands = herdrCommandAvailable.value
@@ -1170,6 +1174,12 @@ async function handleSend() {
   // `/studio` too: return this elevated chat to Studio (its herdr space closes).
   if (attachments.value.length === 0 && isStudioSessionCommand(text) && studioCommandAvailable.value) {
     await returnComposerChatToStudio()
+    return
+  }
+  // `/getmytools settings` opens Settings → Tools; the other /getmytools words go to Studio.
+  if (isBridgeSession.value && attachments.value.length === 0 && /^\/getmytools\s+(settings|setup)$/i.test(text)) {
+    inputText.value = ''
+    void router.push({ name: 'hermes.configSettings', query: { tab: 'tools' } })
     return
   }
   if (isBridgeSession.value && text === '/skill' && attachments.value.length === 0) {

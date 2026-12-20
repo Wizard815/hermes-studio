@@ -407,6 +407,14 @@ _TOOL_SEARCH_BRIDGE_NAMES = frozenset({"tool_search", "tool_describe", "tool_cal
 _DEFERRED_COUNT_RE = re.compile(r"Search (\d+) additional tools")
 
 
+def _getmytools_setting(cfg: Any) -> str:
+    """config.yaml `tools.getmytools.enabled` as on / off (Studio's getmytools switch, docs/getmytools.md)."""
+    tools_cfg = cfg.get("tools") if isinstance(cfg, dict) else None
+    raw = tools_cfg.get("getmytools") if isinstance(tools_cfg, dict) else None
+    value = str(raw.get("enabled", "off") if isinstance(raw, dict) else "off").strip().lower()
+    return "on" if value in ("on", "true", "1", "yes") else "off"
+
+
 def _tool_search_setting(cfg: Any) -> str:
     """config.yaml `tools.tool_search.enabled` as auto / on / off (Hermes's own reading of it)."""
     tools_cfg = cfg.get("tools") if isinstance(cfg, dict) else None

@@ -47,3 +47,29 @@ export function bashHelpOn(settings: BashHelpSettings, profile: string): boolean
   if (!settings.allowed) return false
   return Object.prototype.hasOwnProperty.call(settings.profiles, profile) ? settings.profiles[profile] : settings.enabled
 }
+
+/** getmytools for a profile: config.yaml `tools.getmytools` (docs/getmytools.md). */
+export interface GetMyToolsSettings {
+  enabled: boolean
+  model: string
+  max: number
+}
+
+export async function fetchGetMyTools(profile?: string): Promise<GetMyToolsSettings> {
+  const result = await request<{ tools?: { getmytools?: Record<string, unknown> } }>('/api/hermes/config?section=tools', { headers: profileHeaders(profile) })
+  const raw = result?.tools?.getmytools || {}
+  const max = Number.parseInt(String(raw.max ?? 3), 10)
+  return {
+    enabled: raw.enabled === true || ['on', 'true', '1', 'yes'].includes(String(raw.enabled ?? 'off').toLowerCase()),
+    model: typeof raw.model === 'string' ? raw.model : '',
+    max: Number.isFinite(max) ? Math.max(1, Math.min(5, max)) : 3,
+  }
+}
+
+export async function saveGetMyTools(settings: GetMyToolsSettings, profile?: string): Promise<void> {
+  await request('/api/hermes/config', {
+    method: 'PUT',
+    headers: profileHeaders(profile),
+    body: JSON.stringify({ section: 'tools', values: { getmytools: { enabled: settings.enabled ? 'on' : 'off', model: settings.model.trim(), max: settings.max } } }),
+  })
+}
