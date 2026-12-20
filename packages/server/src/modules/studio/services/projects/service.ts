@@ -44,7 +44,7 @@ import {
 } from './store'
 import { forgeConfig, onForge } from '../forge'
 import { PrStatusReader, type PrResult } from './pr-status'
-import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick } from './lite'
+import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick } from './lite'
 import { readCoordination, setOverallSession } from './coordination'
 
 /** What Prompt Shield does with the person's own marked message: hold (default) or mark (route by words only). */
@@ -1218,8 +1218,14 @@ export class ProjectService {
     return await this.argosBusy(project) ? 'lite' : 'full'
   }
 
-  private async liteLog(projectId: string, text: string): Promise<void> {
-    const entry = { at: this.now(), text: clean(text, 400) }
+  /** The thread Lite last sent a message to or started, for the ranker cop's follow-ups. */
+  private liteLast(project: Project): LiteLast | null {
+    const entry = [...(project.liteLog || [])].reverse().find(item => item.thread)
+    return entry?.thread ? { id: entry.thread, at: entry.at } : null
+  }
+
+  private async liteLog(projectId: string, text: string, thread = ''): Promise<void> {
+    const entry = { at: this.now(), text: clean(text, 400), ...(thread ? { thread } : {}) }
     await this.store.update(projectId, current => ({ ...current, liteLog: [...(current.liteLog || []), entry].slice(-LITE_LOG_MAX) })).catch(() => null)
   }
 
@@ -1434,7 +1440,10 @@ export class ProjectService {
       const model = String(project.liteModel || (env ?? process.env).STUDIO_LITE_MODEL || '').trim()
       // Other chats only for the person's own messages: an app or a thread never picks a chat.
       const chats = this.closestChats(text, myChats)
-      const move = await copWithModel(text, docs, model, env ?? process.env, fetcher ?? fetch, chats, presorted)
+      const ranker = isRankerCop(model)
+      const move = ranker
+        ? await copWithRanker(text, docs, env ?? process.env, fetcher ?? fetch, this.liteLast(project), this.now())
+        : await copWithModel(text, docs, model, env ?? process.env, fetcher ?? fetch, chats, presorted)
       if (!move) return act((await decide(text, docs, { noModel: true, env, fetcher })).choice, 'simple')
       // The model's sentence only where it can't mislead: never next to an action Studio reports.
       const add = (base: string) => base
@@ -1442,7 +1451,8 @@ export class ProjectService {
         case 'send': return reply(add(await this.liteSend(project, view.threads.find(thread => thread.id === move.id)!, text, from, 'lite')))
         case 'start': {
           // New work the cop saw, but chat or a question is not worth a coding agent.
-          if (!looksLikeWork(text)) return act({ kind: 'none' }, 'lite')
+          // The ranker cop already checked the words in code.
+          if (!ranker && !looksLikeWork(text)) return act({ kind: 'none' }, 'lite')
           return reply(add(await this.liteStart(project, text, from, 'lite', move.title)))
         }
         case 'ask': return move.ids?.length ? act({ kind: 'unsure', ids: move.ids }, 'lite') : reply(move.say || 'Which thread is that for? Start it with `@<thread>`, or `new: …` for a new thread.')
@@ -1493,7 +1503,7 @@ export class ProjectService {
     } catch (error) {
       return `Could not reach “${thread.title}”: ${error instanceof Error ? error.message : String(error)}`
     }
-    await this.liteLog(project.id, `${by === 'lite' ? 'Lite' : 'Simple'} sent the person's message to ${thread.id} (${thread.title}): ${text.slice(0, 160)}`)
+    await this.liteLog(project.id, `${by === 'lite' ? 'Lite' : 'Simple'} sent the person's message to ${thread.id} (${thread.title}): ${text.slice(0, 160)}`, thread.id)
     return `Sent to “${thread.title}” (${thread.id}).${by === 'lite' ? ' (Lite)' : ''}`
   }
 
@@ -1501,7 +1511,7 @@ export class ProjectService {
     const brief = from === 'person' ? text : `${text}\n\n(Sent by the person through ${from}.)`
     try {
       const thread = await this.startThread(project.id, { title: title || liteTitle(text.replace(NEW_PHRASE, '') || text), brief })
-      await this.liteLog(project.id, `${by === 'lite' ? 'Lite' : 'Simple'} started thread ${thread.id} (${thread.title}) on ${thread.agent} from the person's message.`)
+      await this.liteLog(project.id, `${by === 'lite' ? 'Lite' : 'Simple'} started thread ${thread.id} (${thread.title}) on ${thread.agent} from the person's message.`, thread.id)
       return `Started a new thread “${thread.title}” (${thread.id}) on ${thread.agent}. It reports back here when it finishes or needs you.`
     } catch (error) {
       return `Could not start a thread: ${error instanceof Error ? error.message : String(error)}`

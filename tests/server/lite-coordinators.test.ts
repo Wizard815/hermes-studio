@@ -24,7 +24,7 @@ vi.mock('../../packages/server/src/modules/studio/public/sessions', () => ({
 
 import { ProjectStore } from '../../packages/server/src/modules/studio/services/projects/store'
 import { ProjectService, projectContextBlock, type ProjectRuntime } from '../../packages/server/src/modules/studio/services/projects/service'
-import { autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words } from '../../packages/server/src/modules/studio/services/projects/lite'
+import { autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words } from '../../packages/server/src/modules/studio/services/projects/lite'
 import { readCoordination, requireBoards, saveCoordination, setCoordinationPath } from '../../packages/server/src/modules/studio/services/projects/coordination'
 
 function fakeRuntime() {
@@ -545,5 +545,62 @@ describe('TestLite_decisionModel', () => {
     status = { queue: [{ model: 'x' }] }
     expect(await svc.liteTurn(project.coordinatorSessionId, 'the multiplexer upgrade, any news')).toContain(`(${herdr.id}). (Lite)`)
     expect(model.calls).toHaveLength(2) // the cop sorts it, then the number router picks the thread
+  })
+})
+
+describe('TestLite_rankerCop', () => {
+  const docs = [
+    { id: 'a', title: 'Build Workshop test containers', text: 'throwaway jobs and workspaces, a queue of runs' },
+    { id: 'b', title: 'Fix the Safari login test', text: 'login flakes on Safari' },
+  ]
+  const rules = rankerCopRules({})
+  const at = (a: number, b: number) => [{ id: 'a', score: a }, { id: 'b', score: b }].sort((x, y) => y.score - x.score)
+  const now = 1_000_000_000
+
+  it('sends a clear winner, asks when two fit, hands questions that fit nothing to Full and starts new work', () => {
+    expect(rankerMove('the workshop queue drops runs', docs, at(0.9, 0.1), rules)).toEqual({ move: 'send', id: 'a', say: '' })
+    expect(rankerMove('the test runs flake', docs, at(0.7, 0.6), rules)).toMatchObject({ move: 'ask', ids: ['a', 'b'] })
+    expect(rankerMove('what model would you pick for a phone?', docs, at(0.02, 0.01), rules)).toEqual({ move: 'full', say: '' })
+    expect(rankerMove('build a cloudflare tunnel dashboard that lists every app and its route', docs, at(0.03, 0.01), rules)).toMatchObject({ move: 'start' })
+    expect(rankerMove('hmm ok', docs, at(0.03, 0.01), rules)).toEqual({ move: 'ask', say: '' })
+    expect(rankerMove('?', docs, at(0.03, 0.01), rules)).toEqual({ move: 'status', say: '' })
+  })
+
+  it('a quick follow-up goes where the last message went, unless another thread clearly fits', () => {
+    const last = { id: 'a', at: now - 60_000 }
+    expect(rankerMove('like in queue but not sent?', docs, at(0.05, 0.2), rules, last, now)).toEqual({ move: 'send', id: 'a', say: '' })
+    expect(rankerMove('sure, go with the second one', docs, at(0.01, 0.02), rules, { id: 'a', at: now - 2 * 3600_000 }, now)).toEqual({ move: 'send', id: 'a', say: '' })
+    expect(rankerMove('the safari login test is red again', docs, at(0.01, 0.95), rules, last, now)).toEqual({ move: 'send', id: 'b', say: '' })
+    // Too late for a follow-up, and a thread that is gone never gets one.
+    expect(rankerMove('like in queue but not sent?', docs, at(0.05, 0.02), rules, { id: 'a', at: now - 3600_000 }, now)).not.toMatchObject({ move: 'send', id: 'a' })
+    expect(rankerMove('like that?', docs, at(0.01, 0.02), rules, { id: 'gone', at: now - 1000 }, now)).not.toMatchObject({ move: 'send' })
+  })
+
+  it('reads the thresholds from env and is null when the ranker does not answer', async () => {
+    expect(rankerCopRules({ STUDIO_LITE_RANKER_SURE: '0.8', STUDIO_LITE_RANKER_MIN: '0.2', STUDIO_LITE_RANKER_MARGIN: '3' })).toEqual({ sure: 0.8, fit: 0.2, margin: 3 })
+    const broken = (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch
+    expect(await copWithRanker('the workshop queue', docs, { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_RANKER_MODEL: 'rr' }, broken)).toBeNull()
+    expect(await copWithRanker('the workshop queue', docs, {}, broken)).toBeNull()
+  })
+
+  it('a project with Lite model "ranker" routes with the ranker only, follow-ups included', async () => {
+    const fake = fakeRuntime()
+    const calls: any[] = []
+    const fetcher = (async (url: string, init: any) => {
+      const body = JSON.parse(init.body)
+      calls.push({ url, body })
+      const scores = body.documents.map((doc: string) => (/workshop/i.test(doc) && /workshop/i.test(body.query) ? 0.9 : 0.02))
+      return new Response(JSON.stringify({ results: scores.map((relevance_score: number, index: number) => ({ index, relevance_score })) }), { status: 200 })
+    }) as unknown as typeof fetch
+    const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_MODEL: 'gemma-e2b', STUDIO_LITE_RANKER_MODEL: 'rr' }, fetcher)
+    const project = await svc.create({ name: 'Ranker', folder: '/srv/ranker', coordinatorMode: 'lite', liteModel: 'ranker' })
+    const workshop = await svc.startThread(project.id, { brief: 'Build Workshop test containers' })
+    await svc.startThread(project.id, { brief: 'Fix the Safari login test' })
+    expect(await svc.liteTurn(project.coordinatorSessionId, 'do workshop jobs have a way to be scheduled but paused')).toContain(`(${workshop.id}). (Lite)`)
+    expect(await svc.liteTurn(project.coordinatorSessionId, 'like in queue but not sent?')).toContain(`(${workshop.id}). (Lite)`)
+    // Only the ranker was asked: no chat model call.
+    expect(calls.every(call => call.url.endsWith('/rerank'))).toBe(true)
+    const started = await svc.liteTurn(project.coordinatorSessionId, 'set up a cloudflare tunnel dashboard that lists every app and its route')
+    expect(started).toContain('Started a new thread')
   })
 })

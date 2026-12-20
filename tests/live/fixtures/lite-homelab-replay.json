@@ -1,0 +1,1655 @@
+{
+ "note": "Replay of real HomeLab-Projects coordinator traffic (Nov 25 - Dec 19 2026). want: route (thread), new, full (answer it), status, none. Thread text = the message that started it; later messages are added during the replay. Threads started outside the sampled days got a one-line brief written from the project notes (brief_from: notes).",
+ "threads": [
+  {
+   "id": "t1",
+   "title": "Map how the homelab repos connect",
+   "created": "2026-11-25T15:11",
+   "resolved": "2026-11-26T02:16",
+   "text": [
+    "Map how all the homelab repos and containers connect."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t2",
+   "title": "Route every model call through Argos",
+   "created": "2026-11-25T15:17",
+   "resolved": "2026-11-25T15:33",
+   "text": []
+  },
+  {
+   "id": "t3",
+   "title": "Persist Argos call captures",
+   "created": "2026-11-25T15:18",
+   "resolved": "2026-11-26T02:16",
+   "text": [
+    "Argos saves every model call to a durable store."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t4",
+   "title": "Build Overseer as the homelab's memory",
+   "created": "2026-11-25T15:18",
+   "resolved": "2026-11-26T02:16",
+   "text": [
+    "Overseer: Postgres and pgvector memory, collectors, training data export with privacy filter."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t5",
+   "title": "Finish Omi conversion audit",
+   "created": "2026-11-25T15:18",
+   "resolved": "2026-12-03T03:44",
+   "text": [
+    "omi-local self-hosting audit: signed recording links, login lockout, Argos."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t6",
+   "title": "Connect Omi to the homelab suite",
+   "created": "2026-11-25T17:14",
+   "resolved": "2026-11-26T03:17",
+   "text": [
+    "also make another thread for connecting OMI to my full homelab suite like pondering orb and stuff. also for OMI what about phone widgets? like lil info blocks to show stuff? same for allglance? does glance/caldav have a app or just use OMI as a base?"
+   ]
+  },
+  {
+   "id": "t7",
+   "title": "Simplify the Studio chat page",
+   "created": "2026-11-25T19:46",
+   "resolved": "2026-12-04T23:12",
+   "text": [
+    "set up a new thread to research herder and claude projects. they feel the same. I want a claude like chat (like my hermes studio) but with the projects. lets do the same thing?? hermes chats are just normal chats but we can do a prjects section and that is just herder under the hood"
+   ]
+  },
+  {
+   "id": "t8",
+   "title": "Turn the projects PDF into a build plan",
+   "created": "2026-11-25T19:58",
+   "resolved": "2026-11-26T02:16",
+   "text": [
+    "make another sub agent to scan the pdf and write how it is done and the code to do it and how to use herder or any other app online as a base or make it from scratch."
+   ]
+  },
+  {
+   "id": "t9",
+   "title": "Separate family data across FAITH, wiki and ALLGlance",
+   "created": "2026-11-25T20:20",
+   "resolved": "2026-12-02T20:46",
+   "text": [
+    "Personal, family and group data split across the wiki, FAITH and ALLGlance."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t10",
+   "title": "Audit public repos for leaked secrets",
+   "created": "2026-11-26T02:07",
+   "resolved": "2026-12-03T03:44",
+   "text": [
+    "Scan every repo for leaked keys, tokens and personal details."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t11",
+   "title": "Track Overseer training data readiness",
+   "created": "2026-11-26T14:06",
+   "resolved": "2026-11-26T23:19",
+   "text": []
+  },
+  {
+   "id": "t12",
+   "title": "Plan family projects for FAITH and DASH",
+   "created": "2026-11-26T16:31",
+   "resolved": "2026-12-04T23:22",
+   "text": [
+    "Per-person and Family projects in FAITH, handoffs, DASH projects screen."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t13",
+   "title": "Choose a local LLM trading setup",
+   "created": "2026-11-26T23:37",
+   "resolved": "2026-12-04T00:05",
+   "text": [
+    "LLM stock trader plan: Coinpile trades, Orb scores, a ranker."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t14",
+   "title": "Design Atlas truck homelab",
+   "created": "2026-11-26T23:42",
+   "resolved": "2026-12-11T00:33",
+   "text": [
+    "Atlas truck system: Pi brain, ESP32 supervisor, OBD2, 4G modem, sensors, overland links home."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t15",
+   "title": "Add catalogs and tools to Hermes",
+   "created": "2026-11-27T00:26",
+   "resolved": "2026-11-27T05:20",
+   "text": []
+  },
+  {
+   "id": "t16",
+   "title": "Let the chat model drive the browser",
+   "created": "2026-11-27T00:26",
+   "resolved": "2026-11-27T05:33",
+   "text": []
+  },
+  {
+   "id": "t17",
+   "title": "Add self-hosted Git to the homelab",
+   "created": "2026-11-27T00:27",
+   "resolved": "2026-12-05T03:41",
+   "text": [
+    "Forgejo on Unraid as a private git forge, runners, mirrors of the repos."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t18",
+   "title": "Find Hermes plugins worth turning on",
+   "created": "2026-11-27T04:18",
+   "resolved": "2026-12-04T05:36",
+   "text": [
+    "Audit Hermes plugins and add-ons worth enabling."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t19",
+   "title": "Add mods to DASH, starting with Atlas",
+   "created": "2026-11-27T04:44",
+   "resolved": "2026-12-04T23:14",
+   "text": [
+    "D.A.S.H mod system with the Atlas truck mod, phone app and SD file share. Power, lights, cams, mesh screens."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t20",
+   "title": "Speed up Hermes Studio and its browser",
+   "created": "2026-11-27T05:00",
+   "resolved": "2026-11-27T23:27",
+   "text": []
+  },
+  {
+   "id": "t21",
+   "title": "Audit all repos for security holes",
+   "created": "2026-11-27T17:01",
+   "resolved": "2026-11-27T22:43",
+   "text": []
+  },
+  {
+   "id": "t22",
+   "title": "Connect Immich and home apps to FAITH",
+   "created": "2026-11-27T17:02",
+   "resolved": "2026-12-05T01:12",
+   "text": [
+    "FAITH connectors for Immich photos and other home apps."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t23",
+   "title": "Write Unraid setup prompts",
+   "created": "2026-11-27T17:11",
+   "resolved": "2026-12-05T01:12",
+   "text": [
+    "Prompts to paste on Unraid to set up the apps."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t24",
+   "title": "Build Unmanic plugin to find and fix broken media",
+   "created": "2026-11-27T19:31",
+   "resolved": "2026-12-04T21:56",
+   "text": [
+    "Unmanic plugin media_doctor that finds and repairs broken media files."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t25",
+   "title": "Fix Argos GPU memory and add system monitor",
+   "created": "2026-11-27T19:46",
+   "resolved": "2026-12-05T01:12",
+   "text": [
+    "Argos GPU memory fixes and a system monitor page for ROCm and NVIDIA."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t26",
+   "title": "Build T.I.T.A.N homelab status and help desk",
+   "created": "2026-11-27T22:12",
+   "resolved": "2026-12-05T06:32",
+   "text": [
+    "T.I.T.A.N status board and safe-fix help desk for friends and family, own login."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t27",
+   "title": "Set up dual-audio anime in the arr stack",
+   "created": "2026-11-27T22:19",
+   "resolved": "2026-12-05T06:32",
+   "text": [
+    "Dual-audio anime with English subs in Sonarr and Plex."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t28",
+   "title": "Build desktop and Android apps for Orb",
+   "created": "2026-11-27T23:34",
+   "resolved": "2026-12-05T01:12",
+   "text": [
+    "Pondering Orb desktop (Electron) and Android (Kotlin, widgets) apps."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t29",
+   "title": "Let FAITH use Homebox inventory",
+   "created": "2026-11-28T01:39",
+   "resolved": "2026-12-05T03:41",
+   "text": [
+    "Homebox house inventory as FAITH tools."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t30",
+   "title": "Plan PolyForm Shield licensing across repos",
+   "created": "2026-11-28T02:08",
+   "resolved": "2026-12-05T03:41",
+   "text": [
+    "Relicense the repos to PolyForm Shield."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t31",
+   "title": "Add SwarmVault graph to the LLM wiki",
+   "created": "2026-11-28T02:18",
+   "resolved": "2026-12-05T06:32",
+   "text": [
+    "Study SwarmVault for a knowledge graph in the Obsidian LLM wiki and its MCP bridge."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t32",
+   "title": "Build B.M.O Godot test dashboard",
+   "created": "2026-11-28T02:58",
+   "resolved": "2026-12-05T06:32",
+   "text": [
+    "B.M.O Godot test lab: throwaway run containers, Godot MCP Runtime, dashboard."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t33",
+   "title": "Build A.U.T.O system auditor",
+   "created": "2026-11-28T03:51",
+   "resolved": "2026-12-05T06:32",
+   "text": [
+    "A.U.T.O hub and agents that audit every machine, with a USB live stick and Wizard's Yes for fixes."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t34",
+   "title": "Plan Overseer long-term storage and training timeline",
+   "created": "2026-11-28T03:51",
+   "resolved": "2026-12-05T06:32",
+   "text": [
+    "Overseer long-term storage, training timeline and telemetry rollup."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t35",
+   "title": "Show commits with summaries in Studio Projects",
+   "created": "2026-11-28T05:13",
+   "resolved": "2026-12-05T06:32",
+   "text": [
+    "Project board cards list their commits with short summaries."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t36",
+   "title": "Speed up Argos database performance",
+   "created": "2026-11-29T04:39",
+   "resolved": "2026-12-06T06:51",
+   "text": [
+    "audit argos and see how to optimize how it works iwth db and underhoos performance. argos-postgres is at about 97% CPU. check argos db? shouldnt be like that"
+   ]
+  },
+  {
+   "id": "t37",
+   "title": "Check Alexandria's main language",
+   "created": "2026-11-30T14:03",
+   "resolved": "2026-11-30T14:06",
+   "text": [
+    "What main code type is Alexandria"
+   ]
+  },
+  {
+   "id": "t38",
+   "title": "Find model helper tools in my repos",
+   "created": "2026-11-30T17:46",
+   "resolved": "2026-11-30T17:48",
+   "text": [
+    "https://github.com/juliusbrussee/caveman + https://github.com/microsoft/markitdown"
+   ]
+  },
+  {
+   "id": "t39",
+   "title": "Choose models for FAITH, TITAN and DASH",
+   "created": "2026-11-30T17:57",
+   "resolved": "2026-12-07T21:12",
+   "text": [
+    "Also see for MAIN faith models or titan or dash of what model would work best like a MUSE model as they are ment to be assisstant models and family models type thing. or like a coding tiel model or a standard gemma 26b a4b? like what would be the best standard model to put into mainly FAITH"
+   ]
+  },
+  {
+   "id": "t40",
+   "title": "Build lean phone agent mode for small models",
+   "created": "2026-11-30T17:58",
+   "resolved": "2026-12-13T23:13",
+   "text": [
+    "just build it for the smaller type models so when running a locla phone models its running for somthing build of that size and not overloading with like tools and such"
+   ]
+  },
+  {
+   "id": "t41",
+   "title": "Test plan for new Hermes Studio machine",
+   "created": "2026-11-30T21:34",
+   "resolved": "2026-12-08T01:18",
+   "text": [
+    "setting up my main hermes-studio machines tonight to work along my unraid. what whouls i focus on testing with it? its replacing the hermes-INTEL-NUC"
+   ]
+  },
+  {
+   "id": "t42",
+   "title": "Check if Studio can drive a remote Hermes agent",
+   "created": "2026-12-02T20:43",
+   "resolved": "2026-12-10T00:10",
+   "text": [
+    "Can Hermes Studio on one box drive a Hermes agent on another machine."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t43",
+   "title": "Link a second GPU machine to Argos",
+   "created": "2026-12-03T01:06",
+   "resolved": "2026-12-10T03:37",
+   "text": [
+    "argos-node lets one Argos use a second PC's GPUs."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t44",
+   "title": "Add a kill switch and caller log to Argos",
+   "created": "2026-12-03T01:30",
+   "resolved": "2026-12-10T03:37",
+   "text": [
+    "Argos sidebar serving switch, a Callers log page, endpoint, machine and GPU node switches."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t45",
+   "title": "Add L.I.N.K to the LLM stack",
+   "created": "2026-12-03T01:49",
+   "resolved": "2026-12-03T01:58",
+   "text": []
+  },
+  {
+   "id": "t46",
+   "title": "Build C.E.N.T.E.R wiki hub",
+   "created": "2026-12-03T01:52",
+   "resolved": "2026-12-10T03:37",
+   "text": [
+    "C.E.N.T.E.R public central wiki that explains how all the repos connect."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t47",
+   "title": "Add model-call off switches to every app",
+   "created": "2026-12-03T01:57",
+   "resolved": "2026-12-10T03:37",
+   "text": [
+    "A Model calls off switch in every app (same API, UI and env)."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t48",
+   "title": "Let any AI use Atlas via MCP",
+   "created": "2026-12-03T03:31",
+   "resolved": "2026-12-10T06:48",
+   "text": [
+    "Atlas truckd MCP endpoint so any AI can use the truck, with safety rules."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t49",
+   "title": "Fold helper containers into one per app",
+   "created": "2026-12-03T04:08",
+   "resolved": "2026-12-04T23:15",
+   "text": []
+  },
+  {
+   "id": "t50",
+   "title": "Add an overview home page to A.U.T.O",
+   "created": "2026-12-03T04:26",
+   "resolved": "2026-12-10T06:48",
+   "text": [
+    "A.U.T.O hub overview page: machines, findings and fixes waiting at a glance."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t51",
+   "title": "Fix FAITH remembering things",
+   "created": "2026-12-03T15:45",
+   "resolved": "2026-12-03T15:54",
+   "text": []
+  },
+  {
+   "id": "t52",
+   "title": "Loosen T.I.T.A.N safety check for friends",
+   "created": "2026-12-03T15:45",
+   "resolved": "2026-12-03T15:51",
+   "text": []
+  },
+  {
+   "id": "t53",
+   "title": "Demo C.E.N.T.E.R on a two-machine homelab",
+   "created": "2026-12-03T21:46",
+   "resolved": "2026-12-11T04:43",
+   "text": [
+    "labs hive: two machines, every app plus A.U.T.O, rounds of random trouble."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t54",
+   "title": "Plan an image generation stack with ComfyUI",
+   "created": "2026-12-04T14:20",
+   "resolved": "2026-12-11T16:33",
+   "text": [
+    "Plan ComfyUI image generation behind Argos."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t55",
+   "title": "Group Argos models by server and family",
+   "created": "2026-12-04T22:02",
+   "resolved": "2026-12-14T03:49",
+   "text": [
+    "/v1/models grouped by server and family folders, preset names only, pickers in Odysseus and Studio."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t56",
+   "title": "Schedule Overseer embeddings daily",
+   "created": "2026-12-04T22:12",
+   "resolved": "2026-12-04T22:34",
+   "text": []
+  },
+  {
+   "id": "t57",
+   "title": "Add Checkmk-style checks to T.I.T.A.N and Overseer",
+   "created": "2026-12-04T22:57",
+   "resolved": "2026-12-12T00:03",
+   "text": [
+    "Deep checks for Home Assistant, the house, Plex and the Hermes box in T.I.T.A.N, plus an Overseer checks collector."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t58",
+   "title": "Build a shared run gateway for A.U.T.O, T.I.T.A.N and Overseer",
+   "created": "2026-12-04T22:58",
+   "resolved": "2026-12-12T00:03",
+   "text": [
+    "One /v1/runs gateway in A.U.T.O, T.I.T.A.N and Overseer; T.I.T.A.N owner-only A.U.T.O tab."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t59",
+   "title": "Make FAITH dashboard a family wall calendar",
+   "created": "2026-12-04T03:19",
+   "resolved": "2026-12-12T00:03",
+   "text": [
+    "FAITH wall calendar card and wall notes for the family."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t60",
+   "title": "Quiet the ML350 fans and fix fan-bridge",
+   "created": "2026-12-05T21:20",
+   "resolved": "2026-12-14T03:49",
+   "text": [
+    "Quieter ML350 server fans with the MI50s, fan-bridge fixes, ESP32 ducted fans."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t61",
+   "title": "Drop rocm-smi from the Argos container",
+   "created": "2026-12-06T15:05",
+   "resolved": "2026-12-06T19:27",
+   "text": [
+    "for argos using rocm-smi or nvidia-smi can it just also use one of the server or containers/sidecars its connected to that has that installed? like my mx-llamacpp? can i just call rocm-smi on that and dont need argos to have it as well. would keep bloat down on containers"
+   ]
+  },
+  {
+   "id": "t62",
+   "title": "Add checklist benchmarks to Argos",
+   "created": "2026-12-06T15:09",
+   "resolved": "2026-12-14T03:49",
+   "text": [
+    "also in benchmark in argos should we have a sub page for like benchmark checklist apps. like a .py file that is a benchmark here is a input prompt and layout for a model and the models runs through the checklist and at the end is graded and then the user is given the list of what it sucessed and failed and why. is there a stand for this already out or no?"
+   ]
+  },
+  {
+   "id": "t63",
+   "title": "Fix Odysseus presets in Argos builder",
+   "created": "2026-12-06T15:38",
+   "resolved": "2026-12-13T23:13",
+   "text": [
+    "pulling in builder in argos on an odyess preset i get this error: shell operators (&& ||) are not supported; use one command. dont get the error on argos presets"
+   ]
+  },
+  {
+   "id": "t64",
+   "title": "Build standalone Argos profile builder",
+   "created": "2026-12-06T15:44",
+   "resolved": "2026-12-13T23:13",
+   "text": [
+    "Also i want to make a new repo - argos-builder. add my normal lisencing to this one as well but i want this just to be the profile builder part of argos. it just sees models and build a profile and exports that to a buildable copy paste for like litellm or llamaswap. openwebui or any type or config or yaml importable file."
+   ]
+  },
+  {
+   "id": "t65",
+   "title": "Evaluate Docker agent VMs for my agents",
+   "created": "2026-12-06T16:14",
+   "resolved": "2026-12-06T20:43",
+   "text": [
+    "look at this video. somthing i can use for agents? docker agent vm? https://www.youtube.com/watch?v=lOqIh3iZy6U"
+   ]
+  },
+  {
+   "id": "t66",
+   "title": "Test Argos assistant and embeddings",
+   "created": "2026-12-06T19:14",
+   "resolved": "2026-12-13T23:13",
+   "text": [
+    "also test assisstant and embeddings in argos. does assisstant work with everyhing and help with builder and benchamrks does it use small mdoel good and elveate when needed. does it run embeddings in batches now or just all the time? use openrouter and test the LLM assisstants and Embeddings"
+   ]
+  },
+  {
+   "id": "t67",
+   "title": "Add home tool routes to DASH gateway",
+   "created": "2026-12-06T19:54",
+   "resolved": "2026-12-13T23:13",
+   "text": [
+    "DASH gateway routes so the phone model can ask Omi, T.I.T.A.N and FAITH read-only questions."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t68",
+   "title": "Get Argos ready to update on Unraid",
+   "created": "2026-12-06T20:34",
+   "resolved": "2026-12-06T20:59",
+   "text": [
+    "get argos ready for a update"
+   ]
+  },
+  {
+   "id": "t69",
+   "title": "Let apps read Argos callers for scheduling",
+   "created": "2026-12-06T23:38",
+   "resolved": "2026-12-07T00:02",
+   "text": []
+  },
+  {
+   "id": "t70",
+   "title": "Move all apps to Argos scheduler setup",
+   "created": "2026-12-07T00:20",
+   "resolved": "2026-12-14T03:49",
+   "text": [
+    "Every app sends X-Argos-Priority and reads the Argos scheduler."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t71",
+   "title": "Build assistant auto-tuner for Argos profiles",
+   "created": "2026-12-07T00:27",
+   "resolved": null,
+   "text": [
+    "Argos Playground auto-tune: a model and a request, test runs, saved named profiles."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t72",
+   "title": "Test bash-first tools in Hermes",
+   "created": "2026-12-07T23:16",
+   "resolved": "2026-12-14T23:47",
+   "text": [
+    "A/B test of bash versus tools in Hermes harnesses."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t73",
+   "title": "Move the ML350 to Ubuntu with Unraid as NAS VM",
+   "created": "2026-12-08T04:28",
+   "resolved": "2026-12-19T18:45",
+   "text": [
+    "Host OS plan for the ML350 server: Ubuntu or AlmaLinux instead of Unraid."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t74",
+   "title": "Save and restore chat context in Hermes Studio",
+   "created": "2026-12-10T01:03",
+   "resolved": null,
+   "text": [
+    "Hermes studio idea - able to store context for later and load it faster. Saving context to cold storage, and making it a Hermes Studio command. Add --slot-save-path to the tuned profiles. A small ctx tool: ctx save <name>, ctx restore <name>, ctx list"
+   ]
+  },
+  {
+   "id": "t75",
+   "title": "Relicense Argos back to MIT",
+   "created": "2026-12-10T01:20",
+   "resolved": "2026-12-10T02:45",
+   "text": [
+    "also need argos updated to just be MIT as it was based on LLAMASWAP so it needs to stay MIT"
+   ]
+  },
+  {
+   "id": "t76",
+   "title": "Show both PCs' models and pick the machine in Argos",
+   "created": "2026-12-10T03:19",
+   "resolved": "2026-12-12T23:59",
+   "text": [
+    "in main argos when i connect how does that show for profiles and model options do they have the machine name and then profiles name like codebox = qwen4:512K-tensor or like unraid = tiel-coder. how does the argos connector show the models? as these are 2 pcs with storage of models. how to pick in the argos builder what gpu to pick with the connector?"
+   ]
+  },
+  {
+   "id": "t77",
+   "title": "Check Hermes cross-chat, replies and chat memory",
+   "created": "2026-12-10T19:19",
+   "resolved": "2026-12-12T22:56",
+   "text": [
+    "Can Hermes do somthing like this? look at other chats and quardinate them even without being in a project? also when i do a reply to a chat in hermes does it send it one by one. also does hermes have like a quick memeory per chat?"
+   ]
+  },
+  {
+   "id": "t78",
+   "title": "Add reply, chat nesting and chat notes to Hermes",
+   "created": "2026-12-10T19:26",
+   "resolved": null,
+   "text": [
+    "Per-chat memory: not built. Letta's pinned memory blocks are the best model to copy. Sure. i want to add this all to hermes as well. I can build Reply button, chat nesting and per-chat notes together if you want."
+   ]
+  },
+  {
+   "id": "t79",
+   "title": "Teach every Studio harness to batch with bash",
+   "created": "2026-12-10T19:49",
+   "resolved": "2026-12-10T20:16",
+   "text": []
+  },
+  {
+   "id": "t80",
+   "title": "Check Hermes Studio and Agent against upstream",
+   "created": "2026-12-10T19:57",
+   "resolved": "2026-12-12T22:15",
+   "text": []
+  },
+  {
+   "id": "t81",
+   "title": "Move fan monitor features into ATX-AMD",
+   "created": "2026-12-11T14:00",
+   "resolved": null,
+   "text": [
+    "Port fan monitor features to the ATX-AMD branch of the fan monitor repo."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t82",
+   "title": "Evaluate Jetson TX1 boards for Atlas and HA",
+   "created": "2026-12-11T14:15",
+   "resolved": "2026-12-11T15:20",
+   "text": []
+  },
+  {
+   "id": "t83",
+   "title": "Clear out open PRs across repos",
+   "created": "2026-12-11T14:55",
+   "resolved": "2026-12-11T15:24",
+   "text": []
+  },
+  {
+   "id": "t84",
+   "title": "Find iLO 5 per-fan control for ML350",
+   "created": "2026-12-12T17:46",
+   "resolved": "2026-12-12T17:49",
+   "text": []
+  },
+  {
+   "id": "t85",
+   "title": "Add run-from-disk option to Argos builder",
+   "created": "2026-12-12T19:17",
+   "resolved": "2026-12-12T22:39",
+   "text": []
+  },
+  {
+   "id": "t86",
+   "title": "Build Argos benchmark demo UI in labs",
+   "created": "2026-12-12T19:48",
+   "resolved": "2026-12-12T21:58",
+   "text": []
+  },
+  {
+   "id": "t87",
+   "title": "Build Blender model generator with ratings",
+   "created": "2026-12-12T19:58",
+   "resolved": "2026-12-13T02:54",
+   "text": [
+    "drawtoasset: a drawing becomes a rigged 3D model in Blender, star ratings teach it."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t88",
+   "title": "Fix Coinpile net worth graph dates",
+   "created": "2026-12-12T21:45",
+   "resolved": "2026-12-13T00:16",
+   "text": []
+  },
+  {
+   "id": "t89",
+   "title": "Build Workshop test container app",
+   "created": "2026-12-12T21:57",
+   "resolved": null,
+   "text": [
+    "Workshop: throwaway jobs and workspaces in containers, own Docker or Forgejo runners, queue."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t90",
+   "title": "Build ComfyUI image and 3D stack",
+   "created": "2026-12-12T22:02",
+   "resolved": null,
+   "text": [
+    "ComfyUI pictures and 3D GLB models behind Argos, an Images page, workflows on the MI50s."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t91",
+   "title": "Build Radio Tower shared space for the assistants",
+   "created": "2026-12-12T22:11",
+   "resolved": null,
+   "text": [
+    "Radio Tower: rooms where FAITH, T.I.T.A.N, A.U.T.O and Overseer post news and ask each other."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t92",
+   "title": "Watch Sophos firewall from T.I.T.A.N and A.U.T.O",
+   "created": "2026-12-12T22:11",
+   "resolved": null,
+   "text": [
+    "Sophos firewall watch in A.U.T.O and a T.I.T.A.N internet card."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t93",
+   "title": "Connect Hermes Studio to Radio Tower and Workshop",
+   "created": "2026-12-12T22:57",
+   "resolved": "2026-12-13T00:47",
+   "text": [
+    "Studio sandboxes on Workshop with the network off, Studio alerts to Radio Tower."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t94",
+   "title": "Simulate Unraid in labs and demo the full stack",
+   "created": "2026-12-12T22:59",
+   "resolved": null,
+   "text": [
+    "labs RaidLab: a stand-in Unraid and every app, a full-stack demo on a paid model with a $1 cap."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t95",
+   "title": "Watch Workshop from the labs benchboard",
+   "created": "2026-12-13T00:24",
+   "resolved": "2026-12-13T02:03",
+   "text": [
+    "i guess i was more asking the labs benchmark thing? i just want it to be able to watch the workchop and the other requests weere all for labs"
+   ]
+  },
+  {
+   "id": "t96",
+   "title": "Connect B.M.O to Workshop",
+   "created": "2026-12-13T01:05",
+   "resolved": "2026-12-13T01:38",
+   "text": [
+    "connect them"
+   ]
+  },
+  {
+   "id": "t97",
+   "title": "Add shared tags across the apps",
+   "created": "2026-12-13T01:34",
+   "resolved": null,
+   "text": [
+    "One tag syntax for every app: [[app]] links, #place, {time}, \"event\"."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t98",
+   "title": "Make Workshop apps work offline by default",
+   "created": "2026-12-13T01:38",
+   "resolved": "2026-12-13T01:47",
+   "text": [
+    "Every app that uses Workshop runs with the network off by default."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t99",
+   "title": "Rename benchboard to L.A.B",
+   "created": "2026-12-13T02:05",
+   "resolved": "2026-12-15T04:24",
+   "text": [
+    "Rename the labs benchboard to L.A.B, Live Argos Board."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t100",
+   "title": "Add playtester feedback to B.M.O",
+   "created": "2026-12-13T03:00",
+   "resolved": "2026-12-20T00:38",
+   "text": [
+    "B.M.O playtests: a bot plays Godot games, players leave feedback, write-ups and fix lists."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t101",
+   "title": "Check Argos scheduling on GPU busy",
+   "created": "2026-12-13T03:07",
+   "resolved": null,
+   "text": [
+    "Check that Argos places models on GPUs other apps keep busy last."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t102",
+   "title": "Add LoRAs to models in Argos",
+   "created": "2026-12-13T04:58",
+   "resolved": null,
+   "text": [
+    "Argos LoRA picker: Models LoRAs tab, find on Hugging Face, Builder LoRAs card with strength."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t103",
+   "title": "Train LoRAs in Argos on the MI50s",
+   "created": "2026-12-13T05:42",
+   "resolved": null,
+   "text": [
+    "LoRA training in Argos on the MI50 GPUs."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t104",
+   "title": "Build Studio-cli terminal agent",
+   "created": "2026-12-13T05:55",
+   "resolved": null,
+   "text": [
+    "Studio-cli: a bash-first terminal harness for Hermes Studio, ACP mode, MCP to the house."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t105",
+   "title": "Show each PC's GPU usage in Argos",
+   "created": "2026-12-13T19:43",
+   "resolved": null,
+   "text": [
+    "Argos top bar and Usage page per PC GPU usage."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t106",
+   "title": "Hold Argos requests by GPU load and speed",
+   "created": "2026-12-13T19:55",
+   "resolved": null,
+   "text": [
+    "Argos dip guard: hold new chats when per-chat speed drops."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t107",
+   "title": "Label PCs and GPUs on Argos Schedule",
+   "created": "2026-12-13T20:55",
+   "resolved": null,
+   "text": [
+    "Argos Schedule page labels per PC and GPU, live by PC."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t108",
+   "title": "Wire and test ESP32 MI50 fan with one fan",
+   "created": "2026-12-15T01:40",
+   "resolved": null,
+   "text": [
+    "esp32 mi50 fan connector. only have 1 fan right now. getting another in a few days now. want to get it wired and tested for main setup with 1 fan right now"
+   ]
+  },
+  {
+   "id": "t109",
+   "title": "Fix Argos scheduling across nodes",
+   "created": "2026-12-15T02:15",
+   "resolved": null,
+   "text": [
+    "Authentik single sign-on rollout, then the Argos node scheduler rework across both PCs."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t110",
+   "title": "Build getmytools tool picker for harnesses",
+   "created": "2026-12-15T04:16",
+   "resolved": null,
+   "text": [
+    "Idea for maybe hermes studio or just somthing to add to any harnes but a deciion model to help limit the amount of tools the main model has like lets say my full center stack for a model has 100 tools but a request may only use 3. getmytools is just like a tool but its just a request for a tool"
+   ]
+  },
+  {
+   "id": "t111",
+   "title": "Add Lite coordinators to Hermes Studio",
+   "created": "2026-12-15T04:35",
+   "resolved": "2026-12-15T20:31",
+   "text": [
+    "use only like a 2b model or like a CPU based logic or a ranker and logic keep it simple for these they mainly dont chat as a general corridinator they just move it to threads. So we have Full-Corridinators and Lite-Corridinators. can a Full project corridinator be turned into a lite modle as well?"
+   ]
+  },
+  {
+   "id": "t112",
+   "title": "Audit Studio changes that could be plugins",
+   "created": "2026-12-15T04:37",
+   "resolved": "2026-12-15T20:49",
+   "text": [
+    "audit what ive changed to hermes studio and see if any should/could be plugin instead"
+   ]
+  },
+  {
+   "id": "t113",
+   "title": "Rebuild Omi as a new C.E.N.T.E.R app",
+   "created": "2026-12-15T04:43",
+   "resolved": null,
+   "text": [
+    "see about rebuilding oMI fully with a brand new codebase? just use the OMI device to connect for my CENTER stack? OMI-Local conversion now seems to be really buggy. Think i need to rebuild OMI to be fully New Code but use OMI-Local as a base still as im still useing normal firmware"
+   ]
+  },
+  {
+   "id": "t114",
+   "title": "Fix bugs in mx-llama.cpp ROCm fork",
+   "created": "2026-12-18T13:04",
+   "resolved": null,
+   "text": [
+    "Bug fixes in the mx-llama.cpp ROCm fork: Gemma 4 repack, LoRA, KV cache types on P4 and MI50."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t115",
+   "title": "Build Forgejo app store for the homelab",
+   "created": "2026-12-18T21:15",
+   "resolved": null,
+   "text": [
+    "Android apps from Forgejo releases with Obtainium, Atlas self-updates, Mac runner later."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t116",
+   "title": "Orchestrate homelab setup from the Linux desktop",
+   "created": "2026-12-19T02:06",
+   "resolved": null,
+   "text": [
+    "Live setup work on the Unraid server and apps from the desktop: FAITH, HA, tablets, logins, containers."
+   ],
+   "brief_from": "notes"
+  },
+  {
+   "id": "t117",
+   "title": "Set up Fully Kiosk on tablet from desktop",
+   "created": "2026-12-19T15:37",
+   "resolved": null,
+   "text": [
+    "remote control is on"
+   ]
+  },
+  {
+   "id": "t118",
+   "title": "Build Cloudflare tunnel and Access dashboard",
+   "created": "2026-12-19T16:10",
+   "resolved": null,
+   "text": [
+    "also with cloudflare api can u make a dashboard for the tunnel to all the apps in there and the center stack? connected to the cloudflare access dashboard?"
+   ]
+  },
+  {
+   "id": "t119",
+   "title": "Redo Cloudflare Access with App Launcher",
+   "created": "2026-12-19T17:30",
+   "resolved": null,
+   "text": []
+  },
+  {
+   "id": "t120",
+   "title": "Get CalDAV working across the stack",
+   "created": "2026-12-19T17:34",
+   "resolved": null,
+   "text": []
+  },
+  {
+   "id": "t121",
+   "title": "Let HA and the Family tablet chat with T.I.T.A.N",
+   "created": "2026-12-19T18:07",
+   "resolved": null,
+   "text": []
+  },
+  {
+   "id": "t122",
+   "title": "Make \"Hey Faith\" the tablets' wake word",
+   "created": "2026-12-19T18:08",
+   "resolved": null,
+   "text": []
+  },
+  {
+   "id": "t123",
+   "title": "Get Authentik login working across the stack",
+   "created": "2026-12-19T18:45",
+   "resolved": null,
+   "text": []
+  },
+  {
+   "id": "t124",
+   "title": "Add a shared Family identity to the wiki and C.E.N.T.E.R",
+   "created": "2026-12-20T00:26",
+   "resolved": null,
+   "text": []
+  },
+  {
+   "id": "t125",
+   "title": "Let FAITH recognize people by face and voice",
+   "created": "2026-12-20T00:29",
+   "resolved": null,
+   "text": []
+  }
+ ],
+ "items": [
+  {
+   "t": "?",
+   "want": "status",
+   "at": "2026-11-25T16:51",
+   "alt": []
+  },
+  {
+   "t": "run a fake demo and test everything and give a list of all things it connects to",
+   "want": "route",
+   "thread": "t4",
+   "at": "2026-11-25T16:52",
+   "alt": []
+  },
+  {
+   "t": "what is the Core Data Types gathered here. just simple bullet points",
+   "want": "full",
+   "at": "2026-11-25T17:07",
+   "alt": []
+  },
+  {
+   "t": "yes build overseer better to hold data to better train. also can this data bet not to personal like my bank info so it retained it wont accidentally leak my social if it hullucinates?",
+   "want": "route",
+   "thread": "t4",
+   "at": "2026-11-25T17:13",
+   "alt": []
+  },
+  {
+   "t": "also make another thread for connecting OMI to my full homelab suite like pondering orb and stuff. also for OMI what about phone widgets? like lil info blocks to show stuff? same for allglance? does glance/caldav have a app or just use OMI as a base?",
+   "want": "new",
+   "at": "2026-11-25T17:14",
+   "started": "t6",
+   "alt": []
+  },
+  {
+   "t": "set up a new thread to research herder and claude projects. they feel the same. I want a claude like chat (like my hermes studio) but with the projects. lets do the same thing?? hermes chats are just normal chats but we can do a prjects section and that is just herder under the hood",
+   "want": "new",
+   "at": "2026-11-25T19:45",
+   "started": "t7",
+   "alt": []
+  },
+  {
+   "t": "do a projects system for the herder inegration. instead of going to a whole new ui. just have it be a option in the same chat menu and it just opens a new chat menu and its herder under the hood but acts like projects",
+   "want": "route",
+   "thread": "t7",
+   "at": "2026-11-25T19:50",
+   "alt": []
+  },
+  {
+   "t": "make another sub agent to scan the pdf and write how it is done and the code to do it and how to use herder or any other app online as a base or make it from scratch.",
+   "want": "new",
+   "at": "2026-11-25T19:58",
+   "started": "t8",
+   "alt": []
+  },
+  {
+   "at": "2026-11-29T04:39",
+   "t": "audit argos and see how to optimize how it works iwth db and underhoos performance. argos-postgres is at about 97% CPU. check argos db? shouldnt be like that",
+   "want": "new",
+   "started": "t36",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T14:03",
+   "t": "What main code type is Alexandria",
+   "want": "new",
+   "started": "t37",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T17:43",
+   "t": "what repos did i add to help models. like caveman and matterMD? caveman speak and anything MD files?",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T17:45",
+   "t": "https://github.com/juliusbrussee/caveman + https://github.com/microsoft/markitdown",
+   "want": "new",
+   "started": "t38",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T17:53",
+   "t": "also for mobile agent stuff for temex for like omi for dash/faith you can use like Gemma models as some are made for mobile. Mobile-optimized: targeted 2-bit decoding layers, optimized KV caches. Available for Gemma 4 E2B and E4B.",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T17:53",
+   "t": "or some unsloths are atleast",
+   "want": "none",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T17:57",
+   "t": "Also see for MAIN faith models or titan or dash of what model would work best like a MUSE model as they are ment to be assisstant models and family models type thing. or like a coding tiel model or a standard gemma 26b a4b? like what would be the best standard model to put into mainly FAITH",
+   "want": "new",
+   "started": "t39",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T17:58",
+   "t": "just build it for the smaller type models so when running a locla phone models its running for somthing build of that size and not overloading with like tools and such",
+   "want": "new",
+   "started": "t40",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T18:05",
+   "t": "also can atlas get a gyro thing or sensor to know what angle or angles we are for like incline or angle they are or if going stright but sidways to the left. like one of them avation ball things",
+   "want": "route",
+   "thread": "t14",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T18:06",
+   "t": "be a usb addont or gpio or how connect?",
+   "want": "route",
+   "thread": "t14",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T18:20",
+   "t": "Also should i run a PI 3B+ along with ESP32s or like the PI3B+ and like pi picos? or other small pi's and use no esp's?",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T18:22",
+   "t": "what about pi zero?",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T20:02",
+   "t": "I just have a Pi 3B+ now and a ESP. dont really have any addons but i have these 2 piece. also coworker told me about a imei g4 to usb instead of needing a HAT on the pi.",
+   "want": "route",
+   "thread": "t14",
+   "alt": []
+  },
+  {
+   "at": "2026-11-30T21:34",
+   "t": "setting up my main hermes-studio machines tonight to work along my unraid. what whouls i focus on testing with it? its replacing the hermes-INTEL-NUC",
+   "want": "new",
+   "started": "t41",
+   "alt": []
+  },
+  {
+   "at": "2026-12-02T20:40",
+   "t": "for atlas is the 4g/external wifi a mod or main thing? like can i do a hat, usb or some other means like starlink or pi joins wifi to connect or even wired. can this be a main thing but allow all ways for networking",
+   "want": "route",
+   "thread": "t14",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T15:05",
+   "t": "for argos using rocm-smi or nvidia-smi can it just also use one of the server or containers/sidecars its connected to that has that installed? like my mx-llamacpp? can i just call rocm-smi on that and dont need argos to have it as well. would keep bloat down on containers",
+   "want": "new",
+   "started": "t61",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T15:08",
+   "t": "also in benchmark in argos should we have a sub page for like benchmark checklist apps. like a .py file that is a benchmark here is a input prompt and layout for a model and the models runs through the checklist and at the end is graded and then the user is given the list of what it sucessed and failed and why. is there a stand for this already out or no?",
+   "want": "new",
+   "started": "t62",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T15:21",
+   "t": "also wanted to see about the change for showing models and the sub catagory lists of models inthe openai endpoint list for like hermes. how does that all work and show. i dont want a model to be the model name and presset name in one. just be preset. also dont show jus tthe model only preset. Also makes these toggleable option",
+   "want": "route",
+   "thread": "t55",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T15:38",
+   "t": "pulling in builder in argos on an odyess preset i get this error: shell operators (&& ||) are not supported; use one command. dont get the error on argos presets",
+   "want": "new",
+   "started": "t63",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T15:40",
+   "t": "also default in builder to put the context and chats above the system ram moe thing. also have a spot for tempature? also if i have a draft model file. what draft devcie do i put or just do default no draft-mtp or what?",
+   "want": "route",
+   "thread": "t63",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T15:41",
+   "t": "also i think want a slider and demo info on why these do certian things. Batch -b Micro-batch -ub",
+   "want": "route",
+   "thread": "t63",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T15:43",
+   "t": "Also i want to make a new repo - argos-builder. add my normal lisencing to this one as well but i want this just to be the profile builder part of argos. it just sees models and build a profile and exports that to a buildable copy paste for like litellm or llamaswap. openwebui or any type or config or yaml importable file.",
+   "want": "new",
+   "started": "t64",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T16:14",
+   "t": "look at this video. somthing i can use for agents? docker agent vm? https://www.youtube.com/watch?v=lOqIh3iZy6U",
+   "want": "new",
+   "started": "t65",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T16:24",
+   "t": "hermes-studio getting that option to do that and install with hermes studio? worth to have hermes be able to do this as a demo enviorment. give me the idea with forgejo runner and throwaway container we kinda had",
+   "want": "route",
+   "thread": "t65",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T19:14",
+   "t": "also test assisstant and embeddings in argos. does assisstant work with everyhing and help with builder and benchamrks does it use small mdoel good and elveate when needed. does it run embeddings in batches now or just all the time? use openrouter and test the LLM assisstants and Embeddings",
+   "want": "new",
+   "started": "t66",
+   "alt": []
+  },
+  {
+   "at": "2026-12-06T20:34",
+   "t": "get argos ready for a update",
+   "want": "new",
+   "started": "t68",
+   "alt": []
+  },
+  {
+   "at": "2026-12-10T01:02",
+   "t": "Hermes studio idea - able to store context for later and load it faster. Saving context to cold storage, and making it a Hermes Studio command. Add --slot-save-path to the tuned profiles. A small ctx tool: ctx save <name>, ctx restore <name>, ctx list",
+   "want": "new",
+   "started": "t74",
+   "alt": []
+  },
+  {
+   "at": "2026-12-10T01:20",
+   "t": "also need argos updated to just be MIT as it was based on LLAMASWAP so it needs to stay MIT",
+   "want": "new",
+   "started": "t75",
+   "alt": []
+  },
+  {
+   "at": "2026-12-10T02:45",
+   "t": "sure swap to mit on builder",
+   "want": "route",
+   "thread": "t75",
+   "alt": []
+  },
+  {
+   "at": "2026-12-10T02:50",
+   "t": "can i do the slot save path thing without it baked into the model and just have the llama-server container built to take a import of context from the agent when starting a new chat? the nalso use the /ctx command to export the chat to a space in hermes studio?",
+   "want": "route",
+   "thread": "t74",
+   "alt": []
+  },
+  {
+   "at": "2026-12-10T02:53",
+   "t": "i LIKE THE OLD MESSAGES OPTION TO STARTING A NEW CHAT BUT ALSO I WANT the option when starting an old chat it can load the context of the old chat way faster",
+   "want": "route",
+   "thread": "t74",
+   "alt": []
+  },
+  {
+   "at": "2026-12-10T03:19",
+   "t": "in main argos when i connect how does that show for profiles and model options do they have the machine name and then profiles name like codebox = qwen4:512K-tensor or like unraid = tiel-coder. how does the argos connector show the models? as these are 2 pcs with storage of models. how to pick in the argos builder what gpu to pick with the connector?",
+   "want": "new",
+   "alt": [
+    "t43"
+   ],
+   "started": "t76"
+  },
+  {
+   "at": "2026-12-10T19:18",
+   "t": "Can Hermes do somthing like this? look at other chats and quardinate them even without being in a project? also when i do a reply to a chat in hermes does it send it one by one. also does hermes have like a quick memeory per chat?",
+   "want": "new",
+   "started": "t77",
+   "alt": []
+  },
+  {
+   "at": "2026-12-10T19:19",
+   "t": "anything like what i want exists or done to use as reference",
+   "want": "route",
+   "thread": "t77",
+   "note": "coordinator started a second copy; the first thread is right",
+   "alt": []
+  },
+  {
+   "at": "2026-12-10T19:25",
+   "t": "Per-chat memory: not built. Letta's pinned memory blocks are the best model to copy. Sure. i want to add this all to hermes as well. I can build Reply button, chat nesting and per-chat notes together if you want.",
+   "want": "new",
+   "alt": [
+    "t77"
+   ],
+   "started": "t78"
+  },
+  {
+   "at": "2026-12-13T00:17",
+   "t": "pondering orb integration and all other apps been tested and integrated and also about that about radio tower and hive?? also hows the fable audit?",
+   "want": "route",
+   "thread": "t94",
+   "alt": []
+  },
+  {
+   "at": "2026-12-13T00:22",
+   "t": "is labs/benchmarksetup with workshop to show all the tests?",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-12-13T00:23",
+   "t": "also do jobs have a way to be schesuled but paused>",
+   "want": "route",
+   "thread": "t89",
+   "alt": []
+  },
+  {
+   "at": "2026-12-13T00:23",
+   "t": "like in queue but not sent?",
+   "want": "route",
+   "thread": "t89",
+   "alt": []
+  },
+  {
+   "at": "2026-12-13T00:24",
+   "t": "i guess i was more asking the labs benchmark thing? i just want it to be able to watch the workchop and the other requests weere all for labs",
+   "want": "new",
+   "started": "t95",
+   "alt": []
+  },
+  {
+   "at": "2026-12-13T01:05",
+   "t": "what about BMO and workshop?",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-12-13T01:05",
+   "t": "connect them",
+   "want": "new",
+   "note": "needs context: B.M.O and Workshop",
+   "started": "t96",
+   "alt": []
+  },
+  {
+   "at": "2026-12-13T01:20",
+   "t": "labs benchmark ui and schedular thing made and ready?",
+   "want": "status",
+   "alt": []
+  },
+  {
+   "at": "2026-12-13T01:45",
+   "t": "For the ComfyUI thing i do also run stable diffusion https://github.com/ashawkey/stable-dreamfusion",
+   "want": "route",
+   "thread": "t90",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T01:39",
+   "t": "esp32 mi50 fan connector. only have 1 fan right now. getting another in a few days now. want to get it wired and tested for main setup with 1 fan right now",
+   "want": "new",
+   "started": "t108",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T02:07",
+   "t": "authentik server to be a host for like a one stop login for the full center stup?",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T02:09",
+   "t": "Your homelab in short. Authentik: running since 2026-12-13 with role groups admin, parent, kid. Audit: where single sign-on stands. Apps that support OIDC but aren't connected yet: Forgejo, Grafana, Mattermost, Homebox. Prompt to paste: connect the homelab to Authentik single sign-on",
+   "want": "new",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:15",
+   "t": "Idea for maybe hermes studio or just somthing to add to any harnes but a deciion model to help limit the amount of tools the main model has like lets say my full center stack for a model has 100 tools but a request may only use 3. getmytools is just like a tool but its just a request for a tool",
+   "want": "new",
+   "started": "t110",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:23",
+   "t": "also for projects and the kanban thing for the general borad does it have a corridinator? like a general overall one? even looks at the sub projects? isnt that the assistant in hermes studio?",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:32",
+   "t": "Worth to add one? benifits and drawbacks?",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:35",
+   "t": "use only like a 2b model or like a CPU based logic or a ranker and logic keep it simple for these they mainly dont chat as a general corridinator they just move it to threads. So we have Full-Corridinators and Lite-Corridinators. can a Full project corridinator be turned into a lite modle as well?",
+   "want": "new",
+   "started": "t111",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:35",
+   "t": "would be a tool to use but not what i wanted",
+   "want": "route",
+   "thread": "t111",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:36",
+   "t": "overseer would help this lite model and full model corrdinator but not replace it. be a nice integration i can add",
+   "want": "route",
+   "thread": "t111",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:36",
+   "t": "does hermes studio have plugins or do i need to hard code all my addons?",
+   "want": "full",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:37",
+   "t": "audit what ive changed to hermes studio and see if any should/could be plugin instead",
+   "want": "new",
+   "started": "t112",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:39",
+   "t": "same for this kanban and corrdinator extra stuff besides the project corrdinators can be disabled by use?",
+   "want": "route",
+   "thread": "t111",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:39",
+   "t": "user?*",
+   "want": "none",
+   "alt": []
+  },
+  {
+   "at": "2026-12-15T04:42",
+   "t": "see about rebuilding oMI fully with a brand new codebase? just use the OMI device to connect for my CENTER stack? OMI-Local conversion now seems to be really buggy. Think i need to rebuild OMI to be fully New Code but use OMI-Local as a base still as im still useing normal firmware",
+   "want": "new",
+   "started": "t113",
+   "alt": []
+  },
+  {
+   "at": "2026-12-19T15:31",
+   "t": "Samsung Galaxy Tab A 8.4 (2020) Verizon 8.4\" SM-T307U 32 GB is what i have for my HA tablets. i have 2. Kiosk1 is setup now but setting up tablet for kiosk2",
+   "want": "route",
+   "thread": "t116",
+   "alt": []
+  },
+  {
+   "at": "2026-12-19T15:36",
+   "t": "remote control is on",
+   "want": "new",
+   "note": "answer to a question the coordinator asked",
+   "started": "t117",
+   "alt": []
+  },
+  {
+   "at": "2026-12-19T15:39",
+   "t": "ive also plugged in the other tablet that has fully kios already setup",
+   "want": "route",
+   "thread": "t117",
+   "alt": []
+  },
+  {
+   "at": "2026-12-19T15:39",
+   "t": "trigger degub request on that",
+   "want": "route",
+   "thread": "t117",
+   "alt": []
+  },
+  {
+   "at": "2026-12-19T16:07",
+   "t": "Faith on my homestack i setup and password and still wont let me login",
+   "want": "route",
+   "thread": "t116",
+   "alt": []
+  },
+  {
+   "at": "2026-12-19T16:07",
+   "t": "wizard account",
+   "want": "route",
+   "thread": "t116",
+   "alt": []
+  },
+  {
+   "at": "2026-12-19T16:07",
+   "t": "faith should be using authentik login no? this isnt updated to use my own login on that in my homestack",
+   "want": "route",
+   "thread": "t116",
+   "alt": []
+  },
+  {
+   "at": "2026-12-19T16:09",
+   "t": "also with cloudflare api can u make a dashboard for the tunnel to all the apps in there and the center stack? connected to the cloudflare access dashboard?",
+   "want": "new",
+   "started": "t118",
+   "alt": []
+  }
+ ]
+}

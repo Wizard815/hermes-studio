@@ -269,6 +269,48 @@ When no decision model is set, a reranker in Argos beats words on synonyms
 It calls `POST /v1/rerank` with `X-Argos-Priority: low`. When it fails, the
 word scores decide.
 
+## Ranker cop
+
+Set a project's Lite model (or `STUDIO_LITE_MODEL`) to `ranker` and Lite runs
+no chat model at all: the reranker above scores each open thread, and code
+picks the move. It needs `STUDIO_LITE_RANKER_MODEL`. The code checks
+(orders held, status, `new:`, ideas, chats named in full) run first, as always.
+
+1. **Follow-up:** a short message, or one that points back ("like in queue but
+   not sent?"), within 10 minutes of the last message Lite sent to a thread
+   goes to that thread. So does a short answer ("sure, swap it") within 3 hours,
+   and "also …" within 3 minutes. Another thread that clearly fits wins.
+2. **Clear winner:** score at least `STUDIO_LITE_RANKER_SURE` (0.5) and
+   `STUDIO_LITE_RANKER_MARGIN` (2) times the next: sent, unless it reads like
+   new work the thread covers little of.
+3. **Two fit about the same:** Lite asks which.
+4. **A fair fit** (at least `STUDIO_LITE_RANKER_MIN`, 0.1), clear, not a
+   question, not a long new ask: sent.
+5. **Nothing fits:** a question goes to Full (it wants an answer, not a
+   thread); work, or anything of 8 words or more, starts a thread; the rest is asked.
+
+The last thread comes from the Lite log (`thread` on each entry). When the
+ranker doesn't answer, Simple decides.
+
+Replay of this project's real traffic (74 messages to a coordinator over a
+month, 125 threads; `tests/live/fixtures/lite-homelab-replay.json`, private
+details removed). "Right" counts the move the real coordinator made;
+"safe" is asking back or handing to Full; "wrong thread" is the cost that
+matters.
+
+| Router | Right | Safe | Wrong thread | Cost for 74 |
+| --- | --- | --- | --- | --- |
+| Simple (words) | 15 | 47 | 10 | $0 |
+| Ranker cop, Qwen3-Reranker-0.6B | 35 | 14 | 22 | $0.04 |
+| Ranker cop, Qwen3-Reranker-8B | 37 | 12 | 23 | $0.04 |
+| Ranker cop, Nemotron 3.5 Rerank 8B | 32 | 19 | 5 | $0.007 |
+| Ranker cop, Cohere Rerank 4 Fast | 33 | 22 | 8 | $0.15 |
+| Lite traffic cop, gemma-3-4b | 13 | 16 | 41 | $0.004 |
+
+The logic was tuned on this same set, so expect fewer right on new traffic.
+Run it: `LIVE_RANKER=1 LIVE_RANKERS=<ids> LIVE_COPS=<ids> NODE_USE_ENV_PROXY=1 npx vitest run tests/live/lite-ranker.live.test.ts`
+(OpenRouter, `LIVE_BUDGET` dollars, default 1; results in `/tmp/lite-ranker`).
+
 ## The overall coordinator
 
 **All projects** at the top of the Projects list opens one more chat: the

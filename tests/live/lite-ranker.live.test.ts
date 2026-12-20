@@ -1,0 +1,132 @@
+import { describe, expect, it } from 'vitest'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { copPrecheck, copWithModel, copWithRanker, decide, isChatter, looksLikeTask, looksLikeWork, type CopMove, type LiteDoc, type LiteLast } from '../../packages/server/src/modules/studio/services/projects/lite'
+
+// Replay of a real project's coordinator traffic (fixtures/lite-homelab-replay.json: 74 of the
+// person's messages from the HomeLab-Projects project, with what its coordinator really did).
+// Each router sees the threads that were open at the time and routes every message in order:
+// Simple (words), the ranker cop (a ranker + code logic, no chat model) on several rankers, and
+// Lite's small-model cop for comparison. Answers are cached, so a rerun costs nothing.
+// LIVE_RANKER=1 NODE_USE_ENV_PROXY=1 NODE_EXTRA_CA_CERTS=~/.ccr/ca-bundle.crt npx vitest run tests/live/lite-ranker.live.test.ts
+// LIVE_RANKERS=qwen/qwen3-reranker-0.6b,... LIVE_COPS=google/gemma-3-4b-it LIVE_BUDGET=1 (dollars, whole run)
+const OR = 'https://openrouter.ai/api/v1'
+const RANKERS = (process.env.LIVE_RANKERS ?? 'qwen/qwen3-reranker-0.6b,qwen/qwen3-reranker-8b,nvidia/nemotron-3.5-rerank-8b,cohere/rerank-4-fast').split(',').filter(Boolean)
+const COPS = (process.env.LIVE_COPS ?? 'google/gemma-3-4b-it').split(',').filter(Boolean)
+const OUT = process.env.LIVE_OUT || '/tmp/lite-ranker'
+const BUDGET = Number(process.env.LIVE_BUDGET || 1)
+const CACHE = join(OUT, 'cache.json')
+
+type Want = 'route' | 'new' | 'full' | 'status' | 'none'
+interface Item { at: string; t: string; want: Want; thread?: string; alt: string[]; started?: string; note?: string }
+interface Thread { id: string; title: string; created: string; resolved: string | null; text: string[] }
+const fixture = JSON.parse(readFileSync(join(__dirname, 'fixtures/lite-homelab-replay.json'), 'utf8')) as { threads: Thread[]; items: Item[] }
+
+let spent = 0
+mkdirSync(OUT, { recursive: true })
+const cache: Record<string, { status: number; body: any }> = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, 'utf8')) : {}
+/** Cached fetch to OpenRouter that counts the money and stops at the budget. */
+const fetcher = (async (url: string, init: RequestInit) => {
+  const key = `${url} ${init.body}`
+  let hit = cache[key]
+  if (!hit) {
+    if (spent >= BUDGET) throw new Error('budget')
+    const res = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), authorization: 'Bearer proxy-injected' }, signal: AbortSignal.timeout(30_000) })
+    const body = await res.json().catch(() => ({}))
+    spent += Number(body?.usage?.cost) || 0
+    hit = { status: res.status, body }
+    if (res.ok) { cache[key] = hit; writeFileSync(CACHE, JSON.stringify(cache)) }
+  }
+  return new Response(JSON.stringify(hit.body), { status: hit.status, headers: { 'content-type': 'application/json' } })
+}) as unknown as typeof fetch
+
+type Outcome = { kind: 'route'; id: string } | { kind: Exclude<Want, 'route'> | 'ask' | 'idea' | 'chat' }
+
+/** What the project's Lite would do with a move (service.ts: start needs work words, else nothing is sent). */
+function outcome(move: CopMove): Outcome {
+  switch (move.move) {
+    case 'send': return { kind: 'route', id: move.id }
+    case 'start': return { kind: 'new' }
+    case 'ask': return { kind: 'ask' }
+    default: return { kind: move.move }
+  }
+}
+
+async function route(router: string, text: string, docs: LiteDoc[], last: LiteLast | null, now: number): Promise<Outcome> {
+  if (isChatter(text) && !copPrecheck(text)) return { kind: 'none' }
+  const pre = copPrecheck(text, [])
+  if (pre?.kind === 'suspect' || pre?.kind === 'vague') return { kind: 'ask' }
+  if (pre?.kind === 'status') return { kind: 'status' }
+  if (pre?.kind === 'new') return { kind: 'new' }
+  if (pre?.kind === 'idea') return { kind: 'idea' }
+  if (router === 'simple') {
+    const { choice } = await decide(text, docs, { words: true })
+    if (choice.kind === 'one') return { kind: 'route', id: choice.id }
+    if (choice.kind === 'unsure') return { kind: 'ask' }
+    return looksLikeTask(text) ? { kind: 'new' } : { kind: 'ask' }
+  }
+  const split = router.indexOf(':')
+  const kind = router.slice(0, split)
+  const model = router.slice(split + 1)
+  if (kind === 'ranker') {
+    const env = { STUDIO_LITE_RANKER_MODEL: model, STUDIO_LITE_RANKER_URL: OR, STUDIO_LITE_RANKER_TIMEOUT_MS: '30000' }
+    const move = await copWithRanker(text, docs, env, fetcher, last, now)
+    if (!move) throw new Error(`${model}: no answer`)
+    return outcome(move)
+  }
+  const env = { STUDIO_LITE_URL: OR, STUDIO_LITE_TIMEOUT_MS: '30000' }
+  const move = await copWithModel(text, docs, model, env, fetcher, [])
+  // Like the service: no usable answer falls back to the words.
+  if (!move) return route('simple', text, docs, last, now)
+  if (move.move === 'start' && !looksLikeWork(text)) return { kind: 'ask' }
+  return outcome(move)
+}
+
+const right = (item: Item, got: Outcome) => item.want === 'route'
+  ? got.kind === 'route' && got.id === item.thread
+  : got.kind === item.want || (got.kind === 'route' && item.alt.includes(got.id))
+
+describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project replay', () => {
+  it('routes the replay', async () => {
+    const routers = ['simple', ...RANKERS.map(model => `ranker:${model}`), ...COPS.map(model => `cop:${model}`)]
+    const total = fixture.items.length
+    const table: string[] = [`| Router | Right /${total} | Safe miss (asked back or handed to Full) | Wrong move | Sent to the wrong thread | Cost |`, '|---|---|---|---|---|---|']
+    const log: string[] = []
+    for (const router of routers) {
+      const before = spent
+      const sent = new Map<string, string[]>()
+      let last: LiteLast | null = null
+      let good = 0
+      let wrong = 0
+      let safe = 0
+      try {
+        for (const item of fixture.items) {
+          const now = Date.parse(`${item.at}:00Z`)
+          const docs: LiteDoc[] = fixture.threads
+            .filter(thread => Date.parse(`${thread.created}:00Z`) < now && (!thread.resolved || Date.parse(`${thread.resolved}:00Z`) > now))
+            .map(thread => ({ id: thread.id, title: thread.title, text: [...thread.text, ...(sent.get(thread.id) || []).slice(-2)].join(' ').slice(0, 1800) }))
+          const got = await route(router, item.t, docs, last, now)
+          const ok = right(item, got)
+          if (ok) good++
+          else if (got.kind === 'ask' || got.kind === 'full') safe++
+          if (!ok && got.kind === 'route') wrong++
+          const target = got.kind === 'route' ? got.id : got.kind === 'new' ? item.started || '' : ''
+          if (target) {
+            sent.set(target, [...(sent.get(target) || []), item.t])
+            last = { id: target, at: now }
+          }
+          const title = (id?: string) => fixture.threads.find(thread => thread.id === id)?.title || ''
+          log.push(`${router}\t${ok ? 'OK ' : 'BAD'}\twant ${item.want}${item.thread ? ` ${title(item.thread)}` : ''}\tgot ${got.kind}${got.kind === 'route' ? ` ${title(got.id)}` : ''}\t${item.t.slice(0, 90)}`)
+        }
+      } catch (error) {
+        table.push(`| ${router} | stopped: ${error instanceof Error ? error.message : String(error)} | | | | |`)
+        continue
+      }
+      table.push(`| ${router} | ${good} | ${safe} | ${total - good - safe} | ${wrong} | $${(spent - before).toFixed(4)} |`)
+    }
+    writeFileSync(join(OUT, 'results.md'), `${table.join('\n')}\n\nTotal spent this run: $${spent.toFixed(4)}\n`)
+    writeFileSync(join(OUT, 'log.tsv'), log.join('\n'))
+    console.log(table.join('\n'), `\nspent $${spent.toFixed(4)}`)
+    expect(spent).toBeLessThanOrEqual(BUDGET + 0.05)
+  }, 1_800_000)
+})

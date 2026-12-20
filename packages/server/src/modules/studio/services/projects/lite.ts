@@ -294,7 +294,8 @@ export function readDecision(answer: string, docs: LiteDoc[]): RoutePick | null 
  */
 export async function decideWithModel(query: string, docs: LiteDoc[], model: string, env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, kind: 'thread' | 'project' = 'thread'): Promise<RoutePick | null> {
   const endpoint = liteModelEndpoint(env)
-  if (!model || !endpoint) return null
+  // "ranker" is the ranker cop, not a chat model: the ranker decides.
+  if (!model || !endpoint || isRankerCop(model)) return null
   if (!docs.length) return { kind: 'none' }
   const body = JSON.stringify({
     model,
@@ -437,6 +438,7 @@ async function askLiteModel<T>(system: string, user: string, model: string, maxT
  * is work. Null: no model, or no usable answer.
  */
 export async function copSort(query: string, docs: LiteDoc[], model: string, env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, chats: CopChat[] = []): Promise<CopKind | null> {
+  if (isRankerCop(model)) return null
   const sorted = await askLiteModel(COP_RULES, copPrompt(query, docs, chats), model, Number(env.STUDIO_LITE_COP_TOKENS) || 64, answer => readCop(answer, chats), env, fetcher)
   if (!sorted) return null
   const work: CopKind = { kind: 'work', say: sorted.say }
@@ -645,4 +647,94 @@ export async function argosStatus(env: NodeJS.ProcessEnv = process.env, fetcher:
 
 export function resetArgosStatusCache(): void {
   statusCache = null
+}
+
+/**
+ * Lite with no chat model: a ranker (llama-server /v1/rerank) plus code logic
+ * is the whole traffic cop. Set a project's Lite model, or STUDIO_LITE_MODEL,
+ * to `ranker` (docs/lite-coordinators.md#ranker-cop). The ranker only scores
+ * how well each open thread fits the message; code decides the move:
+ * - a clear winner (score >= sure, well ahead of the next) gets the message;
+ * - a short follow-up right after a message went to a thread goes to the same thread;
+ * - new work, or work that fits nothing, starts a thread;
+ * - a question that fits nothing goes to Full (it wants an answer, not a thread);
+ * - two that fit about the same: ask.
+ * Null when the ranker is not set or not answering (Simple takes over).
+ */
+export const RANKER_COP = 'ranker'
+
+export function isRankerCop(model: string): boolean {
+  return String(model || '').trim().toLowerCase() === RANKER_COP
+}
+
+/** Where the last message went, so a quick follow-up ("like in queue but not sent?") can go there too. */
+export interface LiteLast { id: string; at: number }
+
+/** How long a quick follow-up still goes to the thread the last message went to. */
+export const FOLLOW_UP_MS = 10 * 60_000
+
+/** A question for an answer: starts with a question word or ends with a question mark. */
+const QUESTION = /^\W*(?:(?:also|and|so|ok|okay|hey|but|then|um|well|like)[\s,]+){0,3}(what|how|why|when|where|who|which|is|are|was|were|do|does|did|can|could|would|will|should|shall|any|anything|worth|whats|what's|isn'?t|doesn'?t|wouldn'?t)\b|\?\s*$/i
+/** A question that still asks for work: "can you make a dashboard for ...?" */
+const ASKS_WORK = /\b(can|could|would|will) (u|you|we|it) (please |just |also )*(make|build|add|create|set ?up|wire|connect|integrate|write|rebuild|audit|test|fix|move|port|swap|switch|turn|get)\b|\b(i want|i need|we need|make a new|want to make|want it to|have it)\b/i
+/** Words that point back at what was just said: a follow-up, not a new subject. */
+const BACK = /^\W*(like|or|be|but|that|it|this|those|them|same|then)\b|\b(that|it|this|them|those|instead)\W*$/i
+/** A short answer to a thread's question ("sure, swap to MIT on builder"). */
+const ANSWER = /^\W*(sure|yes|yeah|yep|ok(ay)?|go ahead|do it|please do|no|nope|both|neither|first|second)\b/i
+/** How long a short answer still goes to the thread the last message went to. */
+export const ANSWER_MS = 3 * 60 * 60_000
+/** "also ..." this soon after the last message adds to the same thread. */
+export const QUICK_MS = 3 * 60_000
+
+export interface RankerRules { sure: number; fit: number; margin: number }
+
+/** The ranker cop's thresholds (scores 0..1): STUDIO_LITE_RANKER_SURE, STUDIO_LITE_RANKER_MIN, STUDIO_LITE_RANKER_MARGIN. */
+export function rankerCopRules(env: NodeJS.ProcessEnv = process.env): RankerRules {
+  const num = (name: string, fallback: number) => {
+    const value = Number(env[name])
+    return env[name] !== undefined && env[name] !== '' && Number.isFinite(value) ? value : fallback
+  }
+  return { sure: num('STUDIO_LITE_RANKER_SURE', 0.5), fit: num('STUDIO_LITE_RANKER_MIN', 0.1), margin: num('STUDIO_LITE_RANKER_MARGIN', 2) }
+}
+
+/**
+ * The ranker cop's move from scores already fetched (pure, so tests and the
+ * replay can check the logic without a ranker). `last` is where the previous
+ * message went and `now` the time; `scores` best first.
+ */
+export function rankerMove(query: string, docs: LiteDoc[], scores: LiteScore[], rules: RankerRules, last?: LiteLast | null, now = Date.now()): CopMove {
+  const text = String(query || '').trim()
+  if (/^\W*\?+\W*$/.test(text)) return { move: 'status', say: '' }
+  const [best, second] = scores
+  const clear = !!best && (!second || best.score >= second.score * rules.margin)
+  const doc = best ? docs.find(item => item.id === best.id) : undefined
+  const fresh = !!doc && looksNew(text, doc)
+  const content = words(text)
+  const since = last && docs.some(item => item.id === last.id) ? now - last.at : Infinity
+  const question = QUESTION.test(text) && !ASKS_WORK.test(text) && !looksLikeTask(text) && !PROBLEM.test(text)
+  const work = looksLikeWork(text) || ASKS_WORK.test(text)
+  // 1. A quick follow-up or a short answer to the thread the last message just went to.
+  const follow = (since <= FOLLOW_UP_MS && (content.length <= 6 || BACK.test(text)))
+    || (since <= ANSWER_MS && ANSWER.test(text) && content.length <= 8)
+    // "also ..." a minute or two after the last message: more for the same thread.
+    || (since <= QUICK_MS && /^\W*also\b/i.test(text))
+  if (follow && !(best && best.id !== last!.id && best.score >= rules.sure && clear)) return { move: 'send', id: last!.id, say: '' }
+  // 2. A clear winner, unless it reads like new work the thread covers little of.
+  if (best && best.score >= rules.sure && clear && !fresh) return { move: 'send', id: best.id, say: '' }
+  // 3. Two threads fit about the same and well enough: ask.
+  if (best && second && best.score >= rules.sure && !clear && !question) return { move: 'ask', say: '', ids: scores.filter(item => item.score * rules.margin > best.score).slice(0, 4).map(item => item.id) }
+  // 4. A fair, clear fit that is not new work: send.
+  if (best && best.score >= rules.fit && clear && !fresh && !question && !(work && content.length >= 15)) return { move: 'send', id: best.id, say: '' }
+  // 5. Nothing fits well: a question wants an answer (Full), work wants a thread.
+  if (question) return { move: 'full', say: '' }
+  if (work || content.length >= 8) return { move: 'start', title: '', say: '' }
+  return { move: 'ask', say: '' }
+}
+
+/** The ranker cop: scores from the ranker, the move from code. Null when the ranker is not set or fails. */
+export async function copWithRanker(query: string, docs: LiteDoc[], env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, last?: LiteLast | null, now = Date.now()): Promise<CopMove | null> {
+  if (!docs.length) return QUESTION.test(query) && !looksLikeTask(query) && !PROBLEM.test(query) ? { move: 'full', say: '' } : { move: 'start', title: '', say: '' }
+  const scores = await rankWithArgos(query, docs, env, fetcher)
+  if (!scores) return null
+  return rankerMove(query, docs, scores, rankerCopRules(env), last, now)
 }
