@@ -174,9 +174,13 @@ export async function tool(ctx: Context) {
         ctx.body = { thread: await service.startThread(project.id, input) }
         return
       case 'message_thread':
-        ctx.body = from ? await service.relayToThread(project.id, from, threadId, input.text) : await service.messageThread(project.id, threadId, input.text)
+        // The coordinator's own sends get the peek check (service.coordinatorMessage).
+        ctx.body = from ? await service.relayToThread(project.id, from, threadId, input.text)
+          : own?.role === 'coordinator' && own.project.id === project.id ? await service.coordinatorMessage(project, sessionId, threadId, input.text, input.confirm === true || input.confirm === 'true')
+            : await service.messageThread(project.id, threadId, input.text)
         return
       case 'read_thread':
+        if (own?.role === 'coordinator' && own.project.id === project.id) service.notePeek(sessionId, threadId)
         ctx.body = await service.readThread(project.id, threadId, Number(input.limit) || 6)
         return
       case 'resolve_thread':

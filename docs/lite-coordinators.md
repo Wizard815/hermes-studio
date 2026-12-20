@@ -239,17 +239,47 @@ In every run, nothing was typed into a blocked thread and nothing was resolved.
 
 ## Auto
 
-Auto runs Simple first. When Simple is sure (a clear best thread, or a clear
-new task), it acts and no model runs. When it isn't:
+Auto runs Lite's rules first (word scores, or the ranker when
+`STUDIO_LITE_RANKER_MODEL` is set, plus the check ranker). Code acts alone
+only where it is safest: status, small talk, ideas, and a send the words are
+sure of (score at least `STUDIO_LITE_RANKER_SURE`, or any word-rule send in a
+project with 5 threads or fewer). Everything else:
 
 - **Argos is busy** (requests queued, a model loading, serving off, or the
   coordinator's model not loaded; `GET ARGOS_URL/api/schedule/status`, cached
-  15 seconds): Lite decides.
-- **Argos is free:** the Full coordinator gets the message, with Simple's top
-  3 guesses in a `<studio_auto_hint>` line so it starts with the likely
-  threads.
+  15 seconds): the project's Lite decides.
+- **Argos is free:** the Full coordinator gets the message, with the rules'
+  picks in a `<studio_auto_hint>` line so it starts with the likely threads.
 - **A thread or app wrote, not you:** Lite decides, so a big model isn't woken
   for routine updates.
+
+Simple is now the same word rules with no ranker and no check (it asks with
+numbered choices). Full gets Lite's read of each message as a hint (a guess,
+never an order) and a rule to ask with numbered choices instead of guessing.
+
+Pick a Full model that asks. On the 792 mixed messages (routing only, Lite's
+read as a hint, the ask rule; numbers move about ±15 between runs):
+
+| Full model | Right | Asked, right pick offered | Wrong thread |
+| --- | --- | --- | --- |
+| gemma-4-26b-a4b | 306 | 178 | 24 |
+| qwen4-35b-a3b | 368 | 24 | 191 |
+| Lite alone, for scale | 305 | 95 | 38 |
+| Auto with gemma-4-26b-a4b | 280 | 196 | 24 |
+
+qwen4-35b-a3b almost never asks; it guesses. A code check on Full's sends
+(they stand only when Lite agrees or picks between Lite's own choices) cut its
+wrong sends to 59 but cost right ones; with gemma it isn't needed. Giving Full
+the recent chat (its own past moves) made it worse: it repeats them.
+
+Before this round (qwen4-35b-a3b, no ask rule, no Lite read):
+
+| Mode | Right before → after | Wrong thread before → after |
+| --- | --- | --- |
+| Simple | 111 → 317 | 158 → 70 |
+| Lite (words + jina-tiny check) | 305 → 304 | 38 → 38 |
+| Full | 336 → 375 | 208 → 159 |
+| Auto | 345 → 361 | 251 → 146 |
 
 With `ARGOS_URL` unset or Argos not answering, Argos counts as free.
 
@@ -268,6 +298,163 @@ When no decision model is set, a reranker in Argos beats words on synonyms
 
 It calls `POST /v1/rerank` with `X-Argos-Priority: low`. When it fails, the
 word scores decide.
+
+## Ranker cop
+
+Set a project's Lite model (or `STUDIO_LITE_MODEL`) to `ranker` and Lite runs
+no chat model at all: the reranker above scores each open thread, and code
+picks the move. It needs `STUDIO_LITE_RANKER_MODEL`. The code checks
+(orders held, status, `new:`, ideas, chats named in full) run first, as always.
+
+1. **Follow-up:** a short message, or one that points back ("like in queue but
+   not sent?"), within 10 minutes of the last message Lite sent to a thread
+   goes to that thread. So does a short answer ("sure, swap it") within 3 hours,
+   and "also …" within 3 minutes. Another thread that clearly fits wins.
+2. **Clear winner:** score at least `STUDIO_LITE_RANKER_SURE` (0.5) and
+   `STUDIO_LITE_RANKER_MARGIN` (2) times the next: sent, unless it reads like
+   new work the thread covers little of.
+3. **Two fit about the same:** Lite asks which.
+4. **A fair fit** (at least `STUDIO_LITE_RANKER_MIN`, 0.1), clear, not a
+   question, not a long new ask: sent.
+5. **Nothing fits:** a question goes to Full (it wants an answer, not a
+   thread); work, or anything of 8 words or more, starts a thread; the rest is asked.
+
+Error checks, in code:
+
+- A send must share at least one word with the thread, unless the score is
+  very high (1.6 times `STUDIO_LITE_RANKER_SURE`).
+- "a new repo", "its own app", "a sub page": new work, never sent to an old thread.
+- A one- or two-word typo fix ("user?*") sends nothing.
+- A longer follow-up must still fit the last thread (a fair score or a shared word).
+- When the follow-up rule and the ranker point at different threads, Lite asks.
+- **Second ranker** (`STUDIO_LITE_RANKER_CHECK_MODEL`, optional
+  `STUDIO_LITE_RANKER_CHECK_URL`): the same rules run on its scores, and a
+  send stands only when both would send to the same thread. Otherwise Lite
+  asks, naming both picks. Short follow-ups are not checked.
+
+The last thread comes from the Lite log (`thread` on each entry). When the
+ranker doesn't answer, Simple decides.
+
+Replay of this project's real traffic (74 messages to a coordinator over a
+month, 125 threads; `tests/live/fixtures/lite-homelab-replay.json`, private
+details removed). "Right" counts the move the real coordinator made;
+"safe" is asking back or handing to Full; "wrong thread" is the cost that
+matters.
+
+| Router | Right | Safe | Wrong thread | Cost for 74 |
+| --- | --- | --- | --- | --- |
+| Simple (words) | 15 | 47 | 10 | $0 |
+| Ranker cop, Qwen3-Reranker-8B | 37 | 12 | 23 | $0.04 |
+| Ranker cop, Cohere Rerank 4 Fast | 33 | 22 | 8 | $0.15 |
+| Ranker cop, Nemotron 3.5 Rerank 8B (before error checks) | 32 | 19 | 5 | $0.007 |
+| Ranker cop, Nemotron 3.5 Rerank 8B, error checks | 34 | 20 | 1 | $0.003 |
+| Same, plus Qwen3-Reranker-8B as second ranker | 34 | 20 | 1 | $0.01 |
+| Qwen3-Reranker-8B, Nemotron as second ranker | 26 | 41 | 1 | $0.05 |
+| Lite traffic cop, gemma-3-4b | 13 | 16 | 41 | $0.004 |
+
+Small rankers on CPU (llama.cpp `--rerank`, 4 cores, the same 74 messages, $0):
+
+| Ranker (GGUF) | Size | Right | Safe | Wrong thread |
+| --- | --- | --- | --- | --- |
+| jina-reranker-v1-tiny-en F16 | 68 MB | 33 | 19 | 4 |
+| jina-reranker-v2-base-multilingual Q8_0 | 305 MB | 39 | 17 | 10 |
+| Qwen3-Reranker-0.6B Q4_K_M | 396 MB | 36 | 15 | 19 |
+| bge-reranker-v2-m3 Q4_K_M | 438 MB | 39 | 17 | 4 |
+| bge-reranker-v2-m3 Q4_K_M + jina-v1-tiny check | 506 MB | 33 | 24 | 1 |
+
+With no ranker set (or when it doesn't answer), the ranker cop runs the same
+rules on word scores (BM25, squashed `s / (s + 20)`): 37 right, 4 wrong thread
+on the replay, 0 MB. Words plus jina-v1-tiny as the second-ranker check
+(`STUDIO_LITE_RANKER_CHECK_MODEL`): 34 right, 1 wrong thread.
+
+The stock jina-v1-tiny GGUF drops the model's pooler layer, so llama.cpp's
+scores for it are near 0 and don't match the model; the code checks do the
+work. Fixed in mx-llama.cpp PR 20. With correct scores, and also after a
+fine-tune on 1,000 made-up asks for this project's threads, jina-tiny alone
+routed worse (about 25 right, 5 to 8 wrong): words and the checks carry it.
+
+bge and jina v2 answer raw logits (below 0): Lite squashes any score outside
+0..1 with a sigmoid so the thresholds hold (`STUDIO_LITE_RANKER_SIGMOID=auto`,
+`on` or `off`). Start them with `llama-server -m <gguf> --rerank -ub 4096 -b 4096`;
+a small `-ub` cuts long threads off.
+
+The logic was tuned on this same set, so expect fewer right on new traffic.
+Run it: `LIVE_RANKER=1 LIVE_RANKERS=<ids> LIVE_COPS=<ids> NODE_USE_ENV_PROXY=1 npx vitest run tests/live/lite-ranker.live.test.ts`
+
+`LIVE_FIXTURE=<path>` replays another project's set in the same shape. On a second, held-out set (130 real messages from another project, not committed because it is private) the same rules sent about 1 in 10 to the wrong thread (words + jina-tiny check: 49 right, 13 wrong thread), against 1 in 74 on the set they were tuned on. Most of those were short follow-ups that were really questions for the coordinator. Fine-tuning jina-tiny on made-up asks did not help.
+(OpenRouter, `LIVE_BUDGET` dollars, default 1; results in `/tmp/lite-ranker`).
+`LIVE_SCORE_FROM=<n>` replays every message but scores only from message n on
+(tune on the first part, grade on the rest).
+
+### Full peeks before it sends
+
+In Full mode, Studio keeps the person's last message and runs Lite's word
+rules on it (code, no model). When Full calls `message_thread` for a thread
+those rules don't pick, and Full has not read that thread with `read_thread`
+since the person wrote, the send is held once with a note: read the thread
+(and Lite's pick), then send again with `"confirm": true`, send it to the right
+thread, or ask the person. A send Lite agrees with, or one to the thread the
+last message went to, goes at once. `STUDIO_FULL_PEEK=off` turns it off.
+
+Replay (792 mixed, gemma-4-26b-a4b as Full):
+
+| Peek | Right | Asked, right pick offered | Wrong thread |
+| --- | --- | --- | --- |
+| none | 306 | 178 | 24 |
+| Full may peek on its own | 300 | 183 | 19 |
+| held when Lite disagrees | 280 | 192 | 14 |
+| both (Studio) | 294 | 189 | 15 |
+
+### `/wrong`: moving a message
+
+Every send Lite, Simple or Auto makes ends with "Wrong thread? Reply `/wrong`."
+Within 30 minutes, `/wrong` tells that thread to ignore the message and asks
+where it should go, with numbered choices that leave the wrong thread out.
+`/wrong the license one` moves it straight to the one other thread those words
+name; `/wrong new` starts a thread. Only the command counts: "wrong colour on
+the panel" is an ordinary message. Full is told to do the same with its tools.
+
+### Short asks and asking back
+
+Most of what a person types is short: "what prs are waiting?", "push that
+license change", "use that model". Ideas taken from other routers:
+conversation disentanglement (reply-to and time gap are the strongest signs a
+message continues a thread), Rasa's two-stage fallback (when unsure, offer the
+likely pick and let the person confirm, then let them rephrase, then hand
+over), and semantic-router's fitted thresholds with a "none" route.
+
+- Status words in code: "any threads waiting for pushes?", "what prs are
+  waiting?", "all open PRs", "what's still working on?" get the status list.
+- A short question (8 words or fewer) that shares no word with the thread the
+  last message went to is for the coordinator (Full), not a follow-up.
+- A short ask (6 words or fewer) that names another thread and not the last
+  one ("push that license change") asks, offering both.
+- Every ask is numbered: up to 3 threads (the last one first, then ones that
+  share a word, then the newest), and "a new thread". The reply answers it:
+  a number, `new`, `no`, `yes` (one pick), or a few more words. Words that
+  name exactly one pick send it there; other words are added to the first
+  message and routed again. Still unsure after two tries: Full decides. An
+  ask waits 15 minutes; a command, `status` or a long message is not an
+  answer. Overall-chat asks keep the old `@<thread>` wording.
+
+Replay, words + stock jina-tiny check:
+
+| Set | Right | Asked, right pick offered | Wrong thread | Short asks: wrong thread |
+| --- | --- | --- | --- | --- |
+| Homelab 74, before | 34 | 6 | 1 | 1 |
+| Homelab 74, after | 34 | 7 | 1 | 1 |
+| Other project 130, before | 49 | 11 | 13 | 5 |
+| Other project 130, after | 50 | 15 | 8 | 2 |
+| Its last 65 only, before | 26 | 5 | 10 | |
+| Its last 65 only, after | 29 | 5 | 5 | 2 |
+
+| Third project 60 (untouched), before | 23 | 5 | 4 | 4 |
+| Third project 60 (untouched), after | 24 | 9 | 2 | 2 |
+
+The rules were written after looking at the 130-message project's misses, so
+its score is no longer fully held out; the 60-message set was built after the
+rules were frozen, and it shows the same gain. Many of its "wrong move" rows are judgement calls
+(the real coordinator answered where Lite asks or starts a thread).
 
 ## The overall coordinator
 

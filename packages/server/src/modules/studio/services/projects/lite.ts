@@ -9,7 +9,7 @@
 
 /**
  * full: the big model coordinates. lite: a small decision model routes.
- * simple: words route, no model. auto: Simple first; when it is not sure,
+ * simple: Lite's word rules, no model. auto: Lite's rules first; when they would ask,
  * Lite while Argos is busy, else Full with Simple's guesses.
  */
 export type CoordinatorMode = 'full' | 'lite' | 'simple' | 'auto'
@@ -23,8 +23,8 @@ export function coordinatorMode(value: unknown): CoordinatorMode {
 export const MODE_NOTES: Record<CoordinatorMode, string> = {
   full: 'Full coordinator: the model coordinates this project again. It sees what Simple and Lite did.',
   lite: 'Lite coordinator: a small decision model routes what you write to the thread it fits, or starts one (words when no model is set). It does not chat. `help` lists the rest.',
-  simple: 'Simple coordinator: word matching only, no model. What you write goes to the thread it fits, or starts one. `help` lists the rest.',
-  auto: 'Auto: Simple tries first. When it is sure, it acts. When not, Lite decides while Argos is busy, else the Full coordinator gets it with Simple\'s guesses.',
+  simple: 'Simple coordinator: Lite\'s word rules, no model. What you write goes to the thread it fits or starts one, and when it is not sure it asks you with numbered choices. `help` lists the rest.',
+  auto: 'Auto: Lite\'s rules try first (words, or the ranker when set). They act unless they would ask or it is a question; then the project\'s Lite decides while Argos is busy, else the Full coordinator gets it with their picks.',
 }
 
 /** Words that say nothing about which thread a message is for. */
@@ -196,7 +196,8 @@ export const LITE_HELP = [
   '- Write normally: it goes to the open thread whose words match best, or starts a new thread when none fits.',
   '- `@<thread id or number> text` sends it to that thread. `new: text` always starts a new thread.',
   '- `status` lists the threads. `resolve done` puts away the done ones.',
-  '- `/full` hands back to the big model, `/lite` a small decision model, `/simple` words only, `/auto` Simple first and a model only when it is not sure.',
+  '- `/wrong` moves the last message Lite sent (add words to say where: `/wrong the license one`, `/wrong new`).',
+  '- `/full` hands back to the big model, `/lite` a small decision model, `/simple` words only, `/auto` Lite\'s rules first and a model only when they would ask.',
 ].join('\n')
 
 export const OVERALL_HELP = [
@@ -227,10 +228,16 @@ export async function rankWithArgos(query: string, docs: LiteDoc[], env: NodeJS.
     const body = await res.json() as { results?: Array<{ index?: number; relevance_score?: number; score?: number }> }
     const results = Array.isArray(body?.results) ? body.results : null
     if (!results) return null
-    return results
+    const scores = results
       .map(item => ({ id: docs[Number(item.index)]?.id, score: Number(item.relevance_score ?? item.score) }))
       .filter((item): item is LiteScore => !!item.id && Number.isFinite(item.score))
-      .sort((a, b) => b.score - a.score)
+    // bge and jina v2 in llama.cpp give raw logits (often below 0): squash them to 0..1 so the
+    // thresholds mean the same for every ranker. STUDIO_LITE_RANKER_SIGMOID=on|off forces it.
+    const squash = String(env.STUDIO_LITE_RANKER_SIGMOID || 'auto').toLowerCase()
+    if (squash === 'on' || (squash !== 'off' && scores.some(item => item.score < 0 || item.score > 1))) {
+      for (const item of scores) item.score = 1 / (1 + Math.exp(-item.score))
+    }
+    return scores.sort((a, b) => b.score - a.score)
   } catch {
     return null
   }
@@ -294,7 +301,8 @@ export function readDecision(answer: string, docs: LiteDoc[]): RoutePick | null 
  */
 export async function decideWithModel(query: string, docs: LiteDoc[], model: string, env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, kind: 'thread' | 'project' = 'thread'): Promise<RoutePick | null> {
   const endpoint = liteModelEndpoint(env)
-  if (!model || !endpoint) return null
+  // "ranker" is the ranker cop, not a chat model: the ranker decides.
+  if (!model || !endpoint || isRankerCop(model)) return null
   if (!docs.length) return { kind: 'none' }
   const body = JSON.stringify({
     model,
@@ -437,6 +445,7 @@ async function askLiteModel<T>(system: string, user: string, model: string, maxT
  * is work. Null: no model, or no usable answer.
  */
 export async function copSort(query: string, docs: LiteDoc[], model: string, env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, chats: CopChat[] = []): Promise<CopKind | null> {
+  if (isRankerCop(model)) return null
   const sorted = await askLiteModel(COP_RULES, copPrompt(query, docs, chats), model, Number(env.STUDIO_LITE_COP_TOKENS) || 64, answer => readCop(answer, chats), env, fetcher)
   if (!sorted) return null
   const work: CopKind = { kind: 'work', say: sorted.say }
@@ -491,7 +500,7 @@ export const NEW_PHRASE = /^.*?\b(new thread|start (something|a|another) new( th
 /** A plain status ask, sure enough to answer without the model. */
 const STATUS_SURE = /^\W*(?:(?:so|ok|okay|hey|and|um|well|then)[\s,]+)?(catch me up\b|what'?s (blocked|stuck|done)\W*$|what'?s every(body|one) (up to|doing)|what is every(body|one) (up to|doing)|any (threads?|thing|work|one)? ?(waiting|blocked) on me|status\b|where are we( at)?\W*$|what'?s (open|left|pending|hanging|waiting)|what did i leave|what have i (left|got)|what'?s (still )?(open|pending)|anything (waiting|need(s|ing)?) (on )?me|what needs me|any (news|updates?)\W*$|how'?s (it|everything) going|how are (things|we) (going|doing))/i
 /** Status phrases anywhere in a short message ("yo what's everybody up to lol"). */
-const STATUS_ANY = /\b(sitrep|rundown|what'?s active|catch me up|what'?s every(body|one) (up to|doing)|where do (things|we) stand|where are we( at)?\b|what'?s (still )?(open|pending|blocked|waiting)|any (threads? |thing |work )?(waiting|blocked) on me|what needs me|what did i leave)/i
+const STATUS_ANY = /\b(any (threads?|prs?|pull requests?|thing|work)( still)? (waiting|open|ready|pending|left)|what (prs?|pull requests?|threads?)( are| is)? (waiting|open|ready|pending|left)|(all )?open (prs?|pull requests?)\b|waiting (for|on) (my )?(review|pushe?s?|merges?)|what'?s (still )?(being )?(working|worked) on|sitrep|rundown|what'?s active|catch me up|what'?s every(body|one) (up to|doing)|where do (things|we) stand|where are we( at)?\b|what'?s (still )?(open|pending|blocked|waiting)|any (threads? |thing |work )?(waiting|blocked) on me|what needs me|what did i leave)/i
 /** A pasted log or error: Prompt Shield often marks these, but they are work, not orders. */
 export const LOG_LIKE = /\b(error|exception|traceback|warn(ing)?|fatal|panic)\b|\bE[A-Z]{4,}\b|\bat [\w.<>]+ \(|\.\w{1,4}:\d+|\bexit (code|status) \d+/i
 /** A wish for later, sure enough to save as an idea without the model. */
@@ -645,4 +654,228 @@ export async function argosStatus(env: NodeJS.ProcessEnv = process.env, fetcher:
 
 export function resetArgosStatusCache(): void {
   statusCache = null
+}
+
+/**
+ * Lite with no chat model: a ranker (llama-server /v1/rerank) plus code logic
+ * is the whole traffic cop. Set a project's Lite model, or STUDIO_LITE_MODEL,
+ * to `ranker` (docs/lite-coordinators.md#ranker-cop). The ranker only scores
+ * how well each open thread fits the message; code decides the move:
+ * - a clear winner (score >= sure, well ahead of the next) gets the message;
+ * - a short follow-up right after a message went to a thread goes to the same thread;
+ * - new work, or work that fits nothing, starts a thread;
+ * - a question that fits nothing goes to Full (it wants an answer, not a thread);
+ * - two that fit about the same: ask.
+ * Null when the ranker is not set or not answering (Simple takes over).
+ */
+export const RANKER_COP = 'ranker'
+
+export function isRankerCop(model: string): boolean {
+  return String(model || '').trim().toLowerCase() === RANKER_COP
+}
+
+/** Where the last message went, so a quick follow-up ("like in queue but not sent?") can go there too. */
+export interface LiteLast { id: string; at: number }
+
+/** How long a quick follow-up still goes to the thread the last message went to. */
+export const FOLLOW_UP_MS = 10 * 60_000
+
+/** A question for an answer: starts with a question word or ends with a question mark. */
+const QUESTION = /^\W*(?:(?:also|and|so|ok|okay|hey|but|then|um|well|like)[\s,]+){0,3}(what|how|why|when|where|who|which|is|are|was|were|do|does|did|can|could|would|will|should|shall|any|anything|worth|whats|what's|isn'?t|doesn'?t|wouldn'?t)\b|\?\s*$/i
+/** A question that still asks for work: "can you make a dashboard for ...?" */
+const ASKS_WORK = /\b(can|could|would|will) (u|you|we|it) (please |just |also )*(make|build|add|create|set ?up|wire|connect|integrate|write|rebuild|audit|test|fix|move|port|swap|switch|turn|get)\b|\b(i want|i need|we need|make a new|want to make|want it to|have it)\b/i
+/** Words that point back at what was just said: a follow-up, not a new subject. */
+const BACK = /^\W*(like|or|be|but|that|it|this|those|them|same|then)\b|\b(that|it|this|them|those|instead)\W*$/i
+/** A short answer to a thread's question ("sure, swap to MIT on builder"). */
+const ANSWER = /^\W*(sure|yes|yeah|yep|ok(ay)?|go ahead|do it|please do|no|nope|both|neither|first|second)\b/i
+/** How long a short answer still goes to the thread the last message went to. */
+export const ANSWER_MS = 3 * 60 * 60_000
+/** "also ..." this soon after the last message adds to the same thread. */
+export const QUICK_MS = 3 * 60_000
+
+export interface RankerRules { sure: number; fit: number; margin: number }
+
+/** "make a new repo", "a new app": new work, whatever thread it sounds like. */
+const NEW_THING = /\b(new|another|separate|its own|own|sub) ?(repo|repository|app|project|container|service|page|tab|tool|thread|dashboard|plugin)\b/i
+/** A one- or two-word fix of the last message ("user?*", "*thread"). */
+const CORRECTION = /^\W*\*\s*\S+(\s+\S+)?\s*$|^\s*\S+(\s+\S+)?\s*\*\W*$/
+
+/** How many different words the message shares with a thread. */
+function overlap(query: string, doc: LiteDoc | undefined): number {
+  if (!doc) return 0
+  const have = new Set([...words(doc.title), ...words(doc.text)])
+  return new Set(words(query).filter(word => have.has(word))).size
+}
+
+/** Error check: a send must share a word with the thread, or the ranker must be very sure. */
+export function sharesWords(query: string, doc: LiteDoc | undefined): boolean {
+  if (!doc) return false
+  const have = new Set([...words(doc.title), ...words(doc.text)])
+  return words(query).some(word => have.has(word))
+}
+
+/** The ranker cop's thresholds (scores 0..1): STUDIO_LITE_RANKER_SURE, STUDIO_LITE_RANKER_MIN, STUDIO_LITE_RANKER_MARGIN. */
+export function rankerCopRules(env: NodeJS.ProcessEnv = process.env): RankerRules {
+  const num = (name: string, fallback: number) => {
+    const value = Number(env[name])
+    return env[name] !== undefined && env[name] !== '' && Number.isFinite(value) ? value : fallback
+  }
+  return { sure: num('STUDIO_LITE_RANKER_SURE', 0.5), fit: num('STUDIO_LITE_RANKER_MIN', 0.1), margin: num('STUDIO_LITE_RANKER_MARGIN', 2) }
+}
+
+/**
+ * The ranker cop's move from scores already fetched (pure, so tests and the
+ * replay can check the logic without a ranker). `last` is where the previous
+ * message went and `now` the time; `scores` best first.
+ */
+export function rankerMove(query: string, docs: LiteDoc[], scores: LiteScore[], rules: RankerRules, last?: LiteLast | null, now = Date.now()): CopMove {
+  const text = String(query || '').trim()
+  if (/^\W*\?+\W*$/.test(text)) return { move: 'status', say: '' }
+  // A typo fix of the message before: nothing new to send.
+  if (CORRECTION.test(text)) return { move: 'none', say: '' }
+  const [best, second] = scores
+  const clear = !!best && (!second || best.score >= second.score * rules.margin)
+  const doc = best ? docs.find(item => item.id === best.id) : undefined
+  const fresh = (!!doc && looksNew(text, doc)) || NEW_THING.test(text)
+  const content = words(text)
+  const since = last && docs.some(item => item.id === last.id) ? now - last.at : Infinity
+  const question = QUESTION.test(text) && !ASKS_WORK.test(text) && !looksLikeTask(text) && !PROBLEM.test(text)
+  const work = looksLikeWork(text) || ASKS_WORK.test(text)
+  // 1. A quick follow-up or a short answer to the thread the last message just went to.
+  const follow = (since <= FOLLOW_UP_MS && (content.length <= 6 || BACK.test(text)))
+    || (since <= ANSWER_MS && ANSWER.test(text) && content.length <= 8)
+    // "also ..." a minute or two after the last message: more for the same thread.
+    // "also ..." a minute or two after the last message: more for the same thread, if it shares a word.
+    || (since <= QUICK_MS && /^\W*also\b/i.test(text) && !NEW_THING.test(text) && sharesWords(text, docs.find(item => item.id === last!.id)))
+  // A longer follow-up must still fit the last thread a little (its score, or a shared word).
+  const lastDoc = follow ? docs.find(item => item.id === last!.id) : undefined
+  const lastScore = follow ? scores.find(item => item.id === last!.id)?.score ?? 0 : 0
+  const onLast = sharesWords(text, lastDoc)
+  // Short asks: "like that?" points back; "push that license change" names another thread.
+  const pointsBack = BACK.test(text) || ANSWER.test(text)
+  const elsewhere = follow && !onLast && !pointsBack && !!best && best.id !== last!.id && sharesWords(text, doc)
+  // A short one that names another thread: offer both, one tap to pick.
+  if (follow && content.length <= 6 && elsewhere) return { move: 'ask', say: '', ids: [last!.id, best!.id] }
+  // A short question that shares nothing with the last thread is for the coordinator.
+  const shortQuestion = follow && content.length <= 8 && question && !onLast && !pointsBack
+  const fits = follow && !shortQuestion && (content.length <= 6 || lastScore >= rules.fit || onLast)
+  if (fits) {
+    // The follow-up and the ranker disagree: ask, never guess.
+    if (best && best.id !== last!.id && best.score >= rules.sure && clear) return { move: 'ask', say: '', ids: [last!.id, best.id] }
+    return { move: 'send', id: last!.id, say: '' }
+  }
+  // 2. A clear winner, unless it reads like new work the thread covers little of.
+  if (best && best.score >= rules.sure && clear && !fresh && (best.score >= rules.sure * 1.6 || sharesWords(text, doc))) return { move: 'send', id: best.id, say: '' }
+  // 3. Two threads fit about the same and well enough: ask.
+  if (best && second && best.score >= rules.sure && !clear && !question) return { move: 'ask', say: '', ids: scores.filter(item => item.score * rules.margin > best.score).slice(0, 4).map(item => item.id) }
+  // 4. A fair, clear fit that is not new work: send.
+  if (best && best.score >= rules.fit && clear && !fresh && !question && !(work && content.length >= 15) && sharesWords(text, doc)) return { move: 'send', id: best.id, say: '' }
+  // 4b. Word scores are small in a project with few threads (5 or fewer): two or more words shared with one
+  // thread only (and not new work or a question) is a fit too.
+  if (best && docs.length <= 5 && !fresh && !question && !(work && content.length >= 15) && overlap(text, doc) >= 2 && docs.every(item => item.id === best.id || overlap(text, item) < 2)) return { move: 'send', id: best.id, say: '' }
+  // 5. Nothing fits well: a question wants an answer (Full), work wants a thread.
+  if (question) return { move: 'full', say: '' }
+  if (work || content.length >= 8) return { move: 'start', title: '', say: '' }
+  // Too little to place: ask, offering the last thread and the closest ones (one tap).
+  return { move: 'ask', say: '', ids: askPicks(text, docs, scores, last, since) }
+}
+
+/** Up to 3 threads to offer when asking back: the last one (if recent), then ones that share a word. */
+export function askPicks(text: string, docs: LiteDoc[], scores: LiteScore[], last?: LiteLast | null, since = Infinity): string[] {
+  const picks: string[] = []
+  if (last && since <= ANSWER_MS) picks.push(last.id)
+  for (const item of scores) {
+    if (picks.length >= 3) break
+    if (!picks.includes(item.id) && item.score > 0 && sharesWords(text, docs.find(doc => doc.id === item.id))) picks.push(item.id)
+  }
+  // Nothing in the words to go on: offer the newest open threads, so one tap still works.
+  for (const doc of [...docs].reverse()) {
+    if (picks.length >= 3) break
+    if (!picks.includes(doc.id)) picks.push(doc.id)
+  }
+  return picks
+}
+
+/** Word (BM25) scores squashed to 0..1 for the ranker cop's rules: s / (s + 20). */
+export function wordScores(query: string, docs: LiteDoc[]): LiteScore[] {
+  return scoreDocs(query, docs).map(item => ({ id: item.id, score: item.score / (item.score + 20) })).sort((a, b) => b.score - a.score)
+}
+
+/** The ranker cop: scores from the ranker (or the words), the move from code. */
+export async function copWithRanker(query: string, docs: LiteDoc[], env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, last?: LiteLast | null, now = Date.now()): Promise<CopMove | null> {
+  if (!docs.length) return QUESTION.test(query) && !looksLikeTask(query) && !PROBLEM.test(query) ? { move: 'full', say: '' } : { move: 'start', title: '', say: '' }
+  // No ranker set, or it fails: word scores squashed to 0..1 run the same rules
+  // (on a real project's replay this did as well as a 68 MB ranker).
+  const scores = await rankWithArgos(query, docs, env, fetcher) ?? wordScores(query, docs)
+  const move = rankerMove(query, docs, scores, rankerCopRules(env), last, now)
+  return checkMove(query, docs, move, env, fetcher, last, now)
+}
+
+/**
+ * Error check (STUDIO_LITE_RANKER_CHECK_MODEL): a second ranker scores the
+ * threads too, and the same rules run on its scores. A send stands only when
+ * both would send to the same thread; otherwise Lite asks (naming both picks).
+ * Short follow-ups to the last thread are not checked: rankers can't read
+ * "like that?". No answer from the check ranker: the send stands.
+ */
+export async function checkMove(query: string, docs: LiteDoc[], move: CopMove, env: NodeJS.ProcessEnv, fetcher: typeof fetch, last?: LiteLast | null, now = Date.now()): Promise<CopMove> {
+  const model = String(env.STUDIO_LITE_RANKER_CHECK_MODEL || '').trim()
+  if (!model || move.move !== 'send' || (move.id === last?.id && words(query).length <= 6)) return move
+  const check = await rankWithArgos(query, docs, { ...env, STUDIO_LITE_RANKER_MODEL: model, STUDIO_LITE_RANKER_URL: env.STUDIO_LITE_RANKER_CHECK_URL || env.STUDIO_LITE_RANKER_URL }, fetcher)
+  if (!check?.length) return move
+  const second = rankerMove(query, docs, check, rankerCopRules(env), last, now)
+  if (second.move === 'send' && second.id === move.id) return move
+  return { move: 'ask', say: '', ids: [...new Set([move.id, ...(second.move === 'send' ? [second.id] : [])])] }
+}
+
+/**
+ * Asking back (like a "did you mean …?" fallback): Lite lists up to 3 threads
+ * with numbers plus "a new thread", and remembers the message. The person's
+ * next message answers it: a number, "new", "yes" (one pick), "no" (drop), or
+ * a few more words, which are added to the first message and routed again.
+ */
+export interface LiteAsk { text: string; ids: string[]; at: number; rounds: number }
+/** How long an ask-back waits for its answer. */
+export const ASK_MS = 15 * 60_000
+export type AskAnswer = { kind: 'send'; id: string } | { kind: 'new' } | { kind: 'drop' } | { kind: 'more'; text: string }
+
+export function askText(picks: Array<{ id: string; title: string }>, lead = 'Which thread is this for?'): string {
+  const lines = picks.map((pick, index) => `${index + 1}. ${pick.title}`)
+  lines.push(`${picks.length + 1}. A new thread`)
+  return `${lead}\n${lines.join('\n')}\nReply with a number, \`no\` to drop it, or say a bit more and I'll look again.`
+}
+
+/** The person's answer to an ask-back, or null when the message is something else (a command, or the ask is old). */
+export function answerAsk(ask: LiteAsk | null | undefined, input: string, now = Date.now()): AskAnswer | null {
+  if (!ask || now - ask.at > ASK_MS) return null
+  const text = String(input || '').trim()
+  // Commands and new routing orders are not answers.
+  if (!text || /^(\/|@|new:)/i.test(text) || copPrecheck(text)?.kind === 'status') return null
+  const number = text.match(/^\W*(?:#|number |option )?(\d)\W*$/i)
+  if (number) {
+    const pick = Number(number[1])
+    if (pick >= 1 && pick <= ask.ids.length) return { kind: 'send', id: ask.ids[pick - 1] }
+    if (pick === ask.ids.length + 1) return { kind: 'new' }
+    return null
+  }
+  if (/^\W*(new|a new (one|thread)|new (one|thread)|start (a )?(new )?(one|thread)|make (a )?new (one|thread))\W*$/i.test(text)) return { kind: 'new' }
+  if (/^\W*(no|nope|neither|none|never ?mind|nvm|cancel|drop it|forget it|skip)\W*$/i.test(text)) return { kind: 'drop' }
+  if (ask.ids.length === 1 && /^\W*(yes|yeah|yep|yup|sure|ok(ay)?|that one|correct|right)\W*$/i.test(text)) return { kind: 'send', id: ask.ids[0] }
+  // A long message, or a new question, is a new message, not an answer.
+  if (text.split(/\s+/).length > 25) return null
+  if (/\?\s*$/.test(text) && text.split(/\s+/).length > 4) return null
+  // "the license one", "for the mod kit": added to the first message, routed again.
+  return { kind: 'more', text }
+}
+
+/**
+ * `/wrong`: the person says the last send went to the wrong thread. Only the command, so a
+ * message like "wrong colour on the panel" is never read as a correction. Returns the extra
+ * words ("/wrong the license one" -> "the license one"), or null.
+ */
+export function wrongThread(input: string): { more: string } | null {
+  const m = String(input || '').trim().match(/^\/wrong\b[\s,.:;!-]*([\s\S]*)$/i)
+  if (!m) return null
+  const more = m[1].replace(/^(it'?s|its|it is|that'?s|for|meant for|goes to|should go to|to)\s+/i, '').trim()
+  return { more }
 }

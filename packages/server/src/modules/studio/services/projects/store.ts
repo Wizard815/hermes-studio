@@ -149,7 +149,8 @@ export interface Project {
 }
 
 /** One thing the Lite coordinator did (docs/lite-coordinators.md). */
-export interface LiteLogEntry { at: number; text: string }
+/** One Lite action; `thread` is the thread a message was sent to or started (the ranker cop's follow-ups). */
+export interface LiteLogEntry { at: number; text: string; thread?: string }
 export const LITE_LOG_MAX = 30
 
 export const PROJECT_NAME_MAX = 80
@@ -281,7 +282,7 @@ export function normalizeProject(raw: any, now = Date.now()): Project | null {
     coordinatorMode: coordinatorMode(raw.coordinatorMode),
     liteModel: text(raw.liteModel, 200),
     liteLog: (Array.isArray(raw.liteLog) ? raw.liteLog : [])
-      .map((item: any) => ({ at: time(item?.at, now), text: text(item?.text, 400) }))
+      .map((item: any) => ({ at: time(item?.at, now), text: text(item?.text, 400), ...(typeof item?.thread === 'string' && item.thread ? { thread: text(item.thread, 80) } : {}) }))
       .filter((item: LiteLogEntry) => item.text)
       .slice(-LITE_LOG_MAX),
     threads: (Array.isArray(raw.threads) ? raw.threads : [])
