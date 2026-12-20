@@ -142,6 +142,15 @@ describe('Studio MCP: arguments are checked before Studio is called', () => {
     expect(bad.hits).toEqual([])
   })
 
+  it('artifacts actions go to Studio\'s artifacts tool route with the calling chat, and nothing else', async () => {
+    const out = await mcp.call('ekko_studio_use_artifacts', { action: 'create', arguments: { type: 'dashboard', title: 'GPUs', content: 'export default function App() { return null }' } })
+    expect(out.error).toBe('')
+    expect(out.hits).toEqual(['POST /api/studio/artifacts/tool/create {"type":"dashboard","title":"GPUs","content":"export default function App() { return null }","sessionId":""}'])
+    const bad = await mcp.call('ekko_studio_use_artifacts', { action: 'publish' })
+    expect(bad.error).toMatch(/action must be one of: types, type, create, update, get, list/)
+    expect(bad.hits).toEqual([])
+  })
+
   it('board actions go to Studio\'s chat board route with the calling chat, and nothing else', async () => {
     const out = await mcp.call('ekko_studio_use_board', { action: 'add', arguments: { title: 'Push commits', stage: 'owner' } })
     expect(out.error).toBe('')

@@ -15,6 +15,7 @@ import { startRunLimits } from './run-limits'
 import { startWatcher } from './watcher'
 import { startApprovalAlerts } from './approval-alerts'
 import { startWidgets } from './widgets'
+import { startArtifacts } from './artifacts'
 import { startCleanRoomCleanup } from './cleanroom'
 import { getSessionMetadata as getTerminalSessionMetadata } from '../modules/studio/public/sessions'
 import Koa from 'koa'
@@ -716,6 +717,8 @@ export async function bootstrap() {
   additionalShutdownSteps.push({ name: 'Approval alerts', close: () => approvalAlerts.close() })
   const widgets = startWidgets()
   additionalShutdownSteps.push({ name: 'Widgets', close: () => widgets.close() })
+  const artifacts = startArtifacts()
+  additionalShutdownSteps.push({ name: 'Artifacts', close: () => artifacts.close() })
   const omiIntegration = startOmiIntegration()
   additionalShutdownSteps.push({ name: 'Omi', close: () => omiIntegration.close() })
   const runLimits = startRunLimits()

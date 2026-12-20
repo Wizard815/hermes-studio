@@ -1627,6 +1627,22 @@ const tools = [
       }, ['action']),
   },
   {
+    name: 'ekko_studio_use_artifacts',
+    toolset: 'use',
+    description: 'Artifacts: things you make for your person to look at and keep in Studio (like Claude\'s artifacts): a phone home screen widget, a dashboard, a website design, or any small React app (the default). Each type is a template with rules, sample data, a starter and checks your answer must pass. Make one when your person asks for something to see or use rather than a text answer. Steps: types (the list), type (type: its id; gives rules, sample, starter, checks and house feeds), create (type, title, content: the whole React component or widget JSON; data: optional JSON for it; feed: optional house feed name read live; note: what changed), then update (id, content and/or data, title, note) as your person asks for changes, always sending the whole content. get (id: its content, checks and whether its preview drew or the error it hit), list (this chat\'s; {"all": true} for all). Studio checks every answer in code: a failed MUST check means nothing was saved and says why; should checks only warn. Give your person the link it returns. React runs sealed: import only react, no network or storage.',
+    inputSchema: inputSchema({
+        action: {
+          type: 'string',
+          enum: ['types', 'type', 'create', 'update', 'get', 'list'],
+          description: 'What to do.',
+        },
+        arguments: {
+          type: 'object',
+          description: 'The fields for that action, e.g. {"type": "dashboard"} for type, {"type": "dashboard", "title": "GPUs", "content": "import React from \\"react\\";\\nexport default function App({ data }) { ... }"} for create, or {"id": "a_1b2c3d4e5f6a", "content": "...", "note": "Bigger numbers"} for update.',
+        },
+      }, ['action']),
+  },
+  {
     name: 'ekko_studio_use_board',
     toolset: 'use',
     description: 'The chat boards: kanban boards with one lane per chat on them. You can use only boards this chat is on: the ones your person put it on, or else "All chats", which every chat on no other board is on (your person manages boards on the Boards page). Your lane is this chat\'s and only you (and your person) change its cards; you read every lane, so check them before touching something another chat works on. Stages: owner (your person decides: put questions for them here), waiting (on another chat on the board: give waiting_on, its id), doing, next, done. Actions: boards (the boards this chat is on, with their chats), read (lane: a chat id or "this", stage: both optional), add (title, stage, detail, waiting_on), update (card: its id, and any of title, detail, stage, waiting_on), remove (card). When this chat is on more than one board, give board (its name) to read or add. Keep your lane true as you work: move cards, add questions to owner, mark done. Use ekko_studio_use_chats to nudge a chat you wait on; the board is the written record.',
@@ -2693,6 +2709,17 @@ async function callToolInner(name, args = {}, signal) {
       if (!['list', 'set', 'append', 'replace', 'delete'].includes(action)) throw new Error(`Unknown chat notes action: ${args.action}`)
       const fields = args.arguments && typeof args.arguments === 'object' ? args.arguments : {}
       return jsonText(await request(`/api/studio/chat-notes/${action}`, withAuthArgs(args, {
+        method: 'POST',
+        signal,
+        body: { ...fields, sessionId: String(process.env.HERMES_STUDIO_SESSION_ID || args.session_id || '') },
+      })))
+    }
+    case 'ekko_studio_use_artifacts': {
+      // Studio checks the chat is the caller's, runs the type's checks and keeps versions.
+      const action = String(args.action || '')
+      if (!['types', 'type', 'create', 'update', 'get', 'list'].includes(action)) throw new Error(`Unknown artifacts action: ${args.action}`)
+      const fields = args.arguments && typeof args.arguments === 'object' ? args.arguments : {}
+      return jsonText(await request(`/api/studio/artifacts/tool/${action}`, withAuthArgs(args, {
         method: 'POST',
         signal,
         body: { ...fields, sessionId: String(process.env.HERMES_STUDIO_SESSION_ID || args.session_id || '') },
