@@ -27,6 +27,7 @@ import { orbMessages } from '../orb-messages'
 import { omiMessages } from '../omi-messages'
 import { llmWikiMessages } from '../llm-wiki-messages'
 import { approvalAlertMessages } from '../approval-alerts-messages'
+import { widgetMessages } from '../widgets-messages'
 import { agentWorkMessages } from '../agent-work-messages'
 import { systemMessages } from '../system-messages'
 import { chatImportMessages } from '../chat-import-messages'
@@ -86,6 +87,7 @@ export default {
   ...omiMessages['en'],
   ...llmWikiMessages['en'],
   ...approvalAlertMessages['en'],
+  ...widgetMessages['en'],
   ...agentWorkMessages.en,
   ...systemMessages['en'],
   ...chatImportMessages['en'],

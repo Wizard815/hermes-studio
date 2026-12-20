@@ -94,6 +94,34 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Self-hosted push: a server-sent events connection to the user's own Studio server for approval notifications, without Google Firebase." />
         </service>
+        <!-- Home screen widgets (StudioWidgets.kt, docs/widgets.md). -->
+        <receiver
+            android:name=".StudioWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/studio_widget_info" />
+        </receiver>
+        <activity
+            android:name=".WidgetPickActivity"
+            android:exported="true"
+            android:label="@string/widget_pick"
+            android:theme="@style/Theme.StudioOwn">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+        <activity
+            android:name=".WidgetAddActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:windowSoftInputMode="stateVisible" />
         <receiver
             android:name=".ApprovalActionReceiver"
             android:exported="false" />

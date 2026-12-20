@@ -14,6 +14,7 @@ import { startAgentWork } from './agent-work'
 import { startRunLimits } from './run-limits'
 import { startWatcher } from './watcher'
 import { startApprovalAlerts } from './approval-alerts'
+import { startWidgets } from './widgets'
 import { startCleanRoomCleanup } from './cleanroom'
 import { getSessionMetadata as getTerminalSessionMetadata } from '../modules/studio/public/sessions'
 import Koa from 'koa'
@@ -713,6 +714,8 @@ export async function bootstrap() {
   additionalShutdownSteps.push({ name: 'Agent work', close: () => agentWork.close() })
   const approvalAlerts = startApprovalAlerts()
   additionalShutdownSteps.push({ name: 'Approval alerts', close: () => approvalAlerts.close() })
+  const widgets = startWidgets()
+  additionalShutdownSteps.push({ name: 'Widgets', close: () => widgets.close() })
   const omiIntegration = startOmiIntegration()
   additionalShutdownSteps.push({ name: 'Omi', close: () => omiIntegration.close() })
   const runLimits = startRunLimits()

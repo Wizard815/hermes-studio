@@ -27,6 +27,7 @@ import { orbMessages } from '../orb-messages'
 import { omiMessages } from '../omi-messages'
 import { llmWikiMessages } from '../llm-wiki-messages'
 import { approvalAlertMessages } from '../approval-alerts-messages'
+import { widgetMessages } from '../widgets-messages'
 import { systemMessages } from '../system-messages'
 import { chatImportMessages } from '../chat-import-messages'
 import { testLabMessages } from '../test-lab-messages'
@@ -111,6 +112,7 @@ export default {
   ...omiMessages['tr'],
   ...llmWikiMessages['tr'],
   ...approvalAlertMessages['tr'],
+  ...widgetMessages['tr'],
   ...systemMessages['tr'],
   ...chatImportMessages['tr'],
   ...testLabMessages['tr'],

@@ -50,6 +50,16 @@ class ApprovalAlertClient(private val server: String, private val key: String = 
 
     fun status(): Response = call(ApprovalAlerts.DEVICE_PATH, "GET")
 
+    /** The owner's home screen widgets, ready to draw (docs/widgets.md). */
+    fun widgets(): Response = call(Widgets.LIST_PATH, "GET")
+
+    /** One listed action on one widget: add, undo, toggle an item, clear done items. */
+    fun widgetAct(widgetId: String, action: String, item: String? = null, text: String? = null): Response {
+        val path = Widgets.actPath(widgetId) ?: return Response(400, """{"error":"Not a widget from Studio."}""")
+        val body = Widgets.actBody(action, item, text) ?: return Response(400, """{"error":"A widget cannot do that."}""")
+        return call(path, "POST", body)
+    }
+
     /** Approve or reject one item. The message says what happened, including "Already approved in Studio". */
     fun answer(itemId: String, decision: ApprovalAlerts.Decision): Response {
         val path = ApprovalAlerts.answerPath(itemId, decision) ?: return Response(400, """{"error":"Not an approval from Studio."}""")
