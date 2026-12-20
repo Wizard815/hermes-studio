@@ -1,6 +1,6 @@
 // Package workshop is the little of Workshop's API that Studio-cli's
-// settings need: check a key (GET /api/limits). The key is Workshop's one
-// API key, made on its page (API key card).
+// settings need: check a key (GET /api/limits). The key is an API key
+// made on Workshop's page (API keys card).
 package workshop
 
 import (
@@ -49,7 +49,7 @@ func (c Client) do(ctx context.Context, method, path, key string, in, out any) e
 	defer res.Body.Close()
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if res.StatusCode == http.StatusUnauthorized {
-		return errors.New("Workshop refused the key: paste the API key from Workshop's page (API key card; New key there if it is lost)")
+		return errors.New("Workshop refused the key: paste the API key from Workshop's page (API keys card; make another there if it is lost)")
 	}
 	if res.StatusCode/100 != 2 {
 		var e struct {
@@ -97,7 +97,7 @@ func (l Limits) Line() string {
 func (c Client) Check(ctx context.Context, key string) (Limits, error) {
 	var l Limits
 	if key == "" {
-		return l, errors.New("no key yet: make the API key on Workshop's page (API key card) and paste it")
+		return l, errors.New("no key yet: make an API key on Workshop's page (API keys card) and paste it")
 	}
 	err := c.do(ctx, http.MethodGet, "/api/limits", key, nil, &l)
 	return l, err

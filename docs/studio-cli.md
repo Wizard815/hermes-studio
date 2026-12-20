@@ -607,9 +607,9 @@ studio-cli --sandbox workshop --pull -p "fix the failing test"
 
 Workshop is the house's place for throwaway jobs and workspaces: the model
 uses it as an MCP server (`workshop`) and the clean room above runs in it.
-Studio-cli needs its address and Workshop's API key. Make the key on
-Workshop's page (API key card, **Make the key**); the same key works for
-every agent and app. No settings files to edit:
+Studio-cli needs its address and an API key. Make one on Workshop's page
+(API keys card: a label such as "studio-cli on this PC", then **Make a
+key**); one key per machine is easiest to take back. No settings files to edit:
 
 ```bash
 studio-cli workshop connect http://<workshop>:8175 # paste the API key (it isn't shown)
@@ -620,8 +620,8 @@ studio-cli workshop off | on | forget
 - In a chat: `/settings → Workshop`: **Address**, **Key** (paste it; it goes
   to `keys.env`), **Test**, **Turn Workshop off**. Every change reconnects at
   once: the model has (or loses) Workshop's tools in this chat, no restart.
-- If the key leaks, press **New key** on Workshop's page and paste the new
-  one on every machine that uses it.
+- If a key leaks, remove it on Workshop's API keys card, make another and
+  paste it here.
 - The address is kept in `config.json` (`"workshop": {"url", "key_env"}`);
   the key only in `keys.env` (or the variable `key_env` names).
   `STUDIO_WORKSHOP_URL` / `STUDIO_WORKSHOP_KEY` still work when nothing is
