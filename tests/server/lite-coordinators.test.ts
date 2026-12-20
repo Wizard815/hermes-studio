@@ -24,7 +24,7 @@ vi.mock('../../packages/server/src/modules/studio/public/sessions', () => ({
 
 import { ProjectStore } from '../../packages/server/src/modules/studio/services/projects/store'
 import { ProjectService, projectContextBlock, type ProjectRuntime } from '../../packages/server/src/modules/studio/services/projects/service'
-import { autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words } from '../../packages/server/src/modules/studio/services/projects/lite'
+import { autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, rankWithArgos, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words } from '../../packages/server/src/modules/studio/services/projects/lite'
 import { readCoordination, requireBoards, saveCoordination, setCoordinationPath } from '../../packages/server/src/modules/studio/services/projects/coordination'
 
 function fakeRuntime() {
@@ -594,6 +594,17 @@ describe('TestLite_rankerCop', () => {
     expect(await copWithRanker('the workshop queue drops runs', docs, env, ranker({ one: [0.9, 0.1], two: [0.8, 0.1] }))).toEqual({ move: 'send', id: 'a', say: '' })
     expect(await copWithRanker('the workshop queue drops runs', docs, env, ranker({ one: [0.9, 0.1], two: [0.1, 0.9] }))).toEqual({ move: 'ask', say: '', ids: ['a', 'b'] })
     expect(await copWithRanker('the workshop queue drops runs', docs, { ...env, STUDIO_LITE_RANKER_CHECK_MODEL: '' }, ranker({ one: [0.9, 0.1] }))).toEqual({ move: 'send', id: 'a', say: '' })
+  })
+
+  it('squashes raw logits (bge, jina v2) to 0..1, and leaves 0..1 scores alone', async () => {
+    const answer = (scores: number[]) => (async () => new Response(JSON.stringify({ results: scores.map((relevance_score, index) => ({ index, relevance_score })) }), { status: 200 })) as unknown as typeof fetch
+    const env = { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_RANKER_MODEL: 'bge' }
+    const raw = await rankWithArgos('q', docs, env, answer([-1.6, -10.5]))
+    expect(raw!.map(item => item.id)).toEqual(['a', 'b'])
+    expect(raw![0].score).toBeCloseTo(1 / (1 + Math.exp(1.6)))
+    expect((await rankWithArgos('q', docs, env, answer([0.9, 0.1])))![0].score).toBe(0.9)
+    expect((await rankWithArgos('q', docs, { ...env, STUDIO_LITE_RANKER_SIGMOID: 'on' }, answer([0, 0.1])))![1].score).toBe(0.5)
+    expect((await rankWithArgos('q', docs, { ...env, STUDIO_LITE_RANKER_SIGMOID: 'off' }, answer([-2, 1])))![1].score).toBe(-2)
   })
 
   it('reads the thresholds from env and is null when the ranker does not answer', async () => {

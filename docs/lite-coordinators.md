@@ -322,6 +322,21 @@ matters.
 | Qwen3-Reranker-8B, Nemotron as second ranker | 26 | 41 | 1 | $0.05 |
 | Lite traffic cop, gemma-3-4b | 13 | 16 | 41 | $0.004 |
 
+Small rankers on CPU (llama.cpp `--rerank`, 4 cores, the same 74 messages, $0):
+
+| Ranker (GGUF) | Size | Right | Safe | Wrong thread |
+| --- | --- | --- | --- | --- |
+| jina-reranker-v1-tiny-en F16 | 68 MB | 33 | 19 | 4 |
+| jina-reranker-v2-base-multilingual Q8_0 | 305 MB | 39 | 17 | 10 |
+| Qwen3-Reranker-0.6B Q4_K_M | 396 MB | 36 | 15 | 19 |
+| bge-reranker-v2-m3 Q4_K_M | 438 MB | 39 | 17 | 4 |
+| bge-reranker-v2-m3 Q4_K_M + jina-v1-tiny check | 506 MB | 33 | 24 | 1 |
+
+bge and jina v2 answer raw logits (below 0): Lite squashes any score outside
+0..1 with a sigmoid so the thresholds hold (`STUDIO_LITE_RANKER_SIGMOID=auto`,
+`on` or `off`). Start them with `llama-server -m <gguf> --rerank -ub 4096 -b 4096`;
+a small `-ub` cuts long threads off.
+
 The logic was tuned on this same set, so expect fewer right on new traffic.
 Run it: `LIVE_RANKER=1 LIVE_RANKERS=<ids> LIVE_COPS=<ids> NODE_USE_ENV_PROXY=1 npx vitest run tests/live/lite-ranker.live.test.ts`
 (OpenRouter, `LIVE_BUDGET` dollars, default 1; results in `/tmp/lite-ranker`).

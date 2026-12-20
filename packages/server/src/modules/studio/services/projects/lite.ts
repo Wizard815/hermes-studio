@@ -227,10 +227,16 @@ export async function rankWithArgos(query: string, docs: LiteDoc[], env: NodeJS.
     const body = await res.json() as { results?: Array<{ index?: number; relevance_score?: number; score?: number }> }
     const results = Array.isArray(body?.results) ? body.results : null
     if (!results) return null
-    return results
+    const scores = results
       .map(item => ({ id: docs[Number(item.index)]?.id, score: Number(item.relevance_score ?? item.score) }))
       .filter((item): item is LiteScore => !!item.id && Number.isFinite(item.score))
-      .sort((a, b) => b.score - a.score)
+    // bge and jina v2 in llama.cpp give raw logits (often below 0): squash them to 0..1 so the
+    // thresholds mean the same for every ranker. STUDIO_LITE_RANKER_SIGMOID=on|off forces it.
+    const squash = String(env.STUDIO_LITE_RANKER_SIGMOID || 'auto').toLowerCase()
+    if (squash === 'on' || (squash !== 'off' && scores.some(item => item.score < 0 || item.score > 1))) {
+      for (const item of scores) item.score = 1 / (1 + Math.exp(-item.score))
+    }
+    return scores.sort((a, b) => b.score - a.score)
   } catch {
     return null
   }

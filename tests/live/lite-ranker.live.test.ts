@@ -31,7 +31,7 @@ const fetcher = (async (url: string, init: RequestInit) => {
   let hit = cache[key]
   if (!hit) {
     if (spent >= BUDGET) throw new Error('budget')
-    const res = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), authorization: 'Bearer proxy-injected' }, signal: AbortSignal.timeout(30_000) })
+    const res = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), authorization: 'Bearer proxy-injected' }, signal: AbortSignal.timeout(Number(process.env.LIVE_RANKER_TIMEOUT_MS) || 30_000) })
     const body = await res.json().catch(() => ({}))
     spent += Number(body?.usage?.cost) || 0
     hit = { status: res.status, body }
@@ -71,7 +71,7 @@ async function route(router: string, text: string, docs: LiteDoc[], last: LiteLa
   if (kind === 'ranker') {
     // "first+check": the second ranker is the error check (STUDIO_LITE_RANKER_CHECK_MODEL).
     const [first, check = ''] = model.split('+')
-    const env = { STUDIO_LITE_RANKER_MODEL: first, STUDIO_LITE_RANKER_CHECK_MODEL: check, STUDIO_LITE_RANKER_URL: OR, STUDIO_LITE_RANKER_TIMEOUT_MS: '30000' }
+    const env = { STUDIO_LITE_RANKER_MODEL: first, STUDIO_LITE_RANKER_CHECK_MODEL: check, STUDIO_LITE_RANKER_CHECK_URL: process.env.LIVE_CHECK_URL || '', STUDIO_LITE_RANKER_URL: process.env.LIVE_RANKER_URL || OR, STUDIO_LITE_RANKER_SIGMOID: process.env.LIVE_SIGMOID || '', STUDIO_LITE_RANKER_TIMEOUT_MS: process.env.LIVE_RANKER_TIMEOUT_MS || '30000' }
     const move = await copWithRanker(text, docs, env, fetcher, last, now)
     if (!move) throw new Error(`${model}: no answer`)
     return outcome(move)
