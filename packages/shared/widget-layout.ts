@@ -71,8 +71,10 @@ export interface LayoutNode {
   max?: string
   /** spark: a binding that gives a list of numbers. */
   values?: string
-  /** list: a list name from `lists`, or `today` (calendar), `tasks`, `approvals`. */
+  /** list: a list name from `lists`, `today` (calendar), `tasks`, `approvals`, or a feed's list (`feed.argos.engine.models`). */
   source?: string
+  /** list from a feed: each row's text, with `{{item.field}}` for that row's fields. */
+  item?: string
   /** list: rows to show. */
   limit?: number
   /** timer: a binding that gives a time (ms). */
@@ -95,6 +97,8 @@ const NAME = /^[a-z][a-z0-9_]{0,23}$/
 const ENTITY = /^[a-z_]{1,32}\.[a-z0-9_]{1,64}$/
 const SERVICE = /^[a-z_]{1,32}\.[a-z_]{1,40}$/
 const BUILT_IN_LISTS = ['today', 'tasks', 'approvals']
+/** A list read from a feed: `feed.NAME.path.to.array`. */
+export const FEED_LIST = /^feed\.[a-z][a-z0-9_]{0,23}(?:\.[A-Za-z0-9_-]+){0,7}$/
 
 function oneLine(value: unknown, max: number): string {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
@@ -200,8 +204,9 @@ export function sanitizeCustom(raw: unknown): CustomLayout | null {
         break
       case 'list': {
         const source = String(n.source ?? '')
-        if (!names.lists.has(source) && !BUILT_IN_LISTS.includes(source)) { count--; return null }
+        if (!names.lists.has(source) && !BUILT_IN_LISTS.includes(source) && !FEED_LIST.test(source)) { count--; return null }
         out.source = source
+        if (FEED_LIST.test(source)) out.item = oneLine(n.item, LAYOUT_LIMITS.text) || '{{item}}'
         out.limit = clamp(n.limit, 1, LAYOUT_LIMITS.listMax) ?? 4
         break
       }
@@ -236,7 +241,7 @@ export function sanitizeCustom(raw: unknown): CustomLayout | null {
 // --- Bindings -------------------------------------------------------------------
 
 /** The names a binding may start with. Everything else is left out. */
-export const BINDING_ROOTS = ['counter', 'goal', 'next', 'today', 'tasks', 'approvals', 'list', 'ha', 'feed', 'now'] as const
+export const BINDING_ROOTS = ['counter', 'goal', 'next', 'today', 'tasks', 'approvals', 'list', 'ha', 'feed', 'history', 'item', 'now'] as const
 
 const BINDING = /\{\{\s*([a-z][a-z0-9_]*(?:\.[A-Za-z0-9_-]+){0,8})\s*(?:\|\s*([a-z]+))?\s*\}\}/g
 export const BINDING_FILTERS = ['round', 'pct', 'upper', 'lower', 'time', 'date', 'in', 'gb'] as const
@@ -251,6 +256,7 @@ export function bindingsOf(custom: CustomLayout): string[] {
       // A bare binding without braces (progress value "counter.water").
       if (!text.includes('{{') && /^[a-z][a-z0-9_]*(?:\.[A-Za-z0-9_-]+){0,8}$/.test(text.trim())) seen.add(text.trim())
     }
+    if (n.source && FEED_LIST.test(n.source)) seen.add(n.source)
     n.children?.forEach(walk)
   }
   walk(custom.layout)
@@ -364,12 +370,13 @@ export const LAYOUT_GUIDE = [
   '- column/row/stack: {"type":"column","children":[...],"gap":0-24,"pad":0-24,"align":"start|center|end","bg":<color>}',
   `- text/chip: {"type":"chip","text":"...","bg":<color>,"size":"${TEXT_SIZES.join('|')}","bold":true,"color":<color>,"lines":1-6}`,
   '- icon: {"type":"icon","icon":"calendar|drop|bag|clock|check|star|note|bolt|home|heart|pill|dumbbell"}',
-  '- progress: {"type":"progress","value":"counter.water","max":"goal.water"}   spark: {"type":"spark","values":"feed.argos.history"}',
+  '- progress: {"type":"progress","value":"counter.water","max":"goal.water"}   spark (a line of recent readings): {"type":"spark","values":"history.argos.pcs.0.gpus.0.util"}',
   '- list: {"type":"list","source":"<a list name> | today | tasks | approvals","limit":1-8}',
+  '- list from a feed: {"type":"list","source":"feed.argos.engine.models","item":"{{item.id}} · {{item.busy}} busy","limit":1-8}',
   '- button: {"type":"button","text":"+ Cup","action":<action>}   timer: {"type":"timer","to":"next.at","text":"In"}   spacer, divider',
   `Colors: ${Object.keys(NODE_COLORS).join(', ')}.`,
   'Actions: {"do":"counter.add|counter.undo|counter.reset","counter":"name"}, {"do":"list.add|list.clear","list":"name"}, {"do":"open","path":"/hermes/chat"}, {"do":"chat","text":"..."}, {"do":"ha","service":"scene.turn_on","entity":"scene.movie"}, {"do":"refresh"}.',
-  'Text may use bindings: {{counter.NAME}} {{goal.NAME}} {{next.title}} {{next.at|time}} {{next.at|in}} {{next.notes}} {{today.count}} {{tasks.open}} {{approvals.count}} {{list.NAME.left}} {{ha.DOMAIN.OBJECT.state}} {{ha.DOMAIN.OBJECT.attributes.ATTR}} {{feed.NAME.path.to.value}} {{now.at|time}} {{now.at|date}}.',
+  'Text may use bindings: {{counter.NAME}} {{goal.NAME}} {{next.title}} {{next.at|time}} {{next.at|in}} {{next.notes}} {{today.count}} {{tasks.open}} {{approvals.count}} {{list.NAME.left}} {{ha.DOMAIN.OBJECT.state}} {{ha.DOMAIN.OBJECT.attributes.ATTR}} {{feed.NAME.path.to.value}} {{feed.NAME.some.list.length}} {{now.at|time}} {{now.at|date}}. history.NAME.path is the last readings of a number in a feed (for spark).',
   `Filters: |${BINDING_FILTERS.join(' |')}. Keep it under ${LAYOUT_LIMITS.nodes} nodes.`,
 ].join('\n')
 
@@ -387,8 +394,9 @@ export function sketchNode(node: LayoutNode, id = '0', now = Date.now()): Render
   if (node.type === 'spark') out.points = [3, 5, 4, 7, 6, 9, 8, 11]
   if (node.type === 'timer') out.at = now + 90 * 60_000
   if (node.type === 'list') {
-    out.items = Array.from({ length: Math.min(node.limit || 4, 3) }, (_, i) => ({ id: `s${i}`, title: `${node.source} ${i + 1}`, done: i === 2 }))
-    out.checkable = !BUILT_IN_LISTS.includes(String(node.source))
+    const fromFeed = FEED_LIST.test(String(node.source))
+    out.items = Array.from({ length: Math.min(node.limit || 4, 3) }, (_, i) => ({ id: `s${i}`, title: fromFeed ? `${node.item || '{{item}}'}` : `${node.source} ${i + 1}`, done: !fromFeed && i === 2 }))
+    out.checkable = !fromFeed && !BUILT_IN_LISTS.includes(String(node.source))
   }
   if (node.action) out.tap = true
   if (node.children) out.children = node.children.map((kid, i) => sketchNode(kid, `${id}.${i}`, now))

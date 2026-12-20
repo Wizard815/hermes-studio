@@ -72,14 +72,15 @@ Nothing reaches the phone until you press **Save widget**.
 | `text`, `chip` | words with values, `size` xs-xxl, `bold`, `color`, `lines` 1-6; a chip is a pill (`bg`) |
 | `icon` | one of the widget icons |
 | `progress` | a bar: `value` and `max` are values (`counter.water`, `goal.water`, `feed.argos.x`) |
-| `spark` | a line chart of a list of numbers (`feed.NAME.path`) |
-| `list` | items from a list of the widget's own, or `today`, `tasks`, `approvals` |
+| `spark` | a line chart of a list of numbers (`feed.NAME.path`, or `history.NAME.path` for a number over time) |
+| `list` | items from a list of the widget's own, or `today`, `tasks`, `approvals`, or a feed's own list (`feed.argos_schedule.models`, each row's text from `item`, like `{{item.id}} · {{item.busy}} busy`) |
 | `button` | a label and one action |
 | `timer` | counts down to a time (`next.at`); Android ticks it itself under a day |
 | `spacer`, `divider` | room and lines |
 
 Values are `{{root.path|filter}}` in text. Roots: `counter`, `goal`, `next`,
-`today`, `tasks`, `approvals`, `list`, `ha`, `feed`, `now`. Filters: `round`,
+`today`, `tasks`, `approvals`, `list`, `ha`, `feed`, `history`, `now` (and
+`item` inside a feed list). Filters: `round`,
 `pct`, `upper`, `lower`, `time`, `date`, `in`, `gb`. Studio fills them in
 (`services/widgets/custom.ts`) and fetches only the roots a layout uses.
 
@@ -100,6 +101,19 @@ Colours are names (`muted`, `green`, `glass` and so on), never values.
 goes in the list. A layout reads `{{feed.argos.pcs.0.gpus.0.util}}`. Studio
 reads each feed at most once a minute, with a 6 s timeout, 512 KB at most and
 no redirects. A layout can't name an address: only feed names from this list.
+
+Each feed may say what it is with `about` (one line, 300 characters) or name
+a `preset`. Argos's `/api/overview` (`argos-overview`) and
+`/api/schedule/status` (`argos-schedule`) are known by their address. A
+second Argos feed for the scheduler:
+`{"name":"argos_schedule","url":"http://argos:8080/api/schedule/status","token_env":"ARGOS_API_KEY"}`.
+The **Argos scheduler** template uses it.
+
+`history.NAME.path` is a number from a feed over time, for a `spark`
+(`history.argos.pcs.0.gpus.0.util`). Studio starts keeping a path the first
+time a layout asks and adds one reading per feed read (at most one a minute),
+40 readings, 20 paths per feed. Histories live in memory: a restart starts
+them again.
 
 ### Home Assistant
 
@@ -124,6 +138,14 @@ call a listed service on an entity of the same domain only
 | `STUDIO_WIDGET_TIMEOUT_MS` | Default 30000 |
 
 Requests carry `X-Argos-Priority: high` (you are waiting) and thinking off.
+
+The model is shown what the house offers, inside `<sources>` (data, not
+instructions): the built-in values, then each feed with its `about`, the
+preset's field meanings and the real field names read from it now (a sample
+when it can't be read), then up to 80 Home Assistant entities (scenes and
+sensors first). No addresses or tokens. It is told to build from the source
+the person names: an Argos, GPU, model or scheduler widget uses that feed
+only, with no calendar or tasks unless asked.
 One retry, then a plain error ("try other words, or pick a template").
 
 ## What keeps it safe
@@ -192,6 +214,11 @@ One retry, then a plain error ("try other words, or pick a template").
 - **A value shows empty**: the binding's path is wrong, or its source (feed,
   Home Assistant, ALLGlance) did not answer; the small line under the widget
   says which.
+- **An Argos widget shows calendar or task bits**: Studio has no feed for
+  Argos, so the model had nothing else. Add `argos` (and `argos_schedule`) to
+  `STUDIO_WIDGET_FEEDS`.
+- **A usage chart is flat or one dot**: histories start when the widget is
+  first drawn and fill at one reading a minute; a Studio restart clears them.
 - **Bars are white on Android 11 and older**: Android before 12 can't colour a
   widget's progress bar from code.
 - **Widgets update late**: Android refreshes at most every 15 minutes. A tap,

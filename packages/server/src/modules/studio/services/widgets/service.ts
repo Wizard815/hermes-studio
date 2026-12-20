@@ -99,7 +99,7 @@ export class WidgetsService {
       model: endpoint.model,
       messages: [
         { role: 'system', content: WIDGET_MAKER_RULES },
-        { role: 'user', content: widgetMakerPrompt(text, start, { ...this.houseExtras(), earlier: start ? cleanEarlier(earlier) : [] }) },
+        { role: 'user', content: widgetMakerPrompt(text, start, { ...this.houseExtras(), sources: await this.house.catalog(), entities: await this.house.entities(), earlier: start ? cleanEarlier(earlier) : [] }) },
       ],
       // Custom layouts are longer than the simple kinds.
       max_tokens: Number(this.env.STUDIO_WIDGET_MAX_TOKENS) || 1500,

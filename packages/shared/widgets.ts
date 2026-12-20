@@ -9,6 +9,7 @@
  */
 
 import { LAYOUT_GUIDE, sanitizeCustom, type CustomLayout, type RenderedNode } from './widget-layout'
+import type { SourceInfo } from './widget-sources'
 
 /** `custom` is a layout tree in the widget layout language (widget-layout.ts). */
 export const WIDGET_KINDS = ['counter', 'list', 'next', 'countdown', 'note', 'approvals', 'custom'] as const
@@ -197,6 +198,27 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
       },
     }),
   },
+  {
+    id: 'schedule', name: 'Argos scheduler', needs: 'Custom layout; needs a house feed named argos_schedule (Argos /api/schedule/status)',
+    draft: draft({
+      title: 'Scheduler', kind: 'custom', color: 'slate', icon: 'clock',
+      custom: {
+        counters: {}, lists: {},
+        layout: {
+          type: 'column', gap: 6, children: [
+            { type: 'row', gap: 8, children: [
+              { type: 'chip', text: '{{feed.argos_schedule.models.length}} loaded', bg: 'glass' },
+              { type: 'chip', text: '{{feed.argos_schedule.queue.length}} waiting', bg: 'glass' },
+              { type: 'chip', text: '{{feed.argos_schedule.loading.length}} loading', bg: 'glass' },
+            ] },
+            { type: 'list', source: 'feed.argos_schedule.models', item: '{{item.id}} · {{item.busy}} busy', limit: 4 },
+            { type: 'text', text: 'Last caller: {{feed.argos_schedule.recent.0.who}} ({{feed.argos_schedule.recent.0.calls}} calls)', size: 'xs', color: 'muted' },
+            { type: 'button', text: 'Refresh', action: { do: 'refresh' } },
+          ],
+        },
+      },
+    }),
+  },
 ]
 
 // --- What the phone draws -----------------------------------------------------
@@ -246,6 +268,27 @@ export interface WidgetMakerExtras {
   haActions?: string[]
   /** What the person asked before, oldest first, when they are changing a widget step by step. */
   earlier?: string[]
+  /** What each house feed offers: what it is and its real field names (House.catalog). */
+  sources?: SourceInfo[]
+  /** Home Assistant entities with their names and states (House.entities). */
+  entities?: string[]
+}
+
+const promptLine = (text: string, max: number) => String(text).replace(/[\u0000-\u001f<>]/g, ' ').slice(0, max)
+
+/** The house's sources as the model is shown them: data inside <sources>, never instructions. */
+export function sourcesBlock(extras: WidgetMakerExtras): string[] {
+  const out = [
+    'Built in, always there: counter.NAME / goal.NAME (counters this widget owns), list.NAME (its own lists),',
+    '  next.* (the next calendar event: title, at, notes), today.count, tasks.open, approvals.count, now.at.',
+  ]
+  for (const source of extras.sources || []) {
+    out.push(`feed.${source.name}: ${promptLine(source.about || 'a house feed', 300)}`)
+    for (const field of source.fields.slice(0, 10)) out.push(`  ${promptLine(field, 240)}`)
+    if (source.shape.length) out.push('  Its fields now:', ...source.shape.slice(0, 40).map(line => `    feed.${source.name}.${promptLine(line, 120)}`))
+  }
+  if (extras.entities?.length) out.push('Home Assistant entities (ha.DOMAIN.OBJECT.state):', ...extras.entities.slice(0, 80).map(line => `  ${promptLine(line, 120)}`))
+  return ['<sources>', ...out, '</sources>']
 }
 
 /** Earlier asks kept for the model: the last 6, one line each. */
@@ -274,8 +317,11 @@ export function widgetMakerPrompt(description: string, start?: WidgetDraft, extr
     `- text (note): at most ${WIDGET_LIMITS.text} characters`,
     '',
     'Prefer a simple kind when one fits. Use "custom" when the person wants more: several numbers, charts, buttons, a dashboard.',
+    'Build from the source the person names, with its real field names from <sources>. A widget about Argos, GPUs, models or the scheduler uses its feed only:',
+    'no calendar, tasks, approvals or counters unless they ask for them. Never invent a feed or a field that is not listed.',
     LAYOUT_GUIDE,
-    extras.feeds?.length ? `House feeds you may bind with {{feed.NAME...}}: ${extras.feeds.join(', ')}.` : 'There are no house feeds: do not use {{feed...}}.',
+    ...sourcesBlock(extras),
+    (extras.sources?.length || extras.feeds?.length) ? `House feeds you may bind with {{feed.NAME...}}: ${(extras.sources?.map(s => s.name) || extras.feeds || []).join(', ')}.` : 'There are no house feeds: do not use {{feed...}} or {{history...}}.',
     extras.haEntities ? `Home Assistant is connected: {{ha.DOMAIN.OBJECT.state}} works. Allowed ha actions: ${(extras.haActions || []).join(', ') || 'none'}.` : 'Home Assistant is not connected: do not use {{ha...}} or ha actions.',
     '',
     ...(start ? [

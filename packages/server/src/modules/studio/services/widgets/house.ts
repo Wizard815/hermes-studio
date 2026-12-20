@@ -5,7 +5,12 @@
  * a minute; Home Assistant actions are only the services on the list.
  */
 
-export interface HouseFeed { name: string; url: string; token: string }
+import { presetFor, shapeOf, SOURCE_PRESETS, type SourceInfo } from '../../../../../../shared/widget-sources'
+
+export interface HouseFeed { name: string; url: string; token: string; about: string; preset?: string }
+
+/** How many readings a usage history keeps (one per feed read, at most one a minute). */
+export const HISTORY_POINTS = 40
 
 const NAME = /^[a-z][a-z0-9_]{0,23}$/
 const ENTITY = /^[a-z_]{1,32}\.[a-z0-9_]{1,64}$/
@@ -17,8 +22,10 @@ export class HouseError extends Error {
 }
 
 /**
- * `STUDIO_WIDGET_FEEDS`: a JSON list of `{"name","url","token_env"}`. Bad
- * entries are skipped; a token is read from the env var it names.
+ * `STUDIO_WIDGET_FEEDS`: a JSON list of `{"name","url","token_env","about","preset"}`.
+ * Bad entries are skipped; a token is read from the env var it names. `about`
+ * tells the widget model what the feed is; Argos's /api/overview and
+ * /api/schedule/status are known without it.
  */
 export function feedsFromEnv(env: NodeJS.ProcessEnv = process.env): HouseFeed[] {
   let raw: unknown
@@ -30,7 +37,9 @@ export function feedsFromEnv(env: NodeJS.ProcessEnv = process.env): HouseFeed[] 
     const url = String(item?.url ?? '').trim()
     if (!NAME.test(name) || !/^https?:\/\/[^\s]+$/i.test(url) || out.some(f => f.name === name)) continue
     const tokenEnv = String(item?.token_env ?? '')
-    out.push({ name, url, token: /^[A-Z][A-Z0-9_]{0,63}$/.test(tokenEnv) ? String(env[tokenEnv] || '') : '' })
+    const preset = presetFor(url, typeof item?.preset === 'string' ? item.preset : undefined)
+    const about = String(item?.about ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 300)
+    out.push({ name, url, token: /^[A-Z][A-Z0-9_]{0,63}$/.test(tokenEnv) ? String(env[tokenEnv] || '') : '', about, preset })
   }
   return out
 }
@@ -45,6 +54,17 @@ export function haFromEnv(env: NodeJS.ProcessEnv = process.env): HaConfig | null
   const actions = String(env.STUDIO_WIDGET_HA_ACTIONS ?? 'scene.turn_on,script.turn_on').split(',')
     .map(s => s.trim().toLowerCase()).filter(s => /^[a-z_]{1,32}\.[a-z_]{1,40}$/.test(s))
   return { url, token, actions }
+}
+
+/** `a.0.b` from plain JSON; own fields only. */
+function readPlain(data: unknown, path: string): unknown {
+  let at: any = data
+  for (const part of path.split('.')) {
+    if (at === null || typeof at !== 'object' || ['__proto__', 'constructor', 'prototype'].includes(part)) return undefined
+    if (!Object.prototype.hasOwnProperty.call(at, part)) return undefined
+    at = at[part]
+  }
+  return at
 }
 
 async function readJson(fetcher: typeof fetch, url: string, init: RequestInit, what: string): Promise<unknown> {
@@ -62,6 +82,8 @@ async function readJson(fetcher: typeof fetch, url: string, init: RequestInit, w
 
 export class House {
   private cache = new Map<string, { at: number; value: unknown }>()
+  /** feed name -> path -> readings, for paths a layout asked the history of. */
+  private histories = new Map<string, Map<string, number[]>>()
 
   constructor(
     private readonly env: NodeJS.ProcessEnv = process.env,
@@ -84,9 +106,80 @@ export class House {
   async feed(name: string): Promise<unknown> {
     const feed = feedsFromEnv(this.env).find(f => f.name === name)
     if (!feed) throw new HouseError(`No house feed named ${name}. Add it to STUDIO_WIDGET_FEEDS.`, 404)
-    return this.cached(`feed:${name}`, () => readJson(this.fetcher, feed.url, {
-      headers: { Accept: 'application/json', ...(feed.token ? { Authorization: `Bearer ${feed.token}` } : {}) },
-    }, `Feed ${name}`))
+    return this.cached(`feed:${name}`, async () => {
+      const value = await readJson(this.fetcher, feed.url, {
+        headers: { Accept: 'application/json', ...(feed.token ? { Authorization: `Bearer ${feed.token}` } : {}) },
+      }, `Feed ${name}`)
+      this.record(name, value)
+      return value
+    })
+  }
+
+  /** Add this reading to every history kept for the feed. */
+  private record(name: string, value: unknown) {
+    for (const [path, points] of this.histories.get(name) || []) {
+      const n = Number(readPlain(value, path))
+      if (!Number.isFinite(n)) continue
+      points.push(n)
+      if (points.length > HISTORY_POINTS) points.splice(0, points.length - HISTORY_POINTS)
+    }
+  }
+
+  /**
+   * The last readings of one number in a feed (`argos`, `pcs.0.gpus.0.util`),
+   * oldest first. Studio starts keeping a path the first time a layout asks,
+   * and adds a reading each time it reads the feed (at most once a minute).
+   */
+  async history(name: string, path: string): Promise<number[]> {
+    if (!/^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+){0,8}$/.test(path)) return []
+    let paths = this.histories.get(name)
+    if (!paths) { paths = new Map(); this.histories.set(name, paths) }
+    if (!paths.has(path)) {
+      if (paths.size >= 20) return []
+      const first = Number(readPlain(this.cache.get(`feed:${name}`)?.value, path))
+      paths.set(path, Number.isFinite(first) ? [first] : [])
+    }
+    await this.feed(name)
+    return [...paths.get(path)!]
+  }
+
+  /**
+   * What the widget model is shown about each feed: what it is, its fields,
+   * and the real field names read from it now (or a sample when it can't be
+   * read). Names and numbers only; no addresses or tokens.
+   */
+  async catalog(): Promise<SourceInfo[]> {
+    const out: SourceInfo[] = []
+    for (const feed of feedsFromEnv(this.env)) {
+      const preset = feed.preset ? SOURCE_PRESETS[feed.preset] : undefined
+      let shape: string[]
+      try { shape = shapeOf(await this.feed(feed.name)) } catch { shape = preset ? shapeOf(preset.sample) : [] }
+      out.push({ name: feed.name, about: feed.about || preset?.about || '', fields: preset?.fields || [], shape })
+    }
+    return out
+  }
+
+  /** Home Assistant entities the model may name: `light.kitchen (Kitchen) = on`. At most 80, scenes and sensors first. */
+  async entities(): Promise<string[]> {
+    const ha = this.ha()
+    if (!ha) return []
+    try {
+      const body = await this.cached('ha:*', () => readJson(this.fetcher, `${ha.url}/api/states`, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${ha.token}` },
+      }, 'Home Assistant')) as any[]
+      const order = ['scene', 'script', 'sensor', 'binary_sensor', 'cover', 'lock', 'light', 'switch', 'climate', 'person']
+      return (Array.isArray(body) ? body : [])
+        .filter(e => typeof e?.entity_id === 'string' && ENTITY.test(e.entity_id))
+        .sort((a, b) => ((order.indexOf(a.entity_id.split('.')[0]) + 99) % 99) - ((order.indexOf(b.entity_id.split('.')[0]) + 99) % 99))
+        .slice(0, 80)
+        .map(e => {
+          const name = String(e.attributes?.friendly_name ?? '').replace(/[\u0000-\u001f()]/g, ' ').trim().slice(0, 40)
+          const unit = String(e.attributes?.unit_of_measurement ?? '').slice(0, 8)
+          return `${e.entity_id}${name ? ` (${name})` : ''} = ${String(e.state ?? '').slice(0, 30)}${unit ? ` ${unit}` : ''}`
+        })
+    } catch {
+      return []
+    }
   }
 
   async state(entity: string): Promise<{ state: string; attributes: Record<string, unknown> }> {

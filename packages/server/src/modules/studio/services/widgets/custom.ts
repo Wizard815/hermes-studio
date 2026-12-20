@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import {
-  bindingsOf, fillNumber, fillText, readPath,
+  bindingsOf, FEED_LIST, fillNumber, fillText, readPath,
   type CustomLayout, type LayoutNode, type RenderedItem, type RenderedNode,
 } from '../../../../../../shared/widget-layout'
 import { cleanLine, WIDGET_LIMITS, type WidgetListItem } from '../../../../../../shared/widgets'
@@ -47,6 +47,17 @@ async function listItems(custom: CustomLayout, name: string, ctx: CustomContext)
   if (!list) return { items: [], checkable: false }
   const items: WidgetListItem[] = list.source === 'vikunja' ? await ctx.allglance.list(list.project) : (ctx.state.lists[name] || [])
   return { items: [...items.filter(i => !i.done), ...items.filter(i => i.done)].map(i => ({ ...i })), checkable: true }
+}
+
+/** Put a value at `a.b.c` inside plain objects (history readings by their feed path). */
+function setPath(into: Record<string, any>, parts: string[], value: unknown) {
+  let at = into
+  for (const part of parts.slice(0, -1)) {
+    if (['__proto__', 'constructor', 'prototype'].includes(part)) return
+    at = Object.prototype.hasOwnProperty.call(at, part) && typeof at[part] === 'object' ? at[part] : (at[part] = {})
+  }
+  const last = parts[parts.length - 1]
+  if (!['__proto__', 'constructor', 'prototype'].includes(last)) at[last] = value
 }
 
 /** The data a layout's bindings read, and nothing more. */
@@ -96,6 +107,14 @@ export async function layoutData(custom: CustomLayout, ctx: CustomContext): Prom
       await safely(async () => { data.feed[name] = await ctx.house.feed(name) })
     }
   }
+  if (roots.has('history')) {
+    data.history = {}
+    for (const path of paths.filter(p => p.startsWith('history.'))) {
+      const [, name, ...rest] = path.split('.')
+      if (!name || !rest.length) continue
+      await safely(async () => setPath(data.history, [name, ...rest], await ctx.house.history(name, rest.join('.'))))
+    }
+  }
   if (roots.has('ha')) {
     data.ha = {}
     for (const path of paths.filter(p => p.startsWith('ha.'))) {
@@ -130,7 +149,13 @@ export async function renderCustom(custom: CustomLayout, ctx: CustomContext): Pr
       out.points = Array.isArray(raw) ? raw.map(Number).filter(Number.isFinite).slice(-40) : []
     }
     if (node.type === 'timer') out.at = fillNumber(node.to, data)
-    if (node.type === 'list' && node.source) {
+    if (node.type === 'list' && node.source && FEED_LIST.test(node.source)) {
+      // A feed's own list: each row's text is filled from that row.
+      const raw = readPath(data, node.source)
+      const rows = Array.isArray(raw) ? raw.slice(0, node.limit || 4) : []
+      out.items = rows.map((row, i) => ({ id: `f${i}`, title: fillText(node.item || '{{item}}', { ...data, item: row }, fctx), done: false }))
+      out.checkable = false
+    } else if (node.type === 'list' && node.source) {
       try {
         const { items, checkable } = await listItems(custom, node.source, ctx)
         out.items = items.slice(0, node.limit || 4)
