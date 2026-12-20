@@ -69,6 +69,8 @@ type StudioLink struct {
 	// Studio's for names that are missing here or don't answer. "first":
 	// Studio's first, own as the backup. "only": Studio's and no own servers.
 	MCP string `json:"mcp,omitempty"`
+	// Profile: the Studio profile whose settings this machine follows (getmytools); "" = the account's active one.
+	Profile string `json:"profile,omitempty"`
 }
 
 // Token reads the Studio token from the environment.
@@ -514,6 +516,9 @@ type GetMyTools struct {
 	Max   int    `json:"max,omitempty"`   // tools per ask, 1-5 (default 3)
 	// NoMemory: true = it learns nothing across chats.
 	NoMemory bool `json:"no_memory,omitempty"`
+	// Local: true = set here (/getmytools or /settings). False with a linked
+	// Studio = on, model and max follow that Studio's Settings → Tools card.
+	Local bool `json:"local,omitempty"`
 }
 
 // GetMyToolsOn says if the picker is on: STUDIO_CLI_GETMYTOOLS, else the saved switch.

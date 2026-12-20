@@ -2,6 +2,9 @@ package agent
 
 import (
 	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,5 +144,45 @@ func TestAgent_GetMyToolsOffAndEnvWins(t *testing.T) {
 	a.Rebuild()
 	if a.tool("get_tool") == nil {
 		t.Fatal("STUDIO_CLI_GETMYTOOLS=on should win over the saved off")
+	}
+}
+
+func TestAgent_GetMyToolsFollowsTheLinkedStudioUntilSetHere(t *testing.T) {
+	model := fakes.NewModel()
+	defer model.Close()
+	var profile string
+	st := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/hermes/config" || r.Header.Get("Authorization") != "Bearer studio-login" {
+			http.Error(w, "no", 404)
+			return
+		}
+		profile = r.Header.Get("X-Hermes-Profile")
+		fmt.Fprint(w, `{"tools":{"getmytools":{"enabled":"on","model":"gemma-4-26b-a4b","max":2}}}`)
+	}))
+	defer st.Close()
+	radio := fakes.NewMCP()
+	defer radio.Close()
+	cfg := testConfig(t, model.URL)
+	t.Setenv("STUDIO_CLI_GETMYTOOLS", "")
+	t.Setenv("GMT_TEST_STUDIO_TOKEN", "studio-login")
+	cfg.MCP["radio"] = config.MCPServer{URL: radio.URL}
+	cfg.Studio = config.StudioLink{URL: st.URL, TokenEnv: "GMT_TEST_STUDIO_TOKEN", Profile: "rea"}
+	a, _ := newAgent(t, cfg, Hooks{})
+	if profile != "rea" || a.GetMyToolsFrom != "Studio (rea)" || !a.GetMyToolsOn() || cfg.GetMyTools.Model != "gemma-4-26b-a4b" || cfg.GetMyToolsMax() != 2 {
+		t.Fatalf("didn't follow Studio: from %q on %v %+v", a.GetMyToolsFrom, a.GetMyToolsOn(), cfg.GetMyTools)
+	}
+	if a.tool("get_tool") == nil {
+		t.Fatal("Studio says on: get_tool should be in the list")
+	}
+	// Set here: it wins and stops following.
+	if err := a.SetGetMyTools(false); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := newAgent(t, cfg, Hooks{})
+	if b.GetMyToolsFrom != "" || b.GetMyToolsOn() {
+		t.Fatal("a setting made here should win over Studio's")
+	}
+	if err := b.FollowStudio(context.Background()); err != nil || !b.GetMyToolsOn() || b.GetMyToolsFrom == "" {
+		t.Fatalf("follow again: %v", err)
 	}
 }

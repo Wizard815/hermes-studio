@@ -973,12 +973,12 @@ func (p *panel) getMyToolsPage(add func(string, string, func())) {
 	}
 	add("Picker model", model+" · Enter: type a model name (empty = the chat's model)", func() {
 		p.ask("Picker model: ", false, cfg.GetMyTools.Model, func(v string) {
-			cfg.GetMyTools.Model = v
+			cfg.GetMyTools.Model, cfg.GetMyTools.Local = v, true
 			p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Picker model saved.")
 		})
 	})
 	add("Tools per ask", fmt.Sprintf("%d  (Enter: next)", cfg.GetMyToolsMax()), func() {
-		cfg.GetMyTools.Max = cfg.GetMyToolsMax()%5 + 1
+		cfg.GetMyTools.Max, cfg.GetMyTools.Local = cfg.GetMyToolsMax()%5+1, true
 		p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), fmt.Sprintf("Up to %d tools per ask.", cfg.GetMyTools.Max))
 	})
 	mem := "on: learns which tools fit which asks · Enter: turn off"
@@ -996,6 +996,21 @@ func (p *panel) getMyToolsPage(add func(string, string, func())) {
 		}
 		p.say("Forgotten.")
 	})
+	if a.Studio != nil {
+		src := "set here · Enter: follow the linked Studio's Settings → Tools card instead"
+		if a.GetMyToolsFrom != "" {
+			src = "following " + a.GetMyToolsFrom + " · change it there, or here to set it on this machine"
+		}
+		add("Where it's set", src, func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := a.FollowStudio(ctx); err != nil {
+				p.fail("%v", err)
+				return
+			}
+			p.say("Following %s.", a.GetMyToolsFrom)
+		})
+	}
 	if held := a.GetMyToolsHeld(); len(held) > 0 {
 		add("Handed in this chat", strings.Join(held, ", "), nil)
 	}

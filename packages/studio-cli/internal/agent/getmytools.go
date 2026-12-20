@@ -37,9 +37,46 @@ func (a *Agent) MCPToolCount() int { return a.mcpCount() }
 // GetMyToolsHeld is the tools the picker handed this chat.
 func (a *Agent) GetMyToolsHeld() []string { return append([]string(nil), a.gmt.held...) }
 
-// SetGetMyTools turns the picker on or off for this chat and saves it.
+// SetGetMyTools turns the picker on or off for this chat and saves it (set here: it stops following Studio).
 func (a *Agent) SetGetMyTools(on bool) error {
 	a.Cfg.GetMyTools.On = on
+	a.Cfg.GetMyTools.Local = true
+	a.GetMyToolsFrom = ""
+	err := a.Cfg.SetKey("getmytools", a.Cfg.GetMyTools)
+	a.Rebuild()
+	return err
+}
+
+// FollowStudioGetMyTools takes on, model and tools per ask from the linked
+// Studio's Settings → Tools card, unless they were set on this machine. Not
+// saved: the Studio card stays the one place to change them. A Studio that
+// doesn't answer leaves this machine's own setting.
+func (a *Agent) FollowStudioGetMyTools(ctx context.Context) error {
+	if a.Studio == nil || a.Cfg.GetMyTools.Local {
+		return nil
+	}
+	s, err := a.Studio.GetMyTools(ctx, a.Cfg.Studio.Profile)
+	if err != nil {
+		return err
+	}
+	a.Cfg.GetMyTools.On, a.Cfg.GetMyTools.Model, a.Cfg.GetMyTools.Max = s.On, s.Model, s.Max
+	profile := a.Cfg.Studio.Profile
+	if profile == "" {
+		profile = "active profile"
+	}
+	a.GetMyToolsFrom = "Studio (" + profile + ")"
+	return nil
+}
+
+// FollowStudio drops this machine's own getmytools setting and follows the linked Studio again.
+func (a *Agent) FollowStudio(ctx context.Context) error {
+	if a.Studio == nil {
+		return fmt.Errorf("no Studio is linked (STUDIO_URL and STUDIO_TOKEN)")
+	}
+	a.Cfg.GetMyTools.Local = false
+	if err := a.FollowStudioGetMyTools(ctx); err != nil {
+		return err
+	}
 	err := a.Cfg.SetKey("getmytools", a.Cfg.GetMyTools)
 	a.Rebuild()
 	return err

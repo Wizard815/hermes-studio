@@ -110,6 +110,8 @@ type Agent struct {
 	keyOK map[string]bool // keys the person said Yes to for this whole chat
 
 	gmt gmtState // getmytools: tools handed to this chat
+	// GetMyToolsFrom says where the getmytools setting came from: "" (this machine) or "Studio (<profile>)".
+	GetMyToolsFrom string
 }
 
 // Options start an agent.
@@ -188,6 +190,7 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 	}
 	if cfg.Studio.URL != "" && cfg.Studio.Token() != "" {
 		a.Studio = studio.New(cfg.Studio.URL, cfg.Studio.Token())
+		a.FollowStudioGetMyTools(ctx)
 	}
 	a.Runs = cfg.RunApps()
 	a.Wake = make(chan struct{}, 1)

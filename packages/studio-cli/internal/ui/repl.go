@@ -1375,7 +1375,22 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 		if model == "" {
 			model = "the chat's model (" + a.Model + ")"
 		}
-		say("getmytools is %s.\n  Picker model: %s · up to %d tools per ask · memory %s", state(), model, cfg.GetMyToolsMax(), map[bool]string{true: "off", false: "on"}[cfg.GetMyTools.NoMemory])
+		from := "set on this machine"
+		if a.GetMyToolsFrom != "" {
+			from = "following " + a.GetMyToolsFrom + "'s Settings → Tools (/getmytools on|off sets it here instead)"
+		} else if a.Studio != nil {
+			from += " (/getmytools studio follows the linked Studio's setting)"
+		}
+		say("getmytools is %s.\n  Picker model: %s · up to %d tools per ask · memory %s\n  %s", state(), model, cfg.GetMyToolsMax(), map[bool]string{true: "off", false: "on"}[cfg.GetMyTools.NoMemory], from)
+	case "studio", "follow":
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err := a.FollowStudio(ctx)
+		cancel()
+		if err != nil {
+			say("%s", r.red(err.Error()))
+			return
+		}
+		say("getmytools follows %s: %s.", a.GetMyToolsFrom, state())
 	case "settings", "setup":
 		say("The getmytools settings page needs the text bar. Use /getmytools on|off|status|forget|max N|model NAME|memory on|off.")
 	case "max":
@@ -1384,10 +1399,10 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 			say("%s", r.red("Use /getmytools max 1 to 5."))
 			return
 		}
-		cfg.GetMyTools.Max = n
+		cfg.GetMyTools.Max, cfg.GetMyTools.Local = n, true
 		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), fmt.Sprintf("getmytools hands up to %d tools per ask.", n), say)
 	case "model":
-		cfg.GetMyTools.Model = arg
+		cfg.GetMyTools.Model, cfg.GetMyTools.Local = arg, true
 		what := arg
 		if arg == "" {
 			what = "the chat's model"
@@ -1407,7 +1422,7 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 		}
 		say("getmytools forgot what it learned.")
 	default:
-		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, forget, max N, model NAME, memory on|off."))
+		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, max N, model NAME, memory on|off."))
 	}
 }
 
