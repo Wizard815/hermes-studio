@@ -167,7 +167,8 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 		a.Env.ReadAlso = SkillDirs(cfg.Home, o.Cwd)
 	} else if cfg.Sandbox.Kind == "workshop" {
 		host, _ := os.Hostname()
-		box, err := tools.StartWorkshopBox(ctx, tools.WorkshopOptions{URL: os.Getenv("STUDIO_WORKSHOP_URL"), Key: os.Getenv("STUDIO_WORKSHOP_KEY"),
+		wsURL, wsKey, _, _ := cfg.WorkshopAddr()
+		box, err := tools.StartWorkshopBox(ctx, tools.WorkshopOptions{URL: wsURL, Key: wsKey,
 			Dir: o.Cwd, Image: cfg.Sandbox.Image, Network: cfg.Sandbox.Network == "on", Session: "studio-cli-" + host + "-" + a.Meta.ID})
 		if err != nil {
 			return nil, err

@@ -133,3 +133,46 @@ func TestConfig_SetKeyKeepsTheRestAndNoEnvValues(t *testing.T) {
 		t.Errorf("an env value was written to the file: %s", got)
 	}
 }
+
+func TestConfig_WorkshopSettingsWinOverEnvAndBecomeTheMCPServer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("STUDIO_CLI_HOME", home)
+	t.Setenv("STUDIO_WORKSHOP_URL", "http://env-workshop:8175")
+	t.Setenv("STUDIO_WORKSHOP_KEY", "env-key")
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, k, _, from := c.WorkshopAddr(); u != "http://env-workshop:8175" || k != "env-key" || from != "STUDIO_WORKSHOP_URL" {
+		t.Fatalf("env: %s %s %s", u, k, from)
+	}
+	if c.MCP["workshop"].URL != "http://env-workshop:8175/mcp" {
+		t.Fatalf("mcp from env: %+v", c.MCP["workshop"])
+	}
+	env, err := c.KeyFor("workshop", "wks_page_key")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.UseWorkshop("http://unraid:8175/", env); err != nil {
+		t.Fatal(err)
+	}
+	if s := c.MCP["workshop"]; s.URL != "http://unraid:8175/mcp" || s.Headers["Authorization"] != "Bearer ${STUDIO_CLI_KEY_WORKSHOP}" || Expand(s.Headers["Authorization"]) != "Bearer wks_page_key" {
+		t.Fatalf("mcp from settings: %+v", s)
+	}
+	// A new run reads it back; the key is not in config.json.
+	c2, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if u, k, _, from := c2.WorkshopAddr(); u != "http://unraid:8175" || k != "wks_page_key" || from != "settings" {
+		t.Fatalf("after load: %s %s %s", u, k, from)
+	}
+	raw, _ := os.ReadFile(filepath.Join(home, "config.json"))
+	if strings.Contains(string(raw), "wks_page_key") {
+		t.Fatal("the key is in config.json")
+	}
+	c2.Workshop.Off = true
+	if u, _, _, from := c2.WorkshopAddr(); u != "" || from != "off" {
+		t.Fatal("off must turn Workshop off, env included")
+	}
+}

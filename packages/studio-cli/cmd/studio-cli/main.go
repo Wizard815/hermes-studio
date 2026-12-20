@@ -10,6 +10,7 @@ import (
 	"flag"
 	"fmt"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/prompts"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/workshop"
 	"io"
 	"os"
 	"os/exec"
@@ -51,6 +52,8 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
   studio-cli coordinator          this PC's coordinator chat: it lists, reads and asks your other chats here
   studio-cli mcp list | tools <server> | call <server> <tool> '<json>'
   studio-cli skills add <git-url|folder> | list | remove <pack>   skill packs (superpowers, Anthropic's skills …)
+  studio-cli workshop pair <url> [name] | connect <url> | status | off | on | forget
+                                  the house's Workshop: pair (Workshop's owner says Yes on its Callers card) or paste a key
   studio-cli prompts add <file|https-url> [name] | list | show | on | off | update | remove <name>
                                   add-on system prompts: added to every chat (also in /settings)
   studio-cli studio chats | read <chat> | ask <chat> "text" | start "text"   your Hermes Studio's chats
@@ -122,6 +125,9 @@ func main() {
 			return
 		case "prompts", "prompt":
 			promptsCmd(args[1:])
+			return
+		case "workshop":
+			workshopCmd(args[1:])
 			return
 		case "mcp":
 			mcpCommand(args[1:])
@@ -559,6 +565,109 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 		return 1
 	}
 	return 0
+}
+
+// workshopCmd links Studio-cli to the house's Workshop (also /settings → Workshop).
+func workshopCmd(args []string) {
+	cfg, err := config.Load()
+	if err != nil {
+		fatal(err)
+	}
+	if len(args) == 0 {
+		args = []string{"status"}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 11*time.Minute)
+	defer cancel()
+	needURL := func() string {
+		if len(args) < 2 || !strings.HasPrefix(args[1], "http") {
+			fatal(fmt.Errorf("usage: studio-cli workshop %s http://<workshop>:8175", args[0]))
+		}
+		return strings.TrimSuffix(strings.TrimRight(args[1], "/"), "/mcp")
+	}
+	switch args[0] {
+	case "status", "test", "check":
+		u, key, env, from := cfg.WorkshopAddr()
+		if u == "" {
+			if from == "off" {
+				fmt.Println("Workshop is turned off (studio-cli workshop on).")
+			} else {
+				fmt.Println("No Workshop yet. studio-cli workshop pair http://<workshop>:8175")
+			}
+			return
+		}
+		l, err := workshop.Client{URL: u}.Check(ctx, key)
+		if err != nil {
+			fatal(fmt.Errorf("%s (key in %s, from %s): %v", u, env, from, err))
+		}
+		fmt.Printf("Workshop %s answers: %s. Key in %s (%s).\n", u, l.Line(), env, from)
+	case "pair":
+		u := needURL()
+		name := workshop.DefaultName()
+		if len(args) > 2 {
+			name = args[2]
+		}
+		c := workshop.Client{URL: u}
+		host, _ := os.Hostname()
+		ask, err := c.Pair(ctx, name, "Studio-cli "+version+" on "+host, workshop.AgentLimits)
+		if err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Open Workshop's page (%s), Callers card, and say Yes to %s if it shows the code:\n\n    %s\n\nWaiting (up to 10 minutes; Ctrl-C stops) …\n", u, name, ask.Code)
+		caller, key, err := c.Wait(ctx, ask, 2*time.Second)
+		if err != nil {
+			fatal(err)
+		}
+		saveWorkshop(cfg, u, key)
+		fmt.Printf("Paired as %s. The key is in %s (only you can read it). New chats have Workshop; in a chat, /settings → Workshop.\n", caller, filepath.Join(cfg.Home, "keys.env"))
+	case "connect":
+		u := needURL()
+		fmt.Fprint(os.Stderr, "Paste the key from Workshop's Callers card (it isn't shown): ")
+		key := readSecret()
+		if key == "" {
+			fatal(errors.New("no key given"))
+		}
+		l, err := workshop.Client{URL: u}.Check(ctx, key)
+		if err != nil {
+			fatal(err)
+		}
+		saveWorkshop(cfg, u, key)
+		fmt.Printf("\nConnected: %s.\n", l.Line())
+	case "off", "on":
+		cfg.Workshop.Off = args[0] == "off"
+		if err := cfg.SetKey("workshop", cfg.Workshop); err != nil {
+			fatal(err)
+		}
+		fmt.Printf("Workshop is %s for new chats.\n", args[0])
+	case "forget":
+		if err := cfg.UseWorkshop("", ""); err != nil {
+			fatal(err)
+		}
+		fmt.Println("Forgot Workshop's address. Its key stays in keys.env until you remove the STUDIO_CLI_KEY_WORKSHOP line; remove the caller on Workshop's Callers card too.")
+	default:
+		fatal(errors.New("usage: studio-cli workshop pair <url> [name] | connect <url> | status | off | on | forget"))
+	}
+}
+
+func saveWorkshop(cfg *config.Config, url, key string) {
+	env, err := cfg.KeyFor("workshop", key)
+	if err != nil {
+		fatal(err)
+	}
+	if err := cfg.UseWorkshop(url, env); err != nil {
+		fatal(err)
+	}
+}
+
+// readSecret reads one line without echo when stdin is a terminal.
+func readSecret() string {
+	if term.IsTerminal(int(os.Stdin.Fd())) {
+		b, err := term.ReadPassword(int(os.Stdin.Fd()))
+		if err == nil {
+			return strings.TrimSpace(string(b))
+		}
+	}
+	line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+	return strings.TrimSpace(line)
 }
 
 // promptsCmd manages the add-on system prompts in <home>/prompts.

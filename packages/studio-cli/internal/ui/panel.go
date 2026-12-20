@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/prompts"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/workshop"
 	"os"
 	"path/filepath"
 	"sort"
@@ -126,7 +127,7 @@ func (p *panel) shown() []prow {
 }
 
 func (p *panel) title() string {
-	names := map[string]string{"main": "settings", "servers": "model servers", "models": "default model", "mcp": "MCP servers", "skills": "skills", "prompts": "add-on prompts"}
+	names := map[string]string{"main": "settings", "servers": "model servers", "models": "default model", "mcp": "MCP servers", "skills": "skills", "prompts": "add-on prompts", "workshop": "workshop"}
 	var parts []string
 	for _, pg := range p.pages {
 		if n, ok := names[pg]; ok {
@@ -180,6 +181,13 @@ func (p *panel) build() {
 		add("Default model", a.Model, func() { p.open("models") })
 		add("MCP servers", fmt.Sprintf("%d on, %d off", on, off), func() { p.open("mcp") })
 		add("Skills", fmt.Sprintf("%d packs", len(skills.Packs(cfg.Home))), func() { p.open("skills") })
+		if u, _, _, from := cfg.WorkshopAddr(); u != "" {
+			add("Workshop", u+" · throwaway jobs and workspaces", func() { p.open("workshop") })
+		} else if from == "off" {
+			add("Workshop", "off · Enter: settings", func() { p.open("workshop") })
+		} else {
+			add("Workshop", "not set · pair or paste a key", func() { p.open("workshop") })
+		}
 		on, all := 0, prompts.List(cfg.Home, cfg.PromptsOff)
 		for _, pr := range all {
 			if pr.On {
@@ -470,6 +478,8 @@ func (p *panel) build() {
 				}()
 			})
 		}})
+	case "workshop":
+		p.workshopPage(add)
 	case "prompts":
 		for _, pr := range prompts.List(cfg.Home, cfg.PromptsOff) {
 			pr := pr
@@ -820,4 +830,156 @@ func (p *panel) mcpConnect(name string) {
 			b.draw()
 		}
 	}()
+}
+
+// workshopPage is /settings → Workshop: address, key, test, pair, on/off. Every change applies to this chat at once.
+func (p *panel) workshopPage(add func(text, hint string, act func())) {
+	b, r := p.b, p.b.r
+	a, cfg := r.A, r.A.Cfg
+	u, key, env, from := cfg.WorkshopAddr()
+	if from == "off" {
+		add("Turn Workshop on", "for this chat and new ones", func() {
+			cfg.Workshop.Off = false
+			err := cfg.SetKey("workshop", cfg.Workshop)
+			p.workshopApply(err, "Workshop is on.")
+		})
+		return
+	}
+	where := "not set"
+	if u != "" {
+		where = u
+		if from == "STUDIO_WORKSHOP_URL" {
+			where += " · from STUDIO_WORKSHOP_URL (saving here takes over)"
+		}
+	}
+	add("Address", where, func() {
+		start := u
+		if start == "" {
+			start = "http://"
+		}
+		p.ask("Workshop's address (http://<host>:8175)", false, start, func(v string) {
+			v = strings.TrimSuffix(cleanURL(v), "/mcp")
+			if v == "" {
+				p.fail("An address starts with http:// or https://.")
+				return
+			}
+			p.workshopApply(cfg.UseWorkshop(v, env), "Address saved.")
+		})
+	})
+	keyHint := "none · paste one from Workshop's Callers card, or pair"
+	if key != "" {
+		keyHint = "set (" + env + ")"
+	}
+	add("Key", keyHint, func() {
+		if u == "" {
+			p.fail("Set the address first.")
+			return
+		}
+		p.ask("key (paste it, or type the NAME of a variable)", true, "", func(v string) {
+			e, err := cfg.KeyFor("workshop", v)
+			if err != nil {
+				p.fail("%v", err)
+				return
+			}
+			p.workshopApply(cfg.UseWorkshop(u, e), "Key saved in keys.env.")
+		})
+	})
+	add("Pair with Workshop", "no key to copy: Workshop's owner says Yes on its Callers card", func() {
+		if u == "" {
+			p.fail("Set the address first.")
+			return
+		}
+		p.ask("name for this caller", false, workshop.DefaultName(), func(name string) {
+			if name == "" {
+				return
+			}
+			c := workshop.Client{URL: u}
+			p.busy = "asking Workshop …"
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 11*time.Minute)
+				defer cancel()
+				host, _ := os.Hostname()
+				ask, err := c.Pair(ctx, name, "Studio-cli "+Version+" on "+host, workshop.AgentLimits)
+				r.mu.Lock()
+				if err != nil {
+					p.busy = ""
+					p.fail("%v", err)
+				} else {
+					p.busy = "waiting for a Yes on Workshop's Callers card: code " + ask.Code
+				}
+				if r.bar == b {
+					b.draw()
+				}
+				r.mu.Unlock()
+				if err != nil {
+					return
+				}
+				caller, k, err := c.Wait(ctx, ask, 2*time.Second)
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				p.busy = ""
+				if err != nil {
+					p.fail("%v", err)
+				} else if e, err := cfg.KeyFor("workshop", k); err != nil {
+					p.fail("%v", err)
+				} else {
+					p.workshopApply(cfg.UseWorkshop(u, e), "Paired as "+caller+". The key is in keys.env.")
+				}
+				if r.bar == b {
+					b.draw()
+				}
+			}()
+		})
+	})
+	if u != "" {
+		add("Test", "ask Workshop who this key is and what it may do", func() {
+			p.busy = "asking Workshop …"
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				l, err := workshop.Client{URL: u}.Check(ctx, key)
+				r.mu.Lock()
+				defer r.mu.Unlock()
+				p.busy = ""
+				if err != nil {
+					p.fail("%v", err)
+				} else {
+					p.say("Workshop answers: %s.", l.Line())
+				}
+				if r.bar == b {
+					b.draw()
+				}
+			}()
+		})
+		add("Turn Workshop off", "keep the settings; the model stops seeing Workshop", func() {
+			cfg.Workshop.Off = true
+			err := cfg.SetKey("workshop", cfg.Workshop)
+			delete(cfg.MCP, "workshop")
+			a.DropMCP("workshop")
+			a.Rebuild()
+			p.saved(err, "Workshop is off for this chat and new ones.")
+		})
+	}
+	if cfg.Sandbox.Kind == "workshop" {
+		add("Clean room", "this chat's bash runs in a Workshop workspace (--sandbox workshop); it uses these settings when a chat starts", nil)
+	}
+}
+
+// workshopApply reconnects Workshop's MCP server after a change, so this chat has it at once.
+func (p *panel) workshopApply(err error, done string) {
+	a, cfg := p.b.r.A, p.b.r.A.Cfg
+	if err != nil {
+		p.fail("%v", err)
+		return
+	}
+	cfg.Workshop.Off = false
+	_ = cfg.UseWorkshop(cfg.Workshop.URL, cfg.Workshop.KeyEnv)
+	a.DropMCP("workshop")
+	if _, ok := cfg.MCP["workshop"]; ok {
+		p.say("%s", done)
+		p.mcpConnect("workshop")
+		return
+	}
+	a.Rebuild()
+	p.say("%s", done)
 }
