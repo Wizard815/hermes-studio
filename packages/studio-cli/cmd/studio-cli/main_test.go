@@ -103,3 +103,20 @@ func TestMain_KeyCommand(t *testing.T) {
 		t.Fatal("a chat's own bash must not manage keys")
 	}
 }
+
+func TestMain_GetMyToolsCommand(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("STUDIO_CLI_HOME", home)
+	t.Setenv("STUDIO_CLI_GETMYTOOLS", "")
+	var out, errs strings.Builder
+	if code := getMyToolsCmd([]string{"on"}, &out, &errs); code != 0 {
+		t.Fatalf("on: %d %s", code, errs.String())
+	}
+	out.Reset()
+	if code := getMyToolsCmd([]string{"status"}, &out, &errs); code != 0 || !strings.Contains(out.String(), "getmytools: on") {
+		t.Fatalf("status: %q", out.String())
+	}
+	if code := getMyToolsCmd([]string{"sideways"}, &out, &errs); code != 2 {
+		t.Fatal("an unknown word should be refused")
+	}
+}

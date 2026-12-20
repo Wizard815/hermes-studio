@@ -569,6 +569,12 @@ func (b *bar) enter() {
 			b.openPanel()
 			return
 		}
+	case "/getmytools settings", "/getmytools setup", "/gmt settings":
+		if !r.busy {
+			b.openPanel()
+			b.panel.open("getmytools")
+			return
+		}
 	}
 	if t := strings.TrimSpace(line); t != "" && !r.asking && (len(b.hist) == 0 || b.hist[len(b.hist)-1] != t) {
 		b.hist = append(b.hist, t)
@@ -681,6 +687,7 @@ var commands = []command{
 	{"markdown", "replies styled or as written", true},
 	{"theme", "colours", true},
 	{"coordinator", "may chats on this PC read and ask each other", true},
+	{"getmytools", "turn the tool picker on or off (house tools behind get_tool); settings, status", true},
 	{"cd", "change the working folder", true},
 	{"init", "have the model write AGENTS.md for this folder", false},
 	{"exit", "leave", false},
@@ -750,6 +757,9 @@ func (b *bar) options(name string) []item {
 		return list(nil, append([]string{"off"}, config.Efforts...)...)
 	case "markdown", "coordinator":
 		return list(nil, "on", "off")
+	case "getmytools", "gmt":
+		return list(map[string]string{"on": "house tools behind get_tool", "off": "house tools in the list", "status": "on or off, what was handed",
+			"settings": "picker model, tools per ask, memory", "forget": "wipe what it learned"}, "on", "off", "status", "settings", "forget")
 	case "theme":
 		return list(nil, ThemeNames()...)
 	case "compact":

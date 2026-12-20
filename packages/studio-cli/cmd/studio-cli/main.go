@@ -9,6 +9,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/getmytools"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/prompts"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/workshop"
 	"io"
@@ -53,6 +54,7 @@ const usage = `Studio-cli: a bash-first agent for your terminal, on your own mod
   studio-cli mcp list | tools <server> | call <server> <tool> '<json>'
   studio-cli skills add <git-url|folder> | list | remove <pack>   skill packs (superpowers, Anthropic's skills …)
   studio-cli workshop connect <url> | status | off | on | forget
+  studio-cli getmytools on | off | status | forget   house MCP tools behind get_tool (also /getmytools)
                                   the house's Workshop: give its address and paste its API key
   studio-cli prompts add <file|https-url> [name] | list | show | on | off | update | remove <name>
                                   add-on system prompts: added to every chat (also in /settings)
@@ -136,6 +138,8 @@ func main() {
 			return
 		case "key", "keys":
 			os.Exit(keyCmd(args[1:], os.Stdin, os.Stdout, os.Stderr))
+		case "getmytools":
+			os.Exit(getMyToolsCmd(args[1:], os.Stdout, os.Stderr))
 		}
 	}
 	coord := len(args) > 0 && args[0] == "coordinator"
@@ -1258,4 +1262,49 @@ func runsCmd(args []string) {
 		fatal(err)
 	}
 	fmt.Println(out)
+}
+
+// getMyToolsCmd is `studio-cli getmytools on|off|status|forget`.
+func getMyToolsCmd(args []string, stdout, stderr io.Writer) int {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if len(args) == 0 {
+		args = []string{"status"}
+	}
+	switch args[0] {
+	case "on", "off":
+		cfg.GetMyTools.On = args[0] == "on"
+		if err := cfg.SetKey("getmytools", cfg.GetMyTools); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "getmytools is %s for new chats.\n", args[0])
+		if cfg.GetMyToolsOn() != cfg.GetMyTools.On {
+			fmt.Fprintln(stderr, "STUDIO_CLI_GETMYTOOLS in the environment says otherwise and wins.")
+		}
+	case "status":
+		state := "off"
+		if cfg.GetMyToolsOn() {
+			state = "on"
+		}
+		model := cfg.GetMyTools.Model
+		if model == "" {
+			model = "the chat's model"
+		}
+		fmt.Fprintf(stdout, "getmytools: %s · picker model: %s · up to %d tools per ask · memory %s\n", state, model, cfg.GetMyToolsMax(),
+			map[bool]string{true: "off", false: "on"}[cfg.GetMyTools.NoMemory])
+	case "forget":
+		if err := getmytools.OpenMemory(filepath.Join(cfg.Home, "getmytools")).Forget(); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		fmt.Fprintln(stdout, "getmytools forgot what it learned.")
+	default:
+		fmt.Fprintln(stderr, "usage: studio-cli getmytools on | off | status | forget")
+		return 2
+	}
+	return 0
 }

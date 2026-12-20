@@ -239,6 +239,10 @@ type Config struct {
 	// (title, accent, prompt, warn, dim) with "#rrggbb" or a 0-255 colour number.
 	// Coordinator: false turns off the chats tool and `studio-cli coordinator`: chats on this PC then can't read or ask each other.
 	Coordinator *bool `json:"coordinator,omitempty"`
+	// GetMyTools: when on, the MCP servers' tools sit behind a tool picker
+	// (get_tool, use_tool, put_back) and the model holds only the basic tools.
+	// /getmytools turns it on or off; STUDIO_CLI_GETMYTOOLS=on|off wins.
+	GetMyTools GetMyTools `json:"getmytools,omitempty"`
 	// Keys: false turns off the key vault for agents (the keys tool and bash's keys); `studio-cli key` still works.
 	Keys *bool `json:"keys,omitempty"`
 	// Effort is sent to the model server as reasoning_effort: minimal, low, medium, high, xhigh or max. Empty sends nothing.
@@ -501,6 +505,35 @@ func (c *Config) CoordinatorOn() bool {
 		return true
 	}
 	return c.Coordinator == nil || *c.Coordinator
+}
+
+// GetMyTools is the built-in tool picker (docs/studio-cli.md, "getmytools").
+type GetMyTools struct {
+	On    bool   `json:"on,omitempty"`
+	Model string `json:"model,omitempty"` // the decision model; empty = the chat's model
+	Max   int    `json:"max,omitempty"`   // tools per ask, 1-5 (default 3)
+	// NoMemory: true = it learns nothing across chats.
+	NoMemory bool `json:"no_memory,omitempty"`
+}
+
+// GetMyToolsOn says if the picker is on: STUDIO_CLI_GETMYTOOLS, else the saved switch.
+func (c *Config) GetMyToolsOn() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("STUDIO_CLI_GETMYTOOLS"))) {
+	case "0", "off", "false", "no":
+		return false
+	case "1", "on", "true", "yes":
+		return true
+	}
+	return c.GetMyTools.On
+}
+
+// GetMyToolsMax is tools per ask, 1-5.
+func (c *Config) GetMyToolsMax() int {
+	n := c.GetMyTools.Max
+	if n <= 0 {
+		return 3
+	}
+	return min(n, 5)
 }
 
 // Efforts are the thinking levels a model server may take as reasoning_effort.

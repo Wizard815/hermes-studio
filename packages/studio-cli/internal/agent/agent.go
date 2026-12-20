@@ -108,6 +108,8 @@ type Agent struct {
 
 	Vault *vault.Vault    // the key vault (docs/agent-keys.md); nil when keys are off
 	keyOK map[string]bool // keys the person said Yes to for this whole chat
+
+	gmt gmtState // getmytools: tools handed to this chat
 }
 
 // Options start an agent.
@@ -341,7 +343,11 @@ func (a *Agent) buildTools() {
 			list = append(list, a.forgetTool())
 		}
 	}
-	if a.mcpCount() > 0 {
+	if a.GetMyToolsOn() {
+		// Only the basic tools above stay direct; the house's tools come through the picker.
+		list = append(list, a.getToolTool(), a.useToolTool(), a.putBackTool())
+		list = append(list, a.heldTools()...)
+	} else if a.mcpCount() > 0 {
 		if a.mcpDirect() {
 			names := make([]string, 0, len(a.MCP))
 			for n := range a.MCP {
@@ -384,7 +390,7 @@ func (a *Agent) systemPrompt() string {
 	return SystemPrompt(PromptInput{
 		Note: strings.TrimSpace(note),
 		Home: a.Cfg.Home, Cwd: a.Env.Cwd(), Mode: a.Policy.Mode(), Model: a.Model,
-		Down: a.mcpDown(), Servers: servers, About: about, Addons: prompts.Text(a.Cfg.Home, a.Cfg.PromptsOff), MCPDirect: a.mcpDirect(), Skills: FindSkills(a.Cfg.Home, a.Env.Cwd()),
+		Down: a.mcpDown(), Servers: servers, About: about, Addons: prompts.Text(a.Cfg.Home, a.Cfg.PromptsOff), MCPDirect: a.mcpDirect(), GetMyTools: a.GetMyToolsOn(), Skills: FindSkills(a.Cfg.Home, a.Env.Cwd()),
 		Extra: a.extra, SubTask: a.sub, HasBatch: batchErr == nil, SelfBinary: self,
 	})
 }
@@ -424,6 +430,8 @@ func (a *Agent) Resume(id string) error {
 func (a *Agent) Reset() {
 	a.Meta = Meta{ID: NewID(), Cwd: a.Env.Cwd(), Model: a.Model, Created: time.Now()}
 	_ = a.hold(a.Meta.ID)
+	a.gmtReset()
+	a.buildTools()
 	a.Messages = []llm.Message{{Role: "system", Content: a.systemPrompt()}}
 	a.last = 0
 	a.meter.Reset()
@@ -442,6 +450,9 @@ func (a *Agent) save() {
 func (a *Agent) tool(name string) *tools.Tool {
 	for _, t := range a.Tools {
 		if t.Def.Name == name {
+			if holds(a.gmt.held, name) {
+				a.gmtUse(name)
+			}
 			return t
 		}
 	}

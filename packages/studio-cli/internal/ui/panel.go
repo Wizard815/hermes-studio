@@ -188,6 +188,11 @@ func (p *panel) build() {
 		} else {
 			add("Workshop", "not set · address + API key", func() { p.open("workshop") })
 		}
+		gmt := "off · Enter: settings"
+		if cfg.GetMyToolsOn() {
+			gmt = fmt.Sprintf("on · %d house tools behind get_tool", a.MCPToolCount())
+		}
+		add("getmytools", gmt, func() { p.open("getmytools") })
 		on, all := 0, prompts.List(cfg.Home, cfg.PromptsOff)
 		for _, pr := range all {
 			if pr.On {
@@ -480,6 +485,8 @@ func (p *panel) build() {
 		}})
 	case "workshop":
 		p.workshopPage(add)
+	case "getmytools":
+		p.getMyToolsPage(add)
 	case "prompts":
 		for _, pr := range prompts.List(cfg.Home, cfg.PromptsOff) {
 			pr := pr
@@ -935,4 +942,61 @@ func (p *panel) workshopApply(err error, done string) {
 	}
 	a.Rebuild()
 	p.say("%s", done)
+}
+
+// getMyToolsPage is /settings → getmytools (also /getmytools settings).
+func (p *panel) getMyToolsPage(add func(string, string, func())) {
+	r := p.b.r
+	a, cfg := r.A, r.A.Cfg
+	on := cfg.GetMyToolsOn()
+	state := "off: the house's MCP tools are in the model's list · Enter: turn on"
+	if on {
+		state = "on: only the basic tools stay in the list · Enter: turn off"
+	}
+	add("Tool picker", state, func() {
+		want := !cfg.GetMyTools.On
+		err := a.SetGetMyTools(want)
+		switch {
+		case err != nil:
+			p.saved(err, "")
+		case want != cfg.GetMyToolsOn():
+			p.fail("Saved, but STUDIO_CLI_GETMYTOOLS in the environment says otherwise and wins.")
+		case want:
+			p.say("getmytools is on: %d house tools now sit behind get_tool.", a.MCPToolCount())
+		default:
+			p.say("getmytools is off: the house tools are back in the list.")
+		}
+	})
+	model := cfg.GetMyTools.Model
+	if model == "" {
+		model = "the chat's model"
+	}
+	add("Picker model", model+" · Enter: type a model name (empty = the chat's model)", func() {
+		p.ask("Picker model: ", false, cfg.GetMyTools.Model, func(v string) {
+			cfg.GetMyTools.Model = v
+			p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Picker model saved.")
+		})
+	})
+	add("Tools per ask", fmt.Sprintf("%d  (Enter: next)", cfg.GetMyToolsMax()), func() {
+		cfg.GetMyTools.Max = cfg.GetMyToolsMax()%5 + 1
+		p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), fmt.Sprintf("Up to %d tools per ask.", cfg.GetMyTools.Max))
+	})
+	mem := "on: learns which tools fit which asks · Enter: turn off"
+	if cfg.GetMyTools.NoMemory {
+		mem = "off · Enter: turn on"
+	}
+	add("Memory", mem, func() {
+		cfg.GetMyTools.NoMemory = !cfg.GetMyTools.NoMemory
+		p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Memory saved.")
+	})
+	add("Forget what it learned", "wipes "+filepath.Join(cfg.Home, "getmytools", "memory.json"), func() {
+		if err := a.GetMyToolsForget(); err != nil {
+			p.fail("%v", err)
+			return
+		}
+		p.say("Forgotten.")
+	})
+	if held := a.GetMyToolsHeld(); len(held) > 0 {
+		add("Handed in this chat", strings.Join(held, ", "), nil)
+	}
 }

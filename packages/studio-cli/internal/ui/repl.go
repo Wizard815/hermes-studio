@@ -1253,6 +1253,8 @@ func (r *REPL) command(line string) (string, bool) {
 		default:
 			say("%s", r.red("Use /markdown on or off."))
 		}
+	case "getmytools", "gmt":
+		r.getMyTools(rest, say)
 	case "coordinator":
 		switch rest {
 		case "":
@@ -1326,4 +1328,93 @@ func (r *REPL) command(line string) (string, bool) {
 		say("%s", r.red("No command /"+name+". /help lists them."))
 	}
 	return "", false
+}
+
+// getMyTools is /getmytools: no words toggles it; on, off, status, forget, max N, model NAME.
+func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
+	a := r.A
+	cfg := a.Cfg
+	word, arg, _ := strings.Cut(rest, " ")
+	arg = strings.TrimSpace(arg)
+	state := func() string {
+		if !cfg.GetMyToolsOn() {
+			return "off: the MCP servers' tools are in the model's list"
+		}
+		if len(a.MCP) == 0 {
+			return "on, but no MCP server is connected, so there is nothing to hold back"
+		}
+		held := a.GetMyToolsHeld()
+		s := fmt.Sprintf("on: the model holds the basic tools and asks get_tool for the %d house tools", a.MCPToolCount())
+		if len(held) > 0 {
+			s += "; handed in this chat: " + strings.Join(held, ", ")
+		}
+		return s
+	}
+	envWins := func(on bool) bool {
+		if on != cfg.GetMyToolsOn() {
+			say("%s", r.red("Saved, but STUDIO_CLI_GETMYTOOLS in the environment says otherwise and wins."))
+			return true
+		}
+		return false
+	}
+	switch word {
+	case "", "toggle", "on", "off":
+		on := !cfg.GetMyTools.On
+		if word == "on" || word == "off" {
+			on = word == "on"
+		}
+		if err := a.SetGetMyTools(on); err != nil {
+			say("%s", r.red("Could not be saved: "+err.Error()))
+			return
+		}
+		if !envWins(on) {
+			say("getmytools is %s.", state())
+		}
+	case "status":
+		model := cfg.GetMyTools.Model
+		if model == "" {
+			model = "the chat's model (" + a.Model + ")"
+		}
+		say("getmytools is %s.\n  Picker model: %s · up to %d tools per ask · memory %s", state(), model, cfg.GetMyToolsMax(), map[bool]string{true: "off", false: "on"}[cfg.GetMyTools.NoMemory])
+	case "settings", "setup":
+		say("The getmytools settings page needs the text bar. Use /getmytools on|off|status|forget|max N|model NAME|memory on|off.")
+	case "max":
+		n, err := strconv.Atoi(arg)
+		if err != nil || n < 1 || n > 5 {
+			say("%s", r.red("Use /getmytools max 1 to 5."))
+			return
+		}
+		cfg.GetMyTools.Max = n
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), fmt.Sprintf("getmytools hands up to %d tools per ask.", n), say)
+	case "model":
+		cfg.GetMyTools.Model = arg
+		what := arg
+		if arg == "" {
+			what = "the chat's model"
+		}
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools picks with "+what+".", say)
+	case "memory":
+		if arg != "on" && arg != "off" {
+			say("%s", r.red("Use /getmytools memory on or off."))
+			return
+		}
+		cfg.GetMyTools.NoMemory = arg == "off"
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools memory is "+arg+".", say)
+	case "forget":
+		if err := a.GetMyToolsForget(); err != nil {
+			say("%s", r.red(err.Error()))
+			return
+		}
+		say("getmytools forgot what it learned.")
+	default:
+		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, forget, max N, model NAME, memory on|off."))
+	}
+}
+
+func (r *REPL) saidSaved(err error, ok string, say func(string, ...any)) {
+	if err != nil {
+		say("%s", r.red("Could not be saved: "+err.Error()))
+		return
+	}
+	say("%s", ok)
 }
