@@ -72,6 +72,8 @@ import { getOpenAtLogin as readOpenAtLogin, setOpenAtLogin as writeOpenAtLogin, 
 import { PROVIDER_IMPORT_SCHEME, providerImportPayload, providerImportFromArgs, providerImportTarget } from './provider-import'
 import { WorkshopNode } from './workshop-node'
 import { WorkshopNodeWindow, electronKeyBox } from './workshop-node-window'
+import { ForgejoRunner } from './forgejo-runner'
+import { ForgejoRunnerWindow } from './forgejo-runner-window'
 
 // The Workshop node switch (tray → Workshop node…). Created on first use so
 // the IPC handlers exist only once and Docker is never called at startup.
@@ -86,6 +88,27 @@ function openWorkshopNodeWindow(): void {
     )
   }
   workshopNodeWindow.open()
+}
+
+// The Forgejo window (tray → Forgejo…): Studio's Git forges sign-in and the
+// runner switch. Created on first use, like the Workshop node window.
+let forgejoRunnerWindow: ForgejoRunnerWindow | null = null
+function openForgejoWindow(): void {
+  if (!forgejoRunnerWindow) {
+    forgejoRunnerWindow = new ForgejoRunnerWindow(
+      new ForgejoRunner(join(webUiHome(), 'desktop-forgejo-runner.json'), electronKeyBox),
+      () => { void openStudioGitForges() },
+      () => nativeDeviceSwitcher?.currentAppearance() ?? null,
+    )
+  }
+  forgejoRunnerWindow.open()
+}
+
+/** Shows Studio (local or remote) on Settings → Git forges. */
+async function openStudioGitForges(): Promise<void> {
+  showMainWindow()
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  await mainWindow.webContents.executeJavaScript(`window.location.hash = '#/hermes/settings?tab=forges'`).catch(() => undefined)
 }
 
 configureDesktopIdentity(app)
@@ -573,6 +596,11 @@ function updateTrayMenu() {
       label: t('tray.workshopNode'),
       enabled: !process.env[DEVICE_INSTANCE_ENV],
       click: () => openWorkshopNodeWindow(),
+    },
+    {
+      label: t('tray.forgejo'),
+      enabled: !process.env[DEVICE_INSTANCE_ENV],
+      click: () => openForgejoWindow(),
     },
     {
       label: t('tray.openAtLogin'),

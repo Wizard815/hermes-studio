@@ -68,3 +68,50 @@ What goes wrong:
   Desktop allows it; some locked-down machines don't.
 - GPUs: NVIDIA needs the NVIDIA container toolkit (or Docker Desktop's GPU
   support); `/dev/dri` works only on Linux.
+
+## Forgejo
+
+Tray → **Forgejo…** opens one window for both sides of Forgejo:
+
+- **Studio's sign-in.** "Open Settings → Git forges" shows Studio (local or
+  the remote one you picked) on that tab. The address, token and where repos
+  go are saved there, in the active Hermes profile (`docs/forge.md`).
+- **This computer as a runner.** A switch that makes this PC a Forgejo
+  Actions runner, through its own Docker.
+
+Runner setup:
+
+1. Install Docker (Docker Desktop on Windows and macOS) and start it.
+2. In Forgejo: Site administration (or an organization or repo) → Actions →
+   Runners → Create new runner. Copy the registration token.
+3. In the window: the Forgejo address, a runner name, the token, the labels
+   (`name:docker://image`, one per line; workflows use `runs-on: name`), jobs
+   at a time, CPUs and memory. Save, then Turn on.
+
+Turn on downloads `data.forgejo.org/forgejo/runner:13` and
+`docker:dind-rootless`, starts `hermes-forgejo-runner-docker` (a rootless
+Docker on the private network `hermes-forgejo-runner`), registers once, and
+starts `hermes-forgejo-runner`. Both keep running when the app is closed;
+Turn off removes them and keeps the registration (volume
+`hermes-forgejo-runner-data`).
+
+Safety:
+
+- Jobs run in the runner's own Docker, never this PC's, and get no Docker
+  socket (`docker_host: "-"`).
+- The registration token is kept in the OS keychain only until it is used,
+  reaches Docker only through the environment of the one-off register
+  container, and is deleted after registering.
+- Changing the address or the runner name needs a new token.
+
+What goes wrong:
+
+- **"Forgejo did not accept the registration":** the token was used or
+  expired, or the address is wrong. Make a new token and Save.
+- **"On, not connected yet":** Forgejo can't be reached from Docker, or
+  Actions is off in Forgejo. Show log says which.
+- The default label `desktop` won't pick up jobs that say
+  `runs-on: ubuntu-latest`. Add `ubuntu-latest:docker://node:22-bookworm`
+  only if this PC should take those jobs too.
+- `--privileged` is needed for the rootless Docker; some locked-down machines
+  don't allow it.

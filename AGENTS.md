@@ -26,7 +26,7 @@ and keep this file small enough to fit into every task context.
 - `docs/omi.md` - Omi (omi-local): Connections tab, the scoped Studio key for Omi, results webhook, approvals from Omi, MCP card and Hermes skill; Studio Own and the Omi app on the phone (share/deep-link intents both ways, phone AI in Termux).
 - `docs/unraid.md` - one Unraid container: your Hermes fork + Studio in one image, one appdata folder at /opt/data, PUID/PGID 99:100 (`bin/studio-entrypoint.sh`).
 - `docs/homelab-plugins.md` - built-in homelab plugins (House help, House board, MCP Directory, System, Radio Tower alerts) in `plugins/builtin`: on by default, off in Plugin center.
-- `docs/desktop-house.md` - desktop app house builds: releases and Hermes runtime from this fork (never upstream Ekko), remote Studio, the Workshop node switch.
+- `docs/desktop-house.md` - desktop app house builds: releases and Hermes runtime from this fork (never upstream Ekko), remote Studio, the Workshop node switch, the Forgejo window (Git forges sign-in and a runner switch).
 - `docs/system-page.md` - System page (built-in plugin): btop-style resources, processes, Docker on the Studio host (Linux, Windows, macOS).
 - `docs/projects.md` - Projects in the chat menu: a coordinator chat and threads that run in herdr.
 - `docs/lite-coordinators.md` - Full, Lite (small decision model), Simple (words, no model) and Auto (Simple first) project coordinators, `/full` `/lite` `/simple` `/auto`, the overall All projects coordinator, switches for it and chat Boards.

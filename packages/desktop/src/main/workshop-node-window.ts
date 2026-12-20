@@ -33,6 +33,41 @@ export function workshopNodeTheme(appearance: StudioAppearance): { scheme: 'ligh
   return { scheme: appearance.scheme === 'light' ? 'light' : 'dark', values }
 }
 
+/** Styles shared by the desktop's own setup windows (Workshop node, Forgejo runner). */
+export const DEVICE_WINDOW_STYLE = `:root{color-scheme:light dark;--bg:#191919;--card:#232323;--input:#191919;--line:#3d3d3d;--text:#f2f2f2;--muted:#a9a9a9;--accent:#f2f2f2;--on-accent:#191919;--ok:#7bd88f;--warn:#f0c674;--bad:#ff9a9a;--radius:8px;--font:system-ui,-apple-system,Segoe UI,sans-serif}
+@media (prefers-color-scheme:light){:root:not([data-scheme]){--bg:#f6f5f2;--card:#fff;--input:#fff;--line:#d9d6cf;--text:#1d1d1d;--muted:#5f5f5f;--accent:#1d1d1d;--on-accent:#fff;--ok:#1f7a38;--warn:#8a5a00;--bad:#b3261e}}
+:root[data-scheme=light]{--muted:#5f5f5f;--bad:#b3261e;--ok:#1f7a38;--warn:#8a5a00}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--font)}
+main{max-width:560px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:16px}
+h1{font-size:20px;margin:0}p{margin:0;color:var(--muted)}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600}
+label span{font-weight:400;color:var(--muted);font-size:12px}
+input,select{font:inherit;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:40px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.buttons{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid #d4a72c;outline-offset:2px}
+#status{font-weight:600}#status[data-state=running]{color:var(--ok)}#status[data-state=starting]{color:var(--warn)}
+#status[data-state=no-docker],#status[data-state=stopped]{color:var(--bad)}
+#error{color:var(--bad)}pre{max-height:220px;overflow:auto;white-space:pre-wrap;margin:0;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
+`
+
+/** applyTheme(theme): Studio's colours on a setup window; system light/dark when there is none. */
+export const DEVICE_WINDOW_THEME_SCRIPT = `const themeVars = { text: '--text', secondary: '--muted', background: '--bg', card: '--card', cardBorder: '--line', input: '--input', accent: '--accent', onAccent: '--on-accent', error: '--bad', cardRadius: '--radius', font: '--font' }
+function applyTheme(theme) {
+  const root = document.documentElement
+  if (!theme) { root.removeAttribute('data-scheme'); return }
+  root.dataset.scheme = theme.scheme
+  root.style.colorScheme = theme.scheme
+  for (const [key, name] of Object.entries(themeVars)) {
+    if (theme.values[key]) root.style.setProperty(name, theme.values[key]); else root.style.removeProperty(name)
+  }
+}
+`
+
 export class WorkshopNodeWindow {
   private window: BrowserWindow | null = null
   private url = ''
@@ -125,26 +160,7 @@ export function workshopNodeHtml(): string {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Workshop node</title>
 <style>
-:root{color-scheme:light dark;--bg:#191919;--card:#232323;--input:#191919;--line:#3d3d3d;--text:#f2f2f2;--muted:#a9a9a9;--accent:#f2f2f2;--on-accent:#191919;--ok:#7bd88f;--warn:#f0c674;--bad:#ff9a9a;--radius:8px;--font:system-ui,-apple-system,Segoe UI,sans-serif}
-@media (prefers-color-scheme:light){:root:not([data-scheme]){--bg:#f6f5f2;--card:#fff;--input:#fff;--line:#d9d6cf;--text:#1d1d1d;--muted:#5f5f5f;--accent:#1d1d1d;--on-accent:#fff;--ok:#1f7a38;--warn:#8a5a00;--bad:#b3261e}}
-:root[data-scheme=light]{--muted:#5f5f5f;--bad:#b3261e;--ok:#1f7a38;--warn:#8a5a00}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--font)}
-main{max-width:560px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:16px}
-h1{font-size:20px;margin:0}p{margin:0;color:var(--muted)}
-section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:12px}
-label{display:flex;flex-direction:column;gap:4px;font-weight:600}
-label span{font-weight:400;color:var(--muted);font-size:12px}
-input,select{font:inherit;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:40px}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.buttons{display:flex;gap:8px;flex-wrap:wrap}
-button{font:inherit;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer}
-button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-button:disabled{opacity:.5;cursor:default}
-:focus-visible{outline:2px solid #d4a72c;outline-offset:2px}
-#status{font-weight:600}#status[data-state=running]{color:var(--ok)}#status[data-state=starting]{color:var(--warn)}
-#status[data-state=no-docker],#status[data-state=stopped]{color:var(--bad)}
-#error{color:var(--bad)}pre{max-height:220px;overflow:auto;white-space:pre-wrap;margin:0;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace}
-</style></head><body><main>
+${DEVICE_WINDOW_STYLE}</style></head><body><main>
 <h1>Workshop node</h1>
 <p>This computer runs Workshop jobs for the main Workshop through its own Docker. It dials out to Workshop; nothing listens on this computer.</p>
 <section aria-labelledby="status-title">
@@ -191,16 +207,7 @@ const words = {
 let busy = false
 function setBusy(value) { busy = value; for (const id of ['start', 'stop', 'logs']) $(id).disabled = value }
 function showError(err) { $('error').textContent = err ? String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '' }
-const themeVars = { text: '--text', secondary: '--muted', background: '--bg', card: '--card', cardBorder: '--line', input: '--input', accent: '--accent', onAccent: '--on-accent', error: '--bad', cardRadius: '--radius', font: '--font' }
-function applyTheme(theme) {
-  const root = document.documentElement
-  if (!theme) { root.removeAttribute('data-scheme'); return }
-  root.dataset.scheme = theme.scheme
-  root.style.colorScheme = theme.scheme
-  for (const [key, name] of Object.entries(themeVars)) {
-    if (theme.values[key]) root.style.setProperty(name, theme.values[key]); else root.style.removeProperty(name)
-  }
-}
+${DEVICE_WINDOW_THEME_SCRIPT}
 async function refresh() {
   try {
     const { settings, status, progress, theme } = await api.state()
