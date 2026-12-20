@@ -186,7 +186,7 @@ func (p *panel) build() {
 		} else if from == "off" {
 			add("Workshop", "off · Enter: settings", func() { p.open("workshop") })
 		} else {
-			add("Workshop", "not set · pair or paste a key", func() { p.open("workshop") })
+			add("Workshop", "not set · address + API key", func() { p.open("workshop") })
 		}
 		on, all := 0, prompts.List(cfg.Home, cfg.PromptsOff)
 		for _, pr := range all {
@@ -832,7 +832,7 @@ func (p *panel) mcpConnect(name string) {
 	}()
 }
 
-// workshopPage is /settings → Workshop: address, key, test, pair, on/off. Every change applies to this chat at once.
+// workshopPage is /settings → Workshop: address, key, test, on/off. Every change applies to this chat at once.
 func (p *panel) workshopPage(add func(text, hint string, act func())) {
 	b, r := p.b, p.b.r
 	a, cfg := r.A, r.A.Cfg
@@ -866,7 +866,7 @@ func (p *panel) workshopPage(add func(text, hint string, act func())) {
 			p.workshopApply(cfg.UseWorkshop(v, env), "Address saved.")
 		})
 	})
-	keyHint := "none · paste one from Workshop's Callers card, or pair"
+	keyHint := "none · paste the API key from Workshop's page"
 	if key != "" {
 		keyHint = "set (" + env + ")"
 	}
@@ -882,53 +882,6 @@ func (p *panel) workshopPage(add func(text, hint string, act func())) {
 				return
 			}
 			p.workshopApply(cfg.UseWorkshop(u, e), "Key saved in keys.env.")
-		})
-	})
-	add("Pair with Workshop", "no key to copy: Workshop's owner says Yes on its Callers card", func() {
-		if u == "" {
-			p.fail("Set the address first.")
-			return
-		}
-		p.ask("name for this caller", false, workshop.DefaultName(), func(name string) {
-			if name == "" {
-				return
-			}
-			c := workshop.Client{URL: u}
-			p.busy = "asking Workshop …"
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), 11*time.Minute)
-				defer cancel()
-				host, _ := os.Hostname()
-				ask, err := c.Pair(ctx, name, "Studio-cli "+Version+" on "+host, workshop.AgentLimits)
-				r.mu.Lock()
-				if err != nil {
-					p.busy = ""
-					p.fail("%v", err)
-				} else {
-					p.busy = "waiting for a Yes on Workshop's Callers card: code " + ask.Code
-				}
-				if r.bar == b {
-					b.draw()
-				}
-				r.mu.Unlock()
-				if err != nil {
-					return
-				}
-				caller, k, err := c.Wait(ctx, ask, 2*time.Second)
-				r.mu.Lock()
-				defer r.mu.Unlock()
-				p.busy = ""
-				if err != nil {
-					p.fail("%v", err)
-				} else if e, err := cfg.KeyFor("workshop", k); err != nil {
-					p.fail("%v", err)
-				} else {
-					p.workshopApply(cfg.UseWorkshop(u, e), "Paired as "+caller+". The key is in keys.env.")
-				}
-				if r.bar == b {
-					b.draw()
-				}
-			}()
 		})
 	})
 	if u != "" {

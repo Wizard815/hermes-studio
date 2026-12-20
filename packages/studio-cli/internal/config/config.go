@@ -225,7 +225,7 @@ type Config struct {
 	Forget bool `json:"forget,omitempty"`
 	// Workshop is the house's Workshop (throwaway jobs and workspaces): its
 	// address and the name of the variable or keys.env entry that holds this
-	// caller's key. Set it in /settings → Workshop or with `studio-cli workshop pair`.
+	// caller's key. Set it in /settings → Workshop or with `studio-cli workshop connect`.
 	// STUDIO_WORKSHOP_URL and STUDIO_WORKSHOP_KEY still work when it is empty.
 	Workshop WorkshopLink `json:"workshop,omitempty"`
 	// PromptsOff names add-on prompts (files in <home>/prompts) that are not added to chats.

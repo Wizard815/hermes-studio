@@ -569,7 +569,7 @@ container on Workshop's own Docker. Nothing on your machine runs the model's
 commands.
 
 ```bash
-studio-cli workshop pair http://<workshop>:8175   # once (see "Linking Workshop" below); limits need workspaces=1 or more
+studio-cli workshop connect http://<workshop>:8175   # once, paste the API key (see "Linking Workshop" below)
 studio-cli --sandbox workshop --yolo
 studio-cli --sandbox workshop --sandbox-image golang:1.24 --network
 studio-cli --sandbox workshop --pull -p "fix the failing test"
@@ -607,25 +607,21 @@ studio-cli --sandbox workshop --pull -p "fix the failing test"
 
 Workshop is the house's place for throwaway jobs and workspaces: the model
 uses it as an MCP server (`workshop`) and the clean room above runs in it.
-Studio-cli needs its address and a key of its own. No settings files to edit:
+Studio-cli needs its address and Workshop's API key. Make the key on
+Workshop's page (API key card, **Make the key**); the same key works for
+every agent and app. No settings files to edit:
 
 ```bash
-studio-cli workshop pair http://<workshop>:8175   # shows a code; say Yes on Workshop's Callers card
-studio-cli workshop connect http://<workshop>:8175 # or paste a key made on the Callers card
+studio-cli workshop connect http://<workshop>:8175 # paste the API key (it isn't shown)
 studio-cli workshop status                        # who the key is and what it may do
 studio-cli workshop off | on | forget
 ```
 
 - In a chat: `/settings → Workshop`: **Address**, **Key** (paste it; it goes
-  to `keys.env`), **Pair with Workshop**, **Test**, **Turn Workshop off**.
-  Every change reconnects at once: the model has (or loses) Workshop's tools
-  in this chat, no restart.
-- **Pairing** sends this machine's caller name (`studiocli_<host>`) and the
-  limits a coding agent wants (4 CPUs, 8 GB, 3 runs, 2 workspaces, network
-  when asked). Workshop's owner sees the same 6-letter code under "Waiting to
-  pair", may change the name and limits, and says Yes; Studio-cli picks the
-  key up once and saves it. Nothing is approved without that Yes. A Workshop
-  older than the Callers card says so: paste a key instead.
+  to `keys.env`), **Test**, **Turn Workshop off**. Every change reconnects at
+  once: the model has (or loses) Workshop's tools in this chat, no restart.
+- If the key leaks, press **New key** on Workshop's page and paste the new
+  one on every machine that uses it.
 - The address is kept in `config.json` (`"workshop": {"url", "key_env"}`);
   the key only in `keys.env` (or the variable `key_env` names).
   `STUDIO_WORKSHOP_URL` / `STUDIO_WORKSHOP_KEY` still work when nothing is
@@ -640,7 +636,7 @@ by itself from the env names Studio already uses:
 | Env | Server | What the model can do |
 | --- | --- | --- |
 | `STUDIO_RADIO_URL`, `STUDIO_RADIO_KEY` | `radio` | Radio Tower, as the hermes desk: read its rooms, post |
-| `STUDIO_WORKSHOP_URL`, `STUDIO_WORKSHOP_KEY` (or `/settings → Workshop`, `studio-cli workshop pair`) | `workshop` | Workshop: throwaway jobs and workspaces |
+| `STUDIO_WORKSHOP_URL`, `STUDIO_WORKSHOP_KEY` (or `/settings → Workshop`, `studio-cli workshop connect`) | `workshop` | Workshop: throwaway jobs and workspaces |
 | `HERMES_WEB_UI_URL`, `HERMES_WEB_UI_TOKEN`, `STUDIO_CLI_STUDIO_MCP=on` (and `ekko-studio-mcp` on the PATH) | `studio` | Studio's whole MCP toolset: boards, notes, settings (`STUDIO_CLI_STUDIO_TOOLSET` picks the toolset, default `use`). For chats, the Studio link below needs none of this |
 | `ARGOS_URL` with `STUDIO_CLI_ARGOS_MCP=on` | `argos` | Argos's own `/mcp` |
 
