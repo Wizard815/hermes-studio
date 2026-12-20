@@ -60,6 +60,7 @@ bridge_runtime._title_user_message = lambda value: value
 bridge_runtime._tool_names_from_definitions = lambda *_a, **_k: []
 bridge_runtime._tool_load_info = lambda *_a, **_k: {}
 bridge_runtime._tool_search_setting = lambda *_a, **_k: "auto"
+bridge_runtime._getmytools_setting = lambda *_a, **_k: "off"
 
 @contextlib.contextmanager
 def _profile_env(_profile):
