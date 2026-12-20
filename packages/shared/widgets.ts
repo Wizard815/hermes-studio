@@ -109,7 +109,9 @@ export function cleanWidgetDate(value: unknown): string {
 export function sanitizeWidgetDraft(raw: unknown, base: WidgetDraft = DEFAULT_DRAFT): WidgetDraft {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   let kind = pick(input.kind, WIDGET_KINDS, base.kind)
-  const custom = kind === 'custom' ? sanitizeCustom(input.custom ?? base.custom) : null
+  // Models often put the layout at the top instead of inside "custom": take it from there.
+  const loose = !input.custom && input.layout ? { layout: input.layout, counters: input.counters, lists: input.lists } : undefined
+  const custom = kind === 'custom' ? sanitizeCustom(input.custom ?? loose ?? base.custom) : null
   // A custom widget with nothing valid left becomes a note that says so.
   if (kind === 'custom' && !custom) kind = 'note'
   const goal = Math.round(Number(input.goal ?? base.goal))
@@ -317,7 +319,8 @@ export function widgetMakerPrompt(description: string, start?: WidgetDraft, extr
     '- date (countdown to a fixed day): YYYY-MM-DD or YYYY-MM-DD HH:MM; empty = the next calendar event; label: what it counts to',
     `- text (note): at most ${WIDGET_LIMITS.text} characters`,
     '',
-    'Prefer a simple kind when one fits. Use "custom" when the person wants more: several numbers, charts, buttons, a dashboard.',
+    'Prefer a simple kind when one fits, but only if it shows everything asked: "how long until" needs countdown, or custom with {{next.at|in}}.',
+    'Use "custom" when the person wants more: several numbers, charts, buttons, a dashboard. Show every thing the description names.',
     'Build from the source the person names, with its real field names from <sources>. A widget about Argos, GPUs, models or the scheduler uses its feed only:',
     'no calendar, tasks, approvals or counters unless they ask for them. Never invent a feed or a field that is not listed.',
     LAYOUT_GUIDE,

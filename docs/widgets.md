@@ -81,7 +81,8 @@ Nothing reaches the phone until you press **Save widget**.
 Values are `{{root.path|filter}}` in text. Roots: `counter`, `goal`, `next`,
 `today`, `tasks`, `approvals`, `list`, `ha`, `feed`, `history`, `now` (and
 `item` inside a feed list). Filters: `round`,
-`pct`, `upper`, `lower`, `time`, `date`, `in`, `gb`. Studio fills them in
+`pct`, `upper`, `lower`, `time`, `date`, `in`, `gb` (MB to GB), `yesno`
+(true/on to Yes). A list of plain values reads as `a, b`. Studio fills them in
 (`services/widgets/custom.ts`) and fetches only the roots a layout uses.
 
 Actions: `counter.add`, `counter.undo`, `counter.reset`, `list.add`,
@@ -215,6 +216,11 @@ One retry, then a plain error ("try other words, or pick a template").
 - **"That layout had nothing a widget can show"**: every piece was dropped by
   the check. Look at the JSON in the editor: types and colours must be from
   the lists above.
+- **A pill is missing**: its value came out empty, so the phone leaves it
+  out instead of drawing a blank pill. Text never shows a raw `{{...}}`.
+  Studio also mends two common model slips: `{{sensor.x.state}}` becomes
+  `{{ha.sensor.x.state}}`, and a layout put next to `kind` instead of inside
+  `custom` is used.
 - **A value shows empty**: the binding's path is wrong, or its source (feed,
   Home Assistant, ALLGlance) did not answer; the small line under the widget
   says which.

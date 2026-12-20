@@ -176,7 +176,8 @@ export async function renderCustom(custom: CustomLayout, ctx: CustomContext): Pr
       if (action.do === 'open') out.open = action.path
       if (action.do === 'chat') out.chat = action.text
     }
-    if (node.children) out.children = await Promise.all(node.children.map((kid, i) => render(kid, `${id}.${i}`)))
+    // A pill whose value came out empty is left out rather than drawn blank.
+    if (node.children) out.children = (await Promise.all(node.children.map((kid, i) => render(kid, `${id}.${i}`)))).filter(kid => !(kid.type === 'chip' && !kid.text?.trim()))
     return out
   }
   const root = await render(custom.layout, '0')

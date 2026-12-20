@@ -100,6 +100,15 @@ const BUILT_IN_LISTS = ['today', 'tasks', 'approvals']
 /** A list read from a feed: `feed.NAME.path.to.array`. */
 export const FEED_LIST = /^feed\.[a-z][a-z0-9_]{0,23}(?:\.[A-Za-z0-9_-]+){0,7}$/
 
+/** Home Assistant domains a model may name without the `ha.` root ({{sensor.outside.state}}). */
+const HA_DOMAINS = ['sensor', 'binary_sensor', 'light', 'switch', 'scene', 'script', 'cover', 'lock', 'climate', 'person', 'input_boolean', 'media_player', 'fan', 'weather', 'device_tracker', 'sun']
+
+/** Mend common slips in bindings: an HA entity without `ha.` gets it. */
+export function mendBindings(text: string): string {
+  return text.replace(/\{\{\s*([a-z_]+)\.([a-z0-9_]+)((?:\.[A-Za-z0-9_-]+)*)(\s*(?:\|[^}]*)?)\}\}/g, (whole, domain: string, object: string, rest: string, tail: string) =>
+    HA_DOMAINS.includes(domain) ? `{{ha.${domain}.${object}${rest || '.state'}${tail}}}` : whole)
+}
+
 function oneLine(value: unknown, max: number): string {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
 }
@@ -185,7 +194,7 @@ export function sanitizeCustom(raw: unknown): CustomLayout | null {
         break
       }
       case 'text': case 'chip': {
-        out.text = oneLine(n.text, LAYOUT_LIMITS.text)
+        out.text = mendBindings(oneLine(n.text, LAYOUT_LIMITS.text))
         const size = pick(n.size, TEXT_SIZES); if (size) out.size = size
         if (n.bold === true) out.bold = true
         const lines = clamp(n.lines, 1, 6); if (lines !== undefined) out.lines = lines
@@ -247,7 +256,7 @@ export function sanitizeCustom(raw: unknown): CustomLayout | null {
 export const BINDING_ROOTS = ['counter', 'goal', 'next', 'today', 'tasks', 'approvals', 'list', 'ha', 'feed', 'history', 'item', 'now'] as const
 
 const BINDING = /\{\{\s*([a-z][a-z0-9_]*(?:\.[A-Za-z0-9_-]+){0,8})\s*(?:\|\s*([a-z]+))?\s*\}\}/g
-export const BINDING_FILTERS = ['round', 'pct', 'upper', 'lower', 'time', 'date', 'in', 'gb'] as const
+export const BINDING_FILTERS = ['round', 'pct', 'upper', 'lower', 'time', 'date', 'in', 'gb', 'yesno'] as const
 
 /** Every `root.path` a layout reads, so Studio fetches only those. */
 export function bindingsOf(custom: CustomLayout): string[] {
@@ -286,6 +295,10 @@ export function applyFilter(value: unknown, filter: string | undefined, ctx: Fil
     case 'round': return Number.isFinite(n) ? String(Math.round(n)) : String(value ?? '')
     case 'pct': return Number.isFinite(n) ? `${Math.round(n)}%` : ''
     case 'gb': return Number.isFinite(n) ? `${(n / 1024).toFixed(1)} GB` : ''
+    case 'yesno': {
+      const v = String(value ?? '').toLowerCase()
+      return ['true', 'on', 'open', 'home', '1', 'yes'].includes(v) ? 'Yes' : ['false', 'off', 'closed', 'not_home', '0', 'no'].includes(v) ? 'No' : String(value ?? '')
+    }
     case 'upper': return String(value ?? '').toUpperCase()
     case 'lower': return String(value ?? '').toLowerCase()
     case 'time': return Number.isFinite(n) && n > 0 ? new Date(n).toLocaleTimeString(ctx.locale || 'en-US', { hour: 'numeric', minute: '2-digit', timeZone: ctx.timeZone }) : ''
@@ -300,6 +313,8 @@ export function applyFilter(value: unknown, filter: string | undefined, ctx: Fil
     }
   }
   if (value === null || value === undefined) return ''
+  // A list of plain values (a model's apps) reads as "faith, titan".
+  if (Array.isArray(value) && value.every(v => ['string', 'number'].includes(typeof v))) return value.slice(0, 8).join(', ')
   if (typeof value === 'object') return ''
   return String(value)
 }
@@ -311,7 +326,10 @@ export function fillText(text: string, data: Record<string, unknown>, ctx: Filte
     if (!(BINDING_ROOTS as readonly string[]).includes(root)) return ''
     const f = filter && (BINDING_FILTERS as readonly string[]).includes(filter) ? filter : undefined
     return applyFilter(readPath(data, path), f, ctx).slice(0, LAYOUT_LIMITS.text)
-  }).slice(0, LAYOUT_LIMITS.text)
+  }).replace(/\{\{[^}]*\}\}/g, '')
+    // A value that came out empty leaves no dangling "·" behind.
+    .replace(/(?:\s*[·•|,]\s*)+$/, '').replace(/^(?:\s*[·•|,]\s*)+/, '')
+    .slice(0, LAYOUT_LIMITS.text)
 }
 
 /** A number from a binding or a literal ("counter.water", "{{feed.argos.gpu}}", "8"). */
@@ -370,7 +388,7 @@ export const LAYOUT_GUIDE = [
   'For anything the simple kinds cannot show, use kind "custom" with a "custom" object:',
   '{"layout": <node>, "counters": {"name": {"goal": 8, "daily": true}}, "lists": {"name": {"source": "studio" | "vikunja", "project": "Groceries"}}}',
   `Node types: ${NODE_TYPES.join(', ')}.`,
-  '- column/row/stack: {"type":"column","children":[...],"gap":0-24,"pad":0-24,"align":"start|center|end","bg":<color>}',
+  '- column/row/stack: {"type":"column","children":[...],"gap":0-24,"pad":0-24,"align":"start|center|end","bg":<color>}. column = top to bottom (a number with its label under it), row = side by side, stack = pieces drawn ON TOP of each other (only for a label over a bar).',
   `- text/chip: {"type":"chip","text":"...","bg":<color>,"size":"${TEXT_SIZES.join('|')}","bold":true,"color":<color>,"lines":1-6}`,
   '- icon: {"type":"icon","icon":"calendar|drop|bag|clock|check|star|note|bolt|home|heart|pill|dumbbell"}',
   '- progress: {"type":"progress","value":"counter.water","max":"goal.water"}   spark (a line of recent readings): {"type":"spark","values":"history.argos.pcs.0.gpus.0.util"}',
@@ -382,6 +400,7 @@ export const LAYOUT_GUIDE = [
   'Actions: {"do":"counter.add|counter.undo|counter.reset","counter":"name"}, {"do":"list.add|list.clear","list":"name"}, {"do":"open","path":"/hermes/chat"}, {"do":"chat","text":"..."}, {"do":"ha","service":"scene.turn_on","entity":"scene.movie"}, {"do":"refresh"}.',
   'Text may use bindings: {{counter.NAME}} {{goal.NAME}} {{next.title}} {{next.at|time}} {{next.at|in}} {{next.notes}} {{today.count}} {{tasks.open}} {{approvals.count}} {{list.NAME.left}} {{ha.DOMAIN.OBJECT.state}} {{ha.DOMAIN.OBJECT.attributes.ATTR}} {{feed.NAME.path.to.value}} {{feed.NAME.some.list.length}} {{now.at|time}} {{now.at|date}}. history.NAME.path is the last readings of a number in a feed (for spark).',
   `Filters: |${BINDING_FILTERS.join(' |')}. Keep it under ${LAYOUT_LIMITS.nodes} nodes.`,
+  'A binding is one plain path and at most one filter: no math, no brackets. |gb turns MB into GB, |pct adds %, |in says how long until a time, |yesno turns true/on into Yes. Home Assistant values always start with ha. ({{ha.sensor.outside.state}}).',
 ].join('\n')
 
 /**

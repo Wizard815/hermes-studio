@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { presetFor, shapeOf, SOURCE_PRESETS } from '../../packages/shared/widget-sources'
-import { sanitizeCustom } from '../../packages/shared/widget-layout'
+import { fillText, sanitizeCustom } from '../../packages/shared/widget-layout'
 import { sanitizeWidgetDraft, widgetMakerPrompt, WIDGET_TEMPLATES } from '../../packages/shared/widgets'
 import { House, HISTORY_POINTS, feedsFromEnv } from '../../packages/server/src/modules/studio/services/widgets/house'
 import { WidgetsFile } from '../../packages/server/src/modules/studio/services/widgets/store'
@@ -147,5 +147,36 @@ describe('feed lists and usage history', () => {
     const last = await points()
     expect(last).toHaveLength(HISTORY_POINTS)
     expect(last.at(-1)).toBe(HISTORY_POINTS + 4)
+  })
+})
+
+describe('slips the widget audit found', () => {
+  const fctx = { now: 0 }
+  it('never shows template text, joins plain lists, and leaves no dangling dots', () => {
+    const data = { feed: { a: { mb: 2048, apps: ['faith', 'titan'], none: [], on: true } } }
+    expect(fillText('{{(feed.a.mb/1024)|round}} GB', data, fctx)).toBe(' GB')
+    expect(fillText('{{feed.a.mb|gb}}', data, fctx)).toBe('2.0 GB')
+    expect(fillText('Apps: {{feed.a.apps}}', data, fctx)).toBe('Apps: faith, titan')
+    expect(fillText('gemma · {{feed.a.none}}', data, fctx)).toBe('gemma')
+    expect(fillText('Serving: {{feed.a.on|yesno}}', data, fctx)).toBe('Serving: Yes')
+  })
+
+  it('mends Home Assistant bindings written without ha.', () => {
+    const custom = sanitizeCustom({ layout: { type: 'column', children: [{ type: 'chip', text: '{{sensor.outside.state}}°' }, { type: 'text', text: '{{light.kitchen|yesno}} {{counter.x}}' }] } })!
+    expect(custom.layout.children!.map(c => c.text)).toEqual(['{{ha.sensor.outside.state}}°', '{{ha.light.kitchen.state|yesno}} {{counter.x}}'])
+  })
+
+  it('takes a layout the model put at the top instead of inside custom', () => {
+    const draft = sanitizeWidgetDraft({ kind: 'custom', title: 'Argos', layout: { type: 'column', children: [{ type: 'text', text: 'Hi' }] } })
+    expect(draft.kind).toBe('custom')
+    expect(draft.custom!.layout.children![0].text).toBe('Hi')
+  })
+
+  it('leaves out a pill whose value came out empty', async () => {
+    const fetcher = (async () => json({})) as unknown as typeof fetch
+    const { svc } = await service({ STUDIO_WIDGET_FEEDS: FEEDS }, fetcher)
+    const w = svc.create(1, { kind: 'custom', title: 'X', custom: { layout: { type: 'row', children: [{ type: 'chip', text: '{{feed.argos.nope}}' }, { type: 'chip', text: 'kept' }] } } })
+    const root = ((await svc.renderOne(1, w.id)).view as any).root
+    expect(root.children.map((c: any) => [c.id, c.text])).toEqual([['0.1', 'kept']])
   })
 })
