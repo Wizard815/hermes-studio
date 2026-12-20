@@ -55,6 +55,8 @@ export class NativeDeviceSwitcher {
   private readonly ready = () => { this.loading = false;void this.syncAppearance() }
   private busy = false
   private disposed = false
+  /** Studio's current theme, read from the main window (null until Studio has loaded). */
+  currentAppearance() { return this.appearance?.ready ? this.appearance : null }
   private readonly mainContents: WebContents
   private readonly resize = () => { this.closeMenu();this.layout() }
   private readonly style = () => {

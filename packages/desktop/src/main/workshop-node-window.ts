@@ -16,15 +16,36 @@ export const electronKeyBox: KeyBox = {
   open: sealed => safeStorage.decryptString(Buffer.from(sealed, 'base64')),
 }
 
+/** Studio's theme as the desktop reads it (native-device-appearance.ts). */
+export type StudioAppearance = { scheme: string; values: Record<string, string> } | null
+
+// Only these tokens reach the page, and only as values that look like CSS
+// colors, lengths or font lists: Studio's page never supplies CSS or scripts here.
+const THEME_KEYS = ['text', 'secondary', 'accent', 'onAccent', 'error', 'background', 'card', 'input', 'cardBorder', 'inputBorder', 'cardRadius', 'inputRadius', 'font'] as const
+
+export function workshopNodeTheme(appearance: StudioAppearance): { scheme: 'light' | 'dark'; values: Record<string, string> } | null {
+  if (!appearance) return null
+  const values: Record<string, string> = {}
+  for (const key of THEME_KEYS) {
+    const value = appearance.values?.[key]
+    if (typeof value === 'string' && value.length <= 200 && /^[\w\s#%.,()'"-]*$/.test(value) && !/url\(|expression|;|[{}<>]/i.test(value)) values[key] = value
+  }
+  return { scheme: appearance.scheme === 'light' ? 'light' : 'dark', values }
+}
+
 export class WorkshopNodeWindow {
   private window: BrowserWindow | null = null
   private url = ''
   private progress = ''
 
-  constructor(private readonly node: WorkshopNode, private readonly onChange: () => void = () => undefined) {
+  constructor(
+    private readonly node: WorkshopNode,
+    private readonly onChange: () => void = () => undefined,
+    private readonly appearance: () => StudioAppearance = () => null,
+  ) {
     ipcMain.handle(`${CHANNEL}:state`, async event => {
       this.authorize(event)
-      return { settings: this.node.settings(), status: await this.node.status(), progress: this.progress }
+      return { settings: this.node.settings(), status: await this.node.status(), progress: this.progress, theme: workshopNodeTheme(this.appearance()) }
     })
     ipcMain.handle(`${CHANNEL}:save`, (event, input: unknown, key: unknown) => {
       this.authorize(event)
@@ -104,19 +125,20 @@ export function workshopNodeHtml(): string {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
 <title>Workshop node</title>
 <style>
-:root{color-scheme:light dark;--bg:#191919;--card:#232323;--line:#3d3d3d;--text:#f2f2f2;--muted:#a9a9a9;--ok:#7bd88f;--warn:#f0c674;--bad:#ff9a9a}
-@media (prefers-color-scheme:light){:root{--bg:#f6f5f2;--card:#fff;--line:#d9d6cf;--text:#1d1d1d;--muted:#5f5f5f;--ok:#1f7a38;--warn:#8a5a00;--bad:#b3261e}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,sans-serif}
+:root{color-scheme:light dark;--bg:#191919;--card:#232323;--input:#191919;--line:#3d3d3d;--text:#f2f2f2;--muted:#a9a9a9;--accent:#f2f2f2;--on-accent:#191919;--ok:#7bd88f;--warn:#f0c674;--bad:#ff9a9a;--radius:8px;--font:system-ui,-apple-system,Segoe UI,sans-serif}
+@media (prefers-color-scheme:light){:root:not([data-scheme]){--bg:#f6f5f2;--card:#fff;--input:#fff;--line:#d9d6cf;--text:#1d1d1d;--muted:#5f5f5f;--accent:#1d1d1d;--on-accent:#fff;--ok:#1f7a38;--warn:#8a5a00;--bad:#b3261e}}
+:root[data-scheme=light]{--muted:#5f5f5f;--bad:#b3261e;--ok:#1f7a38;--warn:#8a5a00}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 var(--font)}
 main{max-width:560px;margin:0 auto;padding:24px;display:flex;flex-direction:column;gap:16px}
 h1{font-size:20px;margin:0}p{margin:0;color:var(--muted)}
-section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;display:flex;flex-direction:column;gap:12px}
+section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:12px}
 label{display:flex;flex-direction:column;gap:4px;font-weight:600}
 label span{font-weight:400;color:var(--muted);font-size:12px}
-input,select{font:inherit;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:40px}
+input,select{font:inherit;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:40px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .buttons{display:flex;gap:8px;flex-wrap:wrap}
 button{font:inherit;min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--text);cursor:pointer}
-button.primary{background:var(--text);color:var(--bg);border-color:var(--text)}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid #d4a72c;outline-offset:2px}
 #status{font-weight:600}#status[data-state=running]{color:var(--ok)}#status[data-state=starting]{color:var(--warn)}
@@ -169,9 +191,20 @@ const words = {
 let busy = false
 function setBusy(value) { busy = value; for (const id of ['start', 'stop', 'logs']) $(id).disabled = value }
 function showError(err) { $('error').textContent = err ? String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : '' }
+const themeVars = { text: '--text', secondary: '--muted', background: '--bg', card: '--card', cardBorder: '--line', input: '--input', accent: '--accent', onAccent: '--on-accent', error: '--bad', cardRadius: '--radius', font: '--font' }
+function applyTheme(theme) {
+  const root = document.documentElement
+  if (!theme) { root.removeAttribute('data-scheme'); return }
+  root.dataset.scheme = theme.scheme
+  root.style.colorScheme = theme.scheme
+  for (const [key, name] of Object.entries(themeVars)) {
+    if (theme.values[key]) root.style.setProperty(name, theme.values[key]); else root.style.removeProperty(name)
+  }
+}
 async function refresh() {
   try {
-    const { settings, status, progress } = await api.state()
+    const { settings, status, progress, theme } = await api.state()
+    applyTheme(theme)
     $('status').dataset.state = status.state
     $('status').textContent = progress || words[status.state] || status.state
     $('detail').textContent = status.state === 'no-docker'

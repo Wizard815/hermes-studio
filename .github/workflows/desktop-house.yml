@@ -5,6 +5,7 @@ name: Desktop (house builds)
 # updater reads releases/latest/download) and keeps the Hermes runtime for the
 # fork's hermes-agent main in the `hermes-<version>-runtime` release.
 # Upstream's desktop workflows still point at upstream Ekko; don't use them here.
+# macOS builds run on GitHub's Mac runner until AppleSlice (the M1 Forgejo runner) is set up.
 # macOS builds are ad-hoc signed only (no Apple account yet): first open needs
 # right-click > Open, or `xattr -dr com.apple.quarantine "/Applications/Ekko Studio.app"`.
 # Files are named Hermes-Studio-<version>-<arch>.<ext>; the app itself keeps upstream's name.

@@ -80,6 +80,9 @@ function openWorkshopNodeWindow(): void {
   if (!workshopNodeWindow) {
     workshopNodeWindow = new WorkshopNodeWindow(
       new WorkshopNode(join(webUiHome(), 'desktop-workshop-node.json'), electronKeyBox),
+      () => undefined,
+      // Follow the theme picked in Studio (light, dark or a named theme).
+      () => nativeDeviceSwitcher?.currentAppearance() ?? null,
     )
   }
   workshopNodeWindow.open()
