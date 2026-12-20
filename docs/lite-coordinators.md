@@ -353,6 +353,46 @@ Run it: `LIVE_RANKER=1 LIVE_RANKERS=<ids> LIVE_COPS=<ids> NODE_USE_ENV_PROXY=1 n
 
 `LIVE_FIXTURE=<path>` replays another project's set in the same shape. On a second, held-out set (130 real messages from another project, not committed because it is private) the same rules sent about 1 in 10 to the wrong thread (words + jina-tiny check: 49 right, 13 wrong thread), against 1 in 74 on the set they were tuned on. Most of those were short follow-ups that were really questions for the coordinator. Fine-tuning jina-tiny on made-up asks did not help.
 (OpenRouter, `LIVE_BUDGET` dollars, default 1; results in `/tmp/lite-ranker`).
+`LIVE_SCORE_FROM=<n>` replays every message but scores only from message n on
+(tune on the first part, grade on the rest).
+
+### Short asks and asking back
+
+Most of what a person types is short: "what prs are waiting?", "push that
+license change", "use that model". Ideas taken from other routers:
+conversation disentanglement (reply-to and time gap are the strongest signs a
+message continues a thread), Rasa's two-stage fallback (when unsure, offer the
+likely pick and let the person confirm, then let them rephrase, then hand
+over), and semantic-router's fitted thresholds with a "none" route.
+
+- Status words in code: "any threads waiting for pushes?", "what prs are
+  waiting?", "all open PRs", "what's still working on?" get the status list.
+- A short question (8 words or fewer) that shares no word with the thread the
+  last message went to is for the coordinator (Full), not a follow-up.
+- A short ask (6 words or fewer) that names another thread and not the last
+  one ("push that license change") asks, offering both.
+- Every ask is numbered: up to 3 threads (the last one first, then ones that
+  share a word, then the newest), and "a new thread". The reply answers it:
+  a number, `new`, `no`, `yes` (one pick), or a few more words. Words that
+  name exactly one pick send it there; other words are added to the first
+  message and routed again. Still unsure after two tries: Full decides. An
+  ask waits 15 minutes; a command, `status` or a long message is not an
+  answer. Overall-chat asks keep the old `@<thread>` wording.
+
+Replay, words + stock jina-tiny check:
+
+| Set | Right | Asked, right pick offered | Wrong thread | Short asks: wrong thread |
+| --- | --- | --- | --- | --- |
+| Homelab 74, before | 34 | 6 | 1 | 1 |
+| Homelab 74, after | 34 | 7 | 1 | 1 |
+| Other project 130, before | 49 | 11 | 13 | 5 |
+| Other project 130, after | 50 | 15 | 8 | 2 |
+| Its last 65 only, before | 26 | 5 | 10 | |
+| Its last 65 only, after | 29 | 5 | 5 | 2 |
+
+The rules were written after looking at that project's misses, so its score is
+no longer fully held out. Many of its "wrong move" rows are judgement calls
+(the real coordinator answered where Lite asks or starts a thread).
 
 ## The overall coordinator
 

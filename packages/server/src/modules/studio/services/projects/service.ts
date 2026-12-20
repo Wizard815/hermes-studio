@@ -44,7 +44,7 @@ import {
 } from './store'
 import { forgeConfig, onForge } from '../forge'
 import { PrStatusReader, type PrResult } from './pr-status'
-import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick } from './lite'
+import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, sharesWords, wordScores, type LiteAsk, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick } from './lite'
 import { readCoordination, setOverallSession } from './coordination'
 
 /** What Prompt Shield does with the person's own marked message: hold (default) or mark (route by words only). */
@@ -1274,11 +1274,39 @@ export class ProjectService {
       }
       return null
     }
-    const result = released ? await this.routeInProject(project, released, 'person', caller, null, true) : await this.routeInProject(project, input, 'person', caller)
+    // The answer to Lite's "which thread is this for?": a number, new, no, or a few more words.
+    const asked = this.asked.get(sessionId)
+    const answer = released ? null : answerAsk(asked, input, this.now())
+    if (asked && !released) this.asked.delete(sessionId)
+    if (asked && answer) {
+      if (answer.kind === 'drop') {
+        await this.liteLog(project.id, 'The person dropped a message Lite asked about.')
+        return 'Okay, nothing sent.'
+      }
+      if (answer.kind === 'new') return this.liteStart(project, asked.text, 'person', 'lite (you picked new)')
+      if (answer.kind === 'send') {
+        const thread = this.view(project).threads.find(item => item.id === answer.id && !item.resolved)
+        if (thread) return this.liteSend(project, thread, asked.text, 'person', 'lite (you picked)')
+      }
+      if (answer.kind === 'more') {
+        // "the safari login one": the words name exactly one of the threads offered.
+        const offered = this.threadDocs(this.view(project)).filter(doc => asked.ids.includes(doc.id) && sharesWords(answer.text, doc))
+        const named = offered.length === 1 ? this.view(project).threads.find(item => item.id === offered[0].id) : undefined
+        if (named) return this.liteSend(project, named, asked.text, 'person', 'lite (you named it)')
+        const more = await this.routeInProject(project, `${asked.text}\n${answer.text}`, 'person', caller, null, false, { askKey: sessionId, round: asked.rounds + 1 })
+        if ('reply' in more) return more.reply
+        this.autoHints.set(sessionId, more.hint)
+        return null
+      }
+    }
+    const result = released ? await this.routeInProject(project, released, 'person', caller, null, true) : await this.routeInProject(project, input, 'person', caller, null, false, { askKey: sessionId })
     if ('reply' in result) return result.reply
     this.autoHints.set(sessionId, result.hint)
     return null
   }
+
+  /** Lite's open "which thread is this for?" per coordinator chat (lite.ts answerAsk). */
+  private asked = new Map<string, LiteAsk>()
 
   /** Messages Prompt Shield held, per coordinator chat, until the person says `continue` (10 minutes). */
   private held = new Map<string, { text: string; at: number }>()
@@ -1362,7 +1390,7 @@ export class ProjectService {
    * - auto: words first; when they are sure, act. When not, Lite decides while
    *   Argos is busy, else the Full coordinator gets it with Simple's guesses.
    */
-  private async routeInProject(project: Project, input: string, from: 'person' | string, caller: { id?: string | number | null; role?: string | null } | null = null, presorted: CopKind | null = null, skipShield = false): Promise<{ reply: string } | { hint: string }> {
+  private async routeInProject(project: Project, input: string, from: 'person' | string, caller: { id?: string | number | null; role?: string | null } | null = null, presorted: CopKind | null = null, skipShield = false, opts: { askKey?: string; round?: number } = {}): Promise<{ reply: string } | { hint: string }> {
     const view = this.view(project)
     const intent = parseLite(input)
     const reply = (text: string) => ({ reply: text })
@@ -1419,13 +1447,26 @@ export class ProjectService {
       return reply(SUSPECT_REPLY)
     }
     if (pre?.kind === 'status') return reply(`${project.name}:\n${await this.statusList(view)}`)
-    if (pre?.kind === 'vague') return reply('Which thread is that for? Start it with `@<thread> …`, or `new: …` for a new thread.')
+    // Ask back with numbered picks when the person can answer here; after two tries, Full decides.
+    const askBack = async (ids: string[], lead?: string): Promise<{ reply: string } | { hint: string } | null> => {
+      if (!opts.askKey || from !== 'person') return null
+      const picks = ids.map(id => view.threads.find(thread => thread.id === id && !thread.resolved)).filter(Boolean).slice(0, 3) as ThreadView[]
+      if ((opts.round || 0) >= 2) {
+        await this.liteLog(project.id, `Lite asked twice and handed the message to Full: ${text.slice(0, 120)}`)
+        return { hint: `Lite asked the person twice where this goes and still was not sure.${picks.length ? ` Closest threads: ${picks.map(thread => `${thread.id} (${thread.title})`).join(', ')}.` : ''} Decide yourself: message one, start a thread, or ask.` }
+      }
+      this.asked.set(opts.askKey, { text, ids: picks.map(thread => thread.id), at: this.now(), rounds: opts.round || 0 })
+      return reply(askText(picks, lead))
+    }
+    if (pre?.kind === 'vague') return (await askBack(askPicks(text, docs, wordScores(text, docs), this.liteLast(project), this.now() - (this.liteLast(project)?.at ?? -Infinity)))) ?? reply('Which thread is that for? Start it with `@<thread> …`, or `new: …` for a new thread.')
     if (pre?.kind === 'new') return reply(await this.liteStart(project, text, from, project.coordinatorMode === 'simple' ? 'simple' : 'lite'))
     if (pre?.kind === 'idea') return reply(await this.liteIdea(project, text, from, ''))
     if (pre?.kind === 'chat') return reply(await this.liteChat(project, pre.chat, myChats, text, caller))
     const act = async (choice: RoutePick, by: string) => {
       if (choice.kind === 'one') return reply(await this.liteSend(project, view.threads.find(thread => thread.id === choice.id)!, text, from, by))
       if (choice.kind === 'unsure') {
+        const asking = await askBack(choice.ids, choice.ids.length > 1 ? 'That could go to more than one thread:' : undefined)
+        if (asking) return asking
         const names = choice.ids.map(id => view.threads.find(thread => thread.id === id)).filter(Boolean).map(thread => `- ${thread!.title} → \`@${thread!.id} …\``)
         return reply(names.length > 1
           ? `That could go to more than one thread:\n${names.join('\n')}\nStart your message with one of these, or \`new: …\` for a new thread.`
@@ -1455,7 +1496,7 @@ export class ProjectService {
           if (!ranker && !looksLikeWork(text)) return act({ kind: 'none' }, 'lite')
           return reply(add(await this.liteStart(project, text, from, 'lite', move.title)))
         }
-        case 'ask': return move.ids?.length ? act({ kind: 'unsure', ids: move.ids }, 'lite') : reply(move.say || 'Which thread is that for? Start it with `@<thread>`, or `new: …` for a new thread.')
+        case 'ask': return move.ids?.length ? act({ kind: 'unsure', ids: move.ids }, 'lite') : (await askBack([])) ?? reply(move.say || 'Which thread is that for? Start it with `@<thread>`, or `new: …` for a new thread.')
         case 'status': return reply(`${project.name}:\n${await this.statusList(view)}`)
         case 'chat': return reply(await this.liteChat(project, move.chat, chats, text, caller))
         case 'none': return reply(move.say || 'Noted. Nothing sent.')

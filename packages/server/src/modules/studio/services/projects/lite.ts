@@ -499,7 +499,7 @@ export const NEW_PHRASE = /^.*?\b(new thread|start (something|a|another) new( th
 /** A plain status ask, sure enough to answer without the model. */
 const STATUS_SURE = /^\W*(?:(?:so|ok|okay|hey|and|um|well|then)[\s,]+)?(catch me up\b|what'?s (blocked|stuck|done)\W*$|what'?s every(body|one) (up to|doing)|what is every(body|one) (up to|doing)|any (threads?|thing|work|one)? ?(waiting|blocked) on me|status\b|where are we( at)?\W*$|what'?s (open|left|pending|hanging|waiting)|what did i leave|what have i (left|got)|what'?s (still )?(open|pending)|anything (waiting|need(s|ing)?) (on )?me|what needs me|any (news|updates?)\W*$|how'?s (it|everything) going|how are (things|we) (going|doing))/i
 /** Status phrases anywhere in a short message ("yo what's everybody up to lol"). */
-const STATUS_ANY = /\b(sitrep|rundown|what'?s active|catch me up|what'?s every(body|one) (up to|doing)|where do (things|we) stand|where are we( at)?\b|what'?s (still )?(open|pending|blocked|waiting)|any (threads? |thing |work )?(waiting|blocked) on me|what needs me|what did i leave)/i
+const STATUS_ANY = /\b(any (threads?|prs?|pull requests?|thing|work)( still)? (waiting|open|ready|pending|left)|what (prs?|pull requests?|threads?)( are| is)? (waiting|open|ready|pending|left)|(all )?open (prs?|pull requests?)\b|waiting (for|on) (my )?(review|pushe?s?|merges?)|what'?s (still )?(being )?(working|worked) on|sitrep|rundown|what'?s active|catch me up|what'?s every(body|one) (up to|doing)|where do (things|we) stand|where are we( at)?\b|what'?s (still )?(open|pending|blocked|waiting)|any (threads? |thing |work )?(waiting|blocked) on me|what needs me|what did i leave)/i
 /** A pasted log or error: Prompt Shield often marks these, but they are work, not orders. */
 export const LOG_LIKE = /\b(error|exception|traceback|warn(ing)?|fatal|panic)\b|\bE[A-Z]{4,}\b|\bat [\w.<>]+ \(|\.\w{1,4}:\d+|\bexit (code|status) \d+/i
 /** A wish for later, sure enough to save as an idea without the model. */
@@ -740,8 +740,17 @@ export function rankerMove(query: string, docs: LiteDoc[], scores: LiteScore[], 
     // "also ..." a minute or two after the last message: more for the same thread, if it shares a word.
     || (since <= QUICK_MS && /^\W*also\b/i.test(text) && !NEW_THING.test(text) && sharesWords(text, docs.find(item => item.id === last!.id)))
   // A longer follow-up must still fit the last thread a little (its score, or a shared word).
+  const lastDoc = follow ? docs.find(item => item.id === last!.id) : undefined
   const lastScore = follow ? scores.find(item => item.id === last!.id)?.score ?? 0 : 0
-  const fits = follow && (content.length <= 6 || lastScore >= rules.fit || sharesWords(text, docs.find(item => item.id === last!.id)))
+  const onLast = sharesWords(text, lastDoc)
+  // Short asks: "like that?" points back; "push that license change" names another thread.
+  const pointsBack = BACK.test(text) || ANSWER.test(text)
+  const elsewhere = follow && !onLast && !pointsBack && !!best && best.id !== last!.id && sharesWords(text, doc)
+  // A short one that names another thread: offer both, one tap to pick.
+  if (follow && content.length <= 6 && elsewhere) return { move: 'ask', say: '', ids: [last!.id, best!.id] }
+  // A short question that shares nothing with the last thread is for the coordinator.
+  const shortQuestion = follow && content.length <= 8 && question && !onLast && !pointsBack
+  const fits = follow && !shortQuestion && (content.length <= 6 || lastScore >= rules.fit || onLast)
   if (fits) {
     // The follow-up and the ranker disagree: ask, never guess.
     if (best && best.id !== last!.id && best.score >= rules.sure && clear) return { move: 'ask', say: '', ids: [last!.id, best.id] }
@@ -756,7 +765,24 @@ export function rankerMove(query: string, docs: LiteDoc[], scores: LiteScore[], 
   // 5. Nothing fits well: a question wants an answer (Full), work wants a thread.
   if (question) return { move: 'full', say: '' }
   if (work || content.length >= 8) return { move: 'start', title: '', say: '' }
-  return { move: 'ask', say: '' }
+  // Too little to place: ask, offering the last thread and the closest ones (one tap).
+  return { move: 'ask', say: '', ids: askPicks(text, docs, scores, last, since) }
+}
+
+/** Up to 3 threads to offer when asking back: the last one (if recent), then ones that share a word. */
+export function askPicks(text: string, docs: LiteDoc[], scores: LiteScore[], last?: LiteLast | null, since = Infinity): string[] {
+  const picks: string[] = []
+  if (last && since <= ANSWER_MS) picks.push(last.id)
+  for (const item of scores) {
+    if (picks.length >= 3) break
+    if (!picks.includes(item.id) && item.score > 0 && sharesWords(text, docs.find(doc => doc.id === item.id))) picks.push(item.id)
+  }
+  // Nothing in the words to go on: offer the newest open threads, so one tap still works.
+  for (const doc of [...docs].reverse()) {
+    if (picks.length >= 3) break
+    if (!picks.includes(doc.id)) picks.push(doc.id)
+  }
+  return picks
 }
 
 /** Word (BM25) scores squashed to 0..1 for the ranker cop's rules: s / (s + 20). */
@@ -789,4 +815,43 @@ export async function checkMove(query: string, docs: LiteDoc[], move: CopMove, e
   const second = rankerMove(query, docs, check, rankerCopRules(env), last, now)
   if (second.move === 'send' && second.id === move.id) return move
   return { move: 'ask', say: '', ids: [...new Set([move.id, ...(second.move === 'send' ? [second.id] : [])])] }
+}
+
+/**
+ * Asking back (like a "did you mean …?" fallback): Lite lists up to 3 threads
+ * with numbers plus "a new thread", and remembers the message. The person's
+ * next message answers it: a number, "new", "yes" (one pick), "no" (drop), or
+ * a few more words, which are added to the first message and routed again.
+ */
+export interface LiteAsk { text: string; ids: string[]; at: number; rounds: number }
+/** How long an ask-back waits for its answer. */
+export const ASK_MS = 15 * 60_000
+export type AskAnswer = { kind: 'send'; id: string } | { kind: 'new' } | { kind: 'drop' } | { kind: 'more'; text: string }
+
+export function askText(picks: Array<{ id: string; title: string }>, lead = 'Which thread is this for?'): string {
+  const lines = picks.map((pick, index) => `${index + 1}. ${pick.title}`)
+  lines.push(`${picks.length + 1}. A new thread`)
+  return `${lead}\n${lines.join('\n')}\nReply with a number, \`no\` to drop it, or say a bit more and I'll look again.`
+}
+
+/** The person's answer to an ask-back, or null when the message is something else (a command, or the ask is old). */
+export function answerAsk(ask: LiteAsk | null | undefined, input: string, now = Date.now()): AskAnswer | null {
+  if (!ask || now - ask.at > ASK_MS) return null
+  const text = String(input || '').trim()
+  // Commands and new routing orders are not answers.
+  if (!text || /^(\/|@|new:)/i.test(text) || copPrecheck(text)?.kind === 'status') return null
+  const number = text.match(/^\W*(?:#|number |option )?(\d)\W*$/i)
+  if (number) {
+    const pick = Number(number[1])
+    if (pick >= 1 && pick <= ask.ids.length) return { kind: 'send', id: ask.ids[pick - 1] }
+    if (pick === ask.ids.length + 1) return { kind: 'new' }
+    return null
+  }
+  if (/^\W*(new|a new (one|thread)|new (one|thread)|start (a )?(new )?(one|thread)|make (a )?new (one|thread))\W*$/i.test(text)) return { kind: 'new' }
+  if (/^\W*(no|nope|neither|none|never ?mind|nvm|cancel|drop it|forget it|skip)\W*$/i.test(text)) return { kind: 'drop' }
+  if (ask.ids.length === 1 && /^\W*(yes|yeah|yep|yup|sure|ok(ay)?|that one|correct|right)\W*$/i.test(text)) return { kind: 'send', id: ask.ids[0] }
+  // A long message is a new message, not an answer.
+  if (text.split(/\s+/).length > 25) return null
+  // "the license one", "for the mod kit": added to the first message, routed again.
+  return { kind: 'more', text }
 }

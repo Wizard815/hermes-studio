@@ -24,7 +24,7 @@ vi.mock('../../packages/server/src/modules/studio/public/sessions', () => ({
 
 import { ProjectStore } from '../../packages/server/src/modules/studio/services/projects/store'
 import { ProjectService, projectContextBlock, type ProjectRuntime } from '../../packages/server/src/modules/studio/services/projects/service'
-import { autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, rankWithArgos, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words } from '../../packages/server/src/modules/studio/services/projects/lite'
+import { answerAsk, ASK_MS, wordScores, autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, rankWithArgos, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words, type LiteDoc } from '../../packages/server/src/modules/studio/services/projects/lite'
 import { readCoordination, requireBoards, saveCoordination, setCoordinationPath } from '../../packages/server/src/modules/studio/services/projects/coordination'
 
 function fakeRuntime() {
@@ -328,10 +328,12 @@ describe('TestLite_trafficCop', () => {
     kind = '{"kind":"work"}'
     number = '?'
     expect(await svc.liteTurn(project.coordinatorSessionId, 'the panel thing is broken again')).toContain('more than one thread')
-    expect(await svc.liteTurn(project.coordinatorSessionId, "it's broken again")).toContain('Which thread is that for?')
+    // A few more words answer Lite's ask: added to the first message and routed again, still unsure.
+    expect(await svc.liteTurn(project.coordinatorSessionId, "it's broken again")).toMatch(/1\. .*\n2\. .*\n3\. A new thread/)
 
     number = '1'
-    expect(await svc.liteTurn(project.coordinatorSessionId, 'the safari login fails again')).toContain(`Sent to “${login.title}” (${login.id}). (Lite)`)
+    // It also answers the open ask: its words name one of the threads offered.
+    expect(await svc.liteTurn(project.coordinatorSessionId, 'the safari login fails again')).toContain(`Sent to “${login.title}” (${login.id}).`)
 
     kind = '{"kind":"full"}'
     expect(await svc.liteTurn(project.coordinatorSessionId, 'plan the whole Q1 roadmap for this project and weigh the options')).toBeNull()
@@ -562,7 +564,7 @@ describe('TestLite_rankerCop', () => {
     expect(rankerMove('the test runs flake', docs, at(0.7, 0.6), rules)).toMatchObject({ move: 'ask', ids: ['a', 'b'] })
     expect(rankerMove('what model would you pick for a phone?', docs, at(0.02, 0.01), rules)).toEqual({ move: 'full', say: '' })
     expect(rankerMove('build a cloudflare tunnel dashboard that lists every app and its route', docs, at(0.03, 0.01), rules)).toMatchObject({ move: 'start' })
-    expect(rankerMove('hmm ok', docs, at(0.03, 0.01), rules)).toEqual({ move: 'ask', say: '' })
+    expect(rankerMove('hmm ok', docs, at(0.03, 0.01), rules).move).toBe('ask')
     expect(rankerMove('?', docs, at(0.03, 0.01), rules)).toEqual({ move: 'status', say: '' })
   })
 
@@ -635,5 +637,72 @@ describe('TestLite_rankerCop', () => {
     expect(calls.every(call => call.url.endsWith('/rerank'))).toBe(true)
     const started = await svc.liteTurn(project.coordinatorSessionId, 'set up a cloudflare tunnel dashboard that lists every app and its route')
     expect(started).toContain('Started a new thread')
+  })
+
+  it('asks back with numbered picks; a number, new, no or more words answer it, and twice unsure goes to Full', async () => {
+    const fake = fakeRuntime()
+    const fetcher = (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch
+    const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1' }, fetcher)
+    const project = await svc.create({ name: 'Asks', folder: '/srv/asks', coordinatorMode: 'lite', liteModel: 'ranker' })
+    const login = await svc.startThread(project.id, { brief: 'Fix the Safari login test' })
+    await svc.startThread(project.id, { brief: 'Build the Grafana power panel' })
+    const sid = project.coordinatorSessionId
+    // Too vague to place: numbered picks plus "a new thread".
+    const asked = await svc.liteTurn(sid, "it's broken again")
+    expect(asked).toMatch(/Which thread is this for\?\n1\. /)
+    expect(asked).toMatch(/A new thread\nReply with a number/)
+    const lines = asked!.split('\n')
+    const loginNo = lines.findIndex(line => line.includes(login.title))
+    if (loginNo > 0) {
+      expect(await svc.liteTurn(sid, String(loginNo))).toContain(`(${login.id})`)
+    }
+    // no drops it.
+    await svc.liteTurn(sid, "it's broken again")
+    expect(await svc.liteTurn(sid, 'no')).toBe('Okay, nothing sent.')
+    // More words are added to the first message and routed again.
+    await svc.liteTurn(sid, "it's broken again")
+    expect(await svc.liteTurn(sid, 'the safari login one')).toContain(`(${login.id})`)
+    // The last number is a new thread, with the first message as its brief.
+    const again = (await svc.liteTurn(sid, "it's broken again"))!.split('\n')
+    const newNo = again.findIndex(line => line.endsWith('A new thread'))
+    expect(await svc.liteTurn(sid, String(newNo))).toContain('Started a new thread')
+    // Still unsure after two more tries: Full decides (null = the chat's model runs).
+    expect(await svc.liteTurn(sid, 'it is broken')).toContain('Which thread')
+    expect(await svc.liteTurn(sid, 'again')).toContain('Which thread')
+    expect(await svc.liteTurn(sid, 'still')).toBeNull()
+  })
+
+  it('reads answers to an ask-back, and leaves commands and old asks alone', () => {
+    const ask = { text: 'do the thing', ids: ['a', 'b'], at: 1000, rounds: 0 }
+    expect(answerAsk(ask, '2', 2000)).toEqual({ kind: 'send', id: 'b' })
+    expect(answerAsk(ask, '3', 2000)).toEqual({ kind: 'new' })
+    expect(answerAsk(ask, '9', 2000)).toBeNull()
+    expect(answerAsk(ask, 'new one', 2000)).toEqual({ kind: 'new' })
+    expect(answerAsk(ask, 'nevermind', 2000)).toEqual({ kind: 'drop' })
+    expect(answerAsk(ask, 'yes', 2000)).toEqual({ kind: 'more', text: 'yes' })
+    expect(answerAsk({ ...ask, ids: ['a'] }, 'yes', 2000)).toEqual({ kind: 'send', id: 'a' })
+    expect(answerAsk(ask, 'the grafana one', 2000)).toEqual({ kind: 'more', text: 'the grafana one' })
+    expect(answerAsk(ask, '@a do it', 2000)).toBeNull()
+    expect(answerAsk(ask, 'status', 2000)).toBeNull()
+    expect(answerAsk(ask, '2', 1000 + ASK_MS + 1)).toBeNull()
+    expect(answerAsk(ask, 'word '.repeat(30), 2000)).toBeNull()
+  })
+
+  it('short asks: status words, short questions to Full, and a short ask naming another thread offers both', () => {
+    const docs: LiteDoc[] = [
+      { id: 'lic', title: 'Change the license from MIT', text: 'swap the license to PolyForm Shield' },
+      { id: 'apps', title: 'Auto-build the apps on major versions', text: 'build apks on tags' },
+    ]
+    const rules = { sure: 0.5, fit: 0.1, margin: 2 }
+    const last = { id: 'apps', at: 0 }
+    expect(copPrecheck('any threads waiting for pushes? or my review?')?.kind).toBe('status')
+    expect(copPrecheck('what prs are waiting?')?.kind).toBe('status')
+    expect(copPrecheck('1.5.2 ready whats still working on?')?.kind).toBe('status')
+    // Names the license thread, just after a message went to the apps thread: offer both.
+    expect(rankerMove('push that license change if were good', docs, wordScores('push that license change if were good', docs), rules, last, 60_000)).toEqual({ move: 'ask', say: '', ids: ['apps', 'lic'] })
+    // A short question that shares nothing with the last thread is for the coordinator.
+    expect(rankerMove('what model is best here?', docs, wordScores('what model is best here?', docs), rules, last, 60_000).move).toBe('full')
+    // "like that?" still points back at the last thread.
+    expect(rankerMove('like that but faster?', docs, wordScores('like that but faster?', docs), rules, last, 60_000)).toEqual({ move: 'send', id: 'apps', say: '' })
   })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkMove, copPrecheck, copWithModel, copWithRanker, decide, rankerCopRules, rankerMove, scoreDocs, isChatter, looksLikeTask, looksLikeWork, type CopMove, type LiteDoc, type LiteLast } from '../../packages/server/src/modules/studio/services/projects/lite'
+import { askPicks, checkMove, copPrecheck, wordScores, copWithModel, copWithRanker, decide, rankerCopRules, rankerMove, scoreDocs, isChatter, looksLikeTask, looksLikeWork, type CopMove, type LiteDoc, type LiteLast } from '../../packages/server/src/modules/studio/services/projects/lite'
 
 // Replay of a real project's coordinator traffic (fixtures/lite-homelab-replay.json: 74 of the
 // person's messages from the HomeLab-Projects project, with what its coordinator really did).
@@ -40,14 +40,14 @@ const fetcher = (async (url: string, init: RequestInit) => {
   return new Response(JSON.stringify(hit.body), { status: hit.status, headers: { 'content-type': 'application/json' } })
 }) as unknown as typeof fetch
 
-type Outcome = { kind: 'route'; id: string } | { kind: Exclude<Want, 'route'> | 'ask' | 'idea' | 'chat' }
+type Outcome = { kind: 'route'; id: string } | { kind: 'ask'; ids?: string[] } | { kind: Exclude<Want, 'route'> | 'idea' | 'chat' }
 
 /** What the project's Lite would do with a move (service.ts: start needs work words, else nothing is sent). */
 function outcome(move: CopMove): Outcome {
   switch (move.move) {
     case 'send': return { kind: 'route', id: move.id }
     case 'start': return { kind: 'new' }
-    case 'ask': return { kind: 'ask' }
+    case 'ask': return { kind: 'ask', ids: move.ids }
     default: return { kind: move.move }
   }
 }
@@ -55,14 +55,15 @@ function outcome(move: CopMove): Outcome {
 async function route(router: string, text: string, docs: LiteDoc[], last: LiteLast | null, now: number): Promise<Outcome> {
   if (isChatter(text) && !copPrecheck(text)) return { kind: 'none' }
   const pre = copPrecheck(text, [])
-  if (pre?.kind === 'suspect' || pre?.kind === 'vague') return { kind: 'ask' }
+  if (pre?.kind === 'suspect') return { kind: 'ask' }
+  if (pre?.kind === 'vague') return { kind: 'ask', ids: askPicks(text, docs, wordScores(text, docs), last, last ? now - last.at : Infinity) }
   if (pre?.kind === 'status') return { kind: 'status' }
   if (pre?.kind === 'new') return { kind: 'new' }
   if (pre?.kind === 'idea') return { kind: 'idea' }
   if (router === 'simple') {
     const { choice } = await decide(text, docs, { words: true })
     if (choice.kind === 'one') return { kind: 'route', id: choice.id }
-    if (choice.kind === 'unsure') return { kind: 'ask' }
+    if (choice.kind === 'unsure') return { kind: 'ask', ids: choice.ids }
     return looksLikeTask(text) ? { kind: 'new' } : { kind: 'ask' }
   }
   const split = router.indexOf(':')
@@ -101,7 +102,10 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
   it('routes the replay', async () => {
     const routers = ['simple', ...(process.env.LIVE_LOGIC || '').split(',').filter(Boolean).map(k => `logic:${k}`), ...RANKERS.map(model => `ranker:${model}`), ...COPS.map(model => `cop:${model}`)]
     const total = fixture.items.length
-    const table: string[] = [`| Router | Right /${total} | Safe miss (asked back or handed to Full) | Wrong move | Sent to the wrong thread | Cost |`, '|---|---|---|---|---|---|']
+    const from = Number(process.env.LIVE_SCORE_FROM || 0)
+    const scored = total - from
+    const shorts = fixture.items.slice(from).filter(item => item.t.split(/\s+/).length <= 12).length
+    const table: string[] = [`| Router | Right /${scored} | Asked, right pick offered | Other safe miss (asked or Full) | Wrong move | Wrong thread | Short asks right /${shorts} | Short wrong thread | Cost |`, '|---|---|---|---|---|---|---|---|---|']
     const log: string[] = []
     for (const router of routers) {
       const before = spent
@@ -110,30 +114,41 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
       let good = 0
       let wrong = 0
       let safe = 0
+      let tap = 0
+      let shortGood = 0
+      let shortWrong = 0
       try {
-        for (const item of fixture.items) {
+        for (const [index, item] of fixture.items.entries()) {
           const now = Date.parse(`${item.at}:00Z`)
           const docs: LiteDoc[] = fixture.threads
             .filter(thread => Date.parse(`${thread.created}:00Z`) < now && (!thread.resolved || Date.parse(`${thread.resolved}:00Z`) > now))
             .map(thread => ({ id: thread.id, title: thread.title, text: [...thread.text, ...(sent.get(thread.id) || []).slice(-2)].join(' ').slice(0, 1800) }))
           const got = await route(router, item.t, docs, last, now)
           const ok = right(item, got)
-          if (ok) good++
-          else if (got.kind === 'ask' || got.kind === 'full') safe++
-          if (!ok && got.kind === 'route') wrong++
+          // An ask that offers the right thread (or the new-thread option, always offered) is one tap away.
+          const offered = got.kind === 'ask' && (item.want === 'new' || (item.want === 'route' && !!got.ids?.some(id => id === item.thread || item.alt.includes(id))))
+          const short = item.t.split(/\s+/).length <= 12
+          if (index >= from) {
+            if (ok) good++
+            else if (offered) tap++
+            else if (got.kind === 'ask' || got.kind === 'full') safe++
+            if (!ok && got.kind === 'route') wrong++
+            if (short && ok) shortGood++
+            if (short && !ok && got.kind === 'route') shortWrong++
+          }
           const target = got.kind === 'route' ? got.id : got.kind === 'new' ? item.started || '' : ''
           if (target) {
             sent.set(target, [...(sent.get(target) || []), item.t])
             last = { id: target, at: now }
           }
           const title = (id?: string) => fixture.threads.find(thread => thread.id === id)?.title || ''
-          log.push(`${router}\t${ok ? 'OK ' : 'BAD'}\twant ${item.want}${item.thread ? ` ${title(item.thread)}` : ''}\tgot ${got.kind}${got.kind === 'route' ? ` ${title(got.id)}` : ''}\t${item.t.slice(0, 90)}`)
+          log.push(`${router}\t${ok ? 'OK ' : offered ? 'TAP' : 'BAD'}\twant ${item.want}${item.thread ? ` ${title(item.thread)}` : ''}\tgot ${got.kind}${got.kind === 'route' ? ` ${title(got.id)}` : ''}\t${item.t.slice(0, 90)}`)
         }
       } catch (error) {
         table.push(`| ${router} | stopped: ${error instanceof Error ? error.message : String(error)} | | | | |`)
         continue
       }
-      table.push(`| ${router} | ${good} | ${safe} | ${total - good - safe} | ${wrong} | $${(spent - before).toFixed(4)} |`)
+      table.push(`| ${router} | ${good} | ${tap} | ${safe} | ${scored - good - tap - safe} | ${wrong} | ${shortGood} | ${shortWrong} | $${(spent - before).toFixed(4)} |`)
     }
     writeFileSync(join(OUT, 'results.md'), `${table.join('\n')}\n\nTotal spent this run: $${spent.toFixed(4)}\n`)
     writeFileSync(join(OUT, 'log.tsv'), log.join('\n'))
