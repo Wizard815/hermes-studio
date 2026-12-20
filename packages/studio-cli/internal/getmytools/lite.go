@@ -70,39 +70,65 @@ type scoredTool struct {
 
 // LiteMove is the pure part of Lite mode: scores (one per tool, any scale) to a pick.
 func LiteMove(want string, all []Tool, scores []float64, rules LiteRules, mem map[string]float64, max int) Pick {
+	return liteMove(want, all, scores, nil, rules, mem, max)
+}
+
+// liteMove is LiteMove with an optional yardstick: ref are ranker scores of
+// tools spread across the whole toolbox (not candidates). After a shortlist the
+// ranker has scored only near tools, so their own middle and spread say
+// nothing (15 look-alikes make anything look like a clear pick); the
+// yardstick stands in for the rest of the toolbox.
+func liteMove(want string, all []Tool, scores, ref []float64, rules LiteRules, mem map[string]float64, max int) Pick {
 	rules = rules.withDefaults()
 	if max < 1 {
 		max = 1
 	}
 	squash := false
-	for _, s := range scores {
+	for _, s := range append(append([]float64{}, scores...), ref...) {
 		if s < 0 || s > 1 {
 			squash = true
 		}
 	}
+	// Rules work on the log-odds scale: a ranker's far tools all sit near 0 as
+	// probabilities (so any fit looks thousands of spreads up), but spread out
+	// as log-odds. Scores outside 0..1 already are log-odds.
+	sq1 := func(s float64) float64 {
+		if squash {
+			return s
+		}
+		s = math.Min(math.Max(s, 1e-6), 1-1e-6)
+		return math.Log(s / (1 - s))
+	}
 	list := make([]scoredTool, 0, len(all))
 	for i, t := range all {
-		s := scores[i]
-		if squash {
-			s = 1 / (1 + math.Exp(-s))
-		}
-		list = append(list, scoredTool{t.Name, t, s})
+		list = append(list, scoredTool{t.Name, t, sq1(scores[i])})
 	}
 	if len(list) == 0 {
 		return Pick{By: "ranker", Note: "the toolbox is empty"}
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].score > list[j].score })
 	rawBest := list[0].score
-	// The middle and the spread of the toolbox, leaving out the top few (they are the candidates).
-	rest := list[min(len(list)-1, 5):]
-	mid := rest[len(rest)/2].score
+	// The middle and the spread of the toolbox, leaving out the top few (they are
+	// the candidates), or of the yardstick when there is one.
+	var rest []float64
+	if len(ref) >= 3 {
+		for _, s := range ref {
+			rest = append(rest, sq1(s))
+		}
+		sort.Sort(sort.Reverse(sort.Float64Slice(rest)))
+	} else {
+		for _, c := range list[min(len(list)-1, 5):] {
+			rest = append(rest, c.score)
+		}
+	}
+	mid := rest[len(rest)/2]
 	var sum, sq float64
 	for _, c := range rest {
-		sum += c.score
+		sum += c
 	}
 	mean := sum / float64(len(rest))
 	for _, c := range rest {
-		sq += (c.score - mean) * (c.score - mean)
+		sq += (c - mean) * (c - mean)
 	}
 	spread := math.Sqrt(sq / float64(len(rest)))
 	lead := rawBest - mid
@@ -142,8 +168,8 @@ func LiteMove(want string, all []Tool, scores []float64, rules LiteRules, mem ma
 	if !shares(best.tool) {
 		need *= 1.5
 	}
-	if stand < need || (rules.Fit > 0 && rawBest < rules.Fit) || lead <= 0 {
-		return Pick{By: "ranker", Note: fmt.Sprintf("no tool stands out (best %.2f, %.1f spreads up)", rawBest, stand), Near: near()}
+	if prob := 1 / (1 + math.Exp(-rawBest)); stand < need || (rules.Fit > 0 && prob < rules.Fit) || lead <= 0 {
+		return Pick{By: "ranker", Note: fmt.Sprintf("no tool stands out (best %.2f, %.1f spreads up)", prob, stand), Near: near()}
 	}
 	share := func(c scoredTool) float64 { return (c.score - mid) / lead }
 	// The runner-up far behind: the best goes alone.
@@ -202,24 +228,31 @@ func (p *Picker) chooseLite(ctx context.Context, want string, all []Tool, ranked
 	for _, s := range ranked {
 		mem[s.name] = s.mem
 	}
-	if short := p.shortlist(ctx, want, all, ranked); short != nil {
+	var refDocs []string
+	if short, ref := p.shortlist(ctx, want, all, ranked); short != nil {
 		all = short
 		docs = docs[:0]
 		for _, t := range all {
 			docs = append(docs, RankDoc(t))
 		}
+		for _, t := range ref {
+			refDocs = append(refDocs, RankDoc(t))
+		}
 	}
 	by := "ranker"
-	scores, err := p.Rank(ctx, want, docs)
-	if err != nil || len(scores) != len(all) {
+	var refScores []float64
+	scores, err := p.Rank(ctx, want, append(append([]string{}, docs...), refDocs...))
+	if err == nil && len(scores) == len(all)+len(refDocs) {
+		scores, refScores = scores[:len(all)], scores[len(all):]
+	} else {
 		scores, by = p.wordScores(want, all), "words"
 	}
-	pick := LiteMove(want, all, scores, p.Rules, mem, max)
+	pick := liteMove(want, all, scores, refScores, p.Rules, mem, max)
 	pick.By = by
 	// Error check: a second ranker must make the same single pick, or both picks are handed.
 	if p.Check != nil && by == "ranker" && len(pick.Tools) == 1 {
-		if cs, err := p.Check(ctx, want, docs); err == nil && len(cs) == len(all) {
-			second := LiteMove(want, all, cs, p.Rules, mem, max)
+		if cs, err := p.Check(ctx, want, append(append([]string{}, docs...), refDocs...)); err == nil && len(cs) == len(all)+len(refDocs) {
+			second := liteMove(want, all, cs[:len(all)], cs[len(all):], p.Rules, mem, max)
 			if len(second.Tools) != 1 || second.Tools[0] != pick.Tools[0] {
 				got := pick.Tools
 				for _, n := range second.Tools {
@@ -243,22 +276,24 @@ func EmbedQuery(want string) string {
 // Shortlist tools by embedding, plus the best word hits and the tools memory
 // links to the ask. Tool vectors are made once and kept (VecFile on disk), so
 // an ask costs one short embedding. nil = no embedding step (or it failed):
-// the ranker sees all.
-func (p *Picker) shortlist(ctx context.Context, want string, all []Tool, ranked []scored) []Tool {
+// the ranker sees all. ref is the yardstick: RefTools tools taken evenly from
+// the rest of the toolbox by embedding rank, so the ranker's scores for them
+// say what "no fit" looks like for this ask.
+func (p *Picker) shortlist(ctx context.Context, want string, all []Tool, ranked []scored) (short, ref []Tool) {
 	n := p.Shortlist
 	if n <= 0 {
 		n = 12
 	}
 	if p.Embed == nil || len(all) <= n {
-		return nil
+		return nil, nil
 	}
 	vecs, err := p.toolVecs(ctx, all)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	qv, err := p.Embed(ctx, []string{EmbedQuery(want)})
 	if err != nil || len(qv) != 1 {
-		return nil
+		return nil, nil
 	}
 	q := unit(qv[0])
 	type near struct {
@@ -296,7 +331,23 @@ func (p *Picker) shortlist(ctx context.Context, want string, all []Tool, ranked 
 			add(byName[s.name])
 		}
 	}
-	return out
+	var far []Tool
+	for _, c := range list {
+		if !in[c.t.Name] {
+			far = append(far, c.t)
+		}
+	}
+	k := p.RefTools
+	if k == 0 {
+		k = 12
+	}
+	if k > 0 && len(far) > 0 {
+		k = min(k, len(far))
+		for i := 0; i < k; i++ {
+			ref = append(ref, far[i*len(far)/k])
+		}
+	}
+	return out, ref
 }
 
 func vecKey(doc string) string {

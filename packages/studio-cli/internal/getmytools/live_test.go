@@ -176,6 +176,7 @@ func TestPicker_Live(t *testing.T) {
 		if eu := os.Getenv("GMT_LIVE_EMBED_URL"); eu != "" { // url|model: the embedding step before the ranker
 			eurl, emodel, _ := strings.Cut(eu, "|")
 			p.Shortlist, _ = strconv.Atoi(os.Getenv("GMT_LIVE_SHORTLIST"))
+			p.RefTools, _ = strconv.Atoi(os.Getenv("GMT_LIVE_REF")) // -1 = no yardstick
 			p.Embed = func(ctx context.Context, texts []string) ([][]float64, error) {
 				var out struct {
 					Data []struct {

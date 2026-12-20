@@ -57,6 +57,7 @@ type Picker struct {
 	// short embedding plus Shortlist ranker scores: a ranker on a CPU can keep up.
 	Embed     func(ctx context.Context, texts []string) ([][]float64, error)
 	Shortlist int // tools the ranker sees after the embedding step (default 12)
+	RefTools  int // yardstick tools ranked with a shortlist, spread over the rest of the toolbox (default 12; -1 = none)
 	// Vectors keeps the tool vectors (share one per embedding model across
 	// pickers; with a File they last between runs). nil = kept in this picker only.
 	Vectors *Vectors

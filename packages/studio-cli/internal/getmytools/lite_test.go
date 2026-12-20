@@ -152,3 +152,28 @@ func TestPicker_LiteShortlistsByMeaningAndKeepsToolVectors(t *testing.T) {
 		t.Fatalf("no shortlist without embeddings: %v", seen)
 	}
 }
+
+func TestPicker_LiteShortlistUsesTheYardstick(t *testing.T) {
+	all := liteBox()
+	// Fifteen look-alikes after a shortlist: their own spread is tiny, so the
+	// best looks thousands of spreads up. Against the yardstick (the rest of
+	// the toolbox scores about the same) nothing stands out.
+	scores := make([]float64, len(all))
+	for i := range scores {
+		scores[i] = 0.30
+	}
+	scores[0] = 0.305
+	ref := []float64{0.29, 0.31, 0.28, 0.30, 0.32, 0.27, 0.30, 0.29}
+	if got := liteMove("call my mom", all, scores, nil, LiteRules{}, nil, 3); len(got.Tools) == 0 {
+		t.Fatalf("without a yardstick the look-alikes should hand something (the bug): %+v", got)
+	}
+	if got := liteMove("call my mom", all, scores, ref, LiteRules{}, nil, 3); len(got.Tools) != 0 {
+		t.Fatalf("against the yardstick nothing stands out: %+v", got)
+	}
+	// One tool well above the yardstick is a clear pick.
+	scores[0], scores[2] = 0.30, 0.9
+	got := liteMove("restart the plex container", all, scores, ref, LiteRules{}, nil, 3)
+	if len(got.Tools) != 1 || got.Tools[0] != all[2].Name {
+		t.Fatalf("clear pick against the yardstick: %+v", got)
+	}
+}

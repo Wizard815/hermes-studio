@@ -61,6 +61,13 @@ switches; the settings page has the same row (Picker kind).
   ranker, so a ranker on a CPU scores about 15 tools instead of 303. On the
   house test the top 12 held the right tool 97% of the time (Qwen3-Embedding
   0.6B), the same as the top 24. Embedding down: the ranker sees every tool.
+- The yardstick: with a shortlist the ranker also scores 12 far tools, taken
+  evenly from the rest of the toolbox by embedding rank. They are never
+  handed; their middle and spread say what "no fit" looks like for this ask.
+  Without them, 15 look-alikes have almost no spread, so any best looked like
+  a clear pick. The rules also work on log-odds, not 0..1 probabilities: a
+  ranker scores far tools all near 0, which made every fit look thousands of
+  spreads up.
 - Config: `getmytools.mode` (`full`|`lite`), `ranker_model`, `ranker_url`
   (empty = the chat's model server), `ranker_key_env`, `ranker_check`,
   `embed_model`, `embed_url` (empty = the ranker's address), `shortlist`.
@@ -104,6 +111,7 @@ Qwen3-Embedding-0.6B first, then the ranker on the shortlist (64 asks):
 
 | Ranker | Right | Wall time per ask |
 |---|---|---|
+| Qwen3-Reranker-0.6B, tool instruction, yardstick + log-odds (now) | 86% | ~20 s (28 tools) |
 | Qwen3-Reranker-0.6B, tool instruction (below) | 78% | ~15 s (24 tools) |
 | Qwen3-VL-Reranker-2B, tool instruction | 77% | ~15 s |
 | R3-rerank-0.6b (Tencent, skill routing), tool instruction | 75% | ~8 s |
