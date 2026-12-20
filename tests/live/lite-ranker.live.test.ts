@@ -52,7 +52,31 @@ function outcome(move: CopMove): Outcome {
   }
 }
 
+/**
+ * Full (the coordinator's own chat model) as a router: it sees the open threads, where the last
+ * message went, and the message, and names one move. The real Full has tools and the whole chat;
+ * this is the routing part only. `guesses`: Auto's word guesses when Simple was not sure.
+ */
+async function fullRoute(model: string, text: string, docs: LiteDoc[], last: LiteLast | null, now: number, guesses: string[] = []): Promise<Outcome> {
+  const list = docs.map(doc => `${doc.id} · ${doc.title} · ${doc.text.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n')
+  const lastLine = last && docs.some(doc => doc.id === last.id) ? `Your last move: sent the person's previous message to ${last.id} (${docs.find(doc => doc.id === last.id)!.title}), ${Math.round((now - last.at) / 60000)} min ago.` : 'No message was sent to a thread recently.'
+  const system = 'You are the coordinator of a project. Each piece of work runs in its own thread. For each message from the person you pick one move:\nSEND <thread id> — it adds to, answers, or steers that open thread\nNEW — new work that needs its own thread\nANSWER — a question or chat you answer yourself (no thread needed)\nSTATUS — the person asks how the work is going\nAnswer with the move only, one line.'
+  const user = `Open threads (id · title · brief):\n${list}\n\n${lastLine}${guesses.length ? `\nWord matching guessed: ${guesses.join(', ')} (not sure).` : ''}\n\nThe person's message:\n${text.slice(0, 1500)}`
+  const res = await fetcher(`${OR}/chat/completions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model, max_tokens: 20, temperature: 0, reasoning: { enabled: false }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) })
+  const body = await res.json() as any
+  if (!res.ok) throw new Error(`${model}: ${res.status} ${JSON.stringify(body).slice(0, 200)}`)
+  const said = String(body?.choices?.[0]?.message?.content || '').trim()
+  const send = said.match(/SEND\s+`?([\w-]+)/i)
+  if (send && docs.some(doc => doc.id === send[1])) return { kind: 'route', id: send[1] }
+  if (/\bNEW\b/i.test(said)) return { kind: 'new' }
+  if (/\bSTATUS\b/i.test(said)) return { kind: 'status' }
+  if (/\bANSWER\b/i.test(said)) return { kind: 'full' }
+  return { kind: 'ask' }
+}
+
 async function route(router: string, text: string, docs: LiteDoc[], last: LiteLast | null, now: number): Promise<Outcome> {
+  // Full mode runs no checks in code: the model sees every message.
+  if (router.startsWith('full:')) return fullRoute(router.slice(5), text, docs, last, now)
   if (isChatter(text) && !copPrecheck(text)) return { kind: 'none' }
   const pre = copPrecheck(text, [])
   if (pre?.kind === 'suspect') return { kind: 'ask' }
@@ -60,6 +84,13 @@ async function route(router: string, text: string, docs: LiteDoc[], last: LiteLa
   if (pre?.kind === 'status') return { kind: 'status' }
   if (pre?.kind === 'new') return { kind: 'new' }
   if (pre?.kind === 'idea') return { kind: 'idea' }
+  if (router.startsWith('auto:')) {
+    // Auto: Simple first; when it is sure, act. Else (Argos idle) Full with Simple's guesses.
+    const words = await decide(text, docs, { words: true })
+    if (words.choice.kind === 'one' && words.sure) return { kind: 'route', id: words.choice.id }
+    const guesses = words.scores.slice(0, 3).map(item => `${item.id} (${docs.find(doc => doc.id === item.id)?.title})`)
+    return fullRoute(router.slice(5), text, docs, last, now, guesses)
+  }
   if (router === 'simple') {
     const { choice } = await decide(text, docs, { words: true })
     if (choice.kind === 'one') return { kind: 'route', id: choice.id }
@@ -100,7 +131,7 @@ const right = (item: Item, got: Outcome) => item.want === 'route'
 
 describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project replay', () => {
   it('routes the replay', async () => {
-    const routers = ['simple', ...(process.env.LIVE_LOGIC || '').split(',').filter(Boolean).map(k => `logic:${k}`), ...RANKERS.map(model => `ranker:${model}`), ...COPS.map(model => `cop:${model}`)]
+    const routers = [...(process.env.LIVE_SKIP_SIMPLE ? [] : ['simple']), ...(process.env.LIVE_FULL || '').split(',').filter(Boolean).flatMap(model => [`full:${model}`, `auto:${model}`]), ...(process.env.LIVE_LOGIC || '').split(',').filter(Boolean).map(k => `logic:${k}`), ...RANKERS.map(model => `ranker:${model}`), ...COPS.map(model => `cop:${model}`)]
     const total = fixture.items.length
     const from = Number(process.env.LIVE_SCORE_FROM || 0)
     const scored = total - from
