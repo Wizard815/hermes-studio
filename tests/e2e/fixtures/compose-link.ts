@@ -1,7 +1,7 @@
 import { createApp, h } from 'vue'
 import { createPinia } from 'pinia'
 import { createRouter, createWebHashHistory, RouterView } from 'vue-router'
-import { NConfigProvider, NMessageProvider, NDialogProvider } from 'naive-ui'
+import { NConfigProvider, NMessageProvider, NDialogProvider, NNotificationProvider } from 'naive-ui'
 import ChatPanel from '../../../packages/client/src/components/hermes/chat/ChatPanel.vue'
 import { useChatStore } from '../../../packages/client/src/stores/hermes/chat'
 import { i18nReady } from '../../../packages/client/src/i18n'
@@ -19,7 +19,7 @@ const router = createRouter({
 const pinia = createPinia()
 const app = createApp({
   render: () => h(NConfigProvider, {}, { default: () => h(NMessageProvider, {}, { default: () => h(NDialogProvider, {}, {
-    default: () => h('main', { style: { display: 'flex', height: '100vh', width: '100vw' } }, [h(RouterView)]),
+    default: () => h(NNotificationProvider, {}, { default: () => h('main', { style: { display: 'flex', height: '100vh', width: '100vw' } }, [h(RouterView)]) }),
   }) }) }),
 })
 app.use(pinia); app.use(await i18nReady); app.use(router)

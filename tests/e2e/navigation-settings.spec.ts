@@ -228,7 +228,8 @@ test('rolls back failed saves and supports dark wallpaper, reset, and narrow lay
   await expect(modal.locator('.navigation-settings-candidates [data-navigation-id]')).toHaveCount(1)
   await modal.getByRole('button', { name: '添加看板', exact: true }).click()
   await expect(modal.locator('.navigation-settings-footer')).toContainText('所有更改已保存')
-  await modal.getByRole('button', { name: '上移看板', exact: true }).click()
+  // Studio's own Boards entry is also 看板; move the plugin's one.
+  await modal.getByRole('listitem').filter({ hasText: '笔记插件' }).getByRole('button', { name: '上移看板', exact: true }).click()
   await expect.poll(() => fixture.selections.get(1)?.at(-2)).toBe('plugin:notes/board')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   const box = await modal.boundingBox()

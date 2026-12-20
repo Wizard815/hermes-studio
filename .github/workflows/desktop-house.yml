@@ -187,6 +187,9 @@ jobs:
           npm ci --ignore-scripts
           npm rebuild node-pty
       - name: Build web UI
+        # The type check (vue-tsc) runs out of Node's default heap on the 7 GB Mac runner.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: npm run build
       - name: Keep production web UI dependencies only
         run: npm prune --omit=dev --no-audit --no-fund
