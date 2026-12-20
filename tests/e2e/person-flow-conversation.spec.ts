@@ -23,7 +23,8 @@ async function setup(page:Page,initialState:PersonFlow['state']='completed') {
     active_flows:state.flow.state==='active'&&id===flow.creator_session_id?[flow]:[],active_flow_count:state.flow.state==='active'&&id===flow.creator_session_id?1:0,history_cleared_at:state.historyClearedAt}}),()=>state.resumeDelay)
   await page.route(url=>url.pathname.startsWith('/api/'),async route=>{
     const request=route.request(),url=new URL(request.url())
-    if (!['GET','HEAD'].includes(request.method())) mutations.push(request.method()+' '+url.pathname)
+    // Warming a chat's saved prompt cache (the fork's saved contexts) changes no data.
+    if (!['GET','HEAD'].includes(request.method()) && url.pathname!=='/api/studio/context/warm') mutations.push(request.method()+' '+url.pathname)
     let json:unknown={}
     if (url.pathname==='/api/auth/me') json={user:{id:1,username:'fixture',role:'super_admin'}}
     else if (url.pathname==='/api/auth/avatar') json={avatar:''}
