@@ -1381,7 +1381,38 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 		} else if a.Studio != nil {
 			from += " (/getmytools studio follows the linked Studio's setting)"
 		}
-		say("getmytools is %s.\n  Picker model: %s · up to %d tools per ask · memory %s\n  %s", state(), model, cfg.GetMyToolsMax(), map[bool]string{true: "off", false: "on"}[cfg.GetMyTools.NoMemory], from)
+		picker := "full: " + model + " reads the whole toolbox and picks"
+		if cfg.GetMyToolsLite() {
+			picker = "lite: ranker " + cfg.GetMyTools.RankerModel + " scores every tool, code picks"
+			if cfg.GetMyTools.RankerCheck != "" {
+				picker += " (check ranker " + cfg.GetMyTools.RankerCheck + ")"
+			}
+		} else if strings.EqualFold(cfg.GetMyTools.Mode, "lite") {
+			picker += " (lite is set but has no ranker model: /getmytools ranker NAME)"
+		}
+		say("getmytools is %s.\n  Picker %s · up to %d tools per ask · memory %s\n  %s", state(), picker, cfg.GetMyToolsMax(), map[bool]string{true: "off", false: "on"}[cfg.GetMyTools.NoMemory], from)
+	case "full":
+		cfg.GetMyTools.Mode = "full"
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools picks with a chat model that reads the whole toolbox.", say)
+	case "lite":
+		if arg != "" {
+			cfg.GetMyTools.RankerModel = arg
+		}
+		if cfg.GetMyTools.RankerModel == "" {
+			say("%s", r.red("Lite needs a ranker model: /getmytools lite NAME (a /v1/rerank model, like a Qwen3 or bge reranker)."))
+			return
+		}
+		cfg.GetMyTools.Mode = "lite"
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools picks with the ranker "+cfg.GetMyTools.RankerModel+"; code makes the call, no chat model.", say)
+	case "ranker":
+		cfg.GetMyTools.RankerModel = arg
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker model saved.", say)
+	case "ranker-url", "rankerurl":
+		cfg.GetMyTools.RankerURL = arg
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker address saved (empty = the chat's model server).", say)
+	case "check":
+		cfg.GetMyTools.RankerCheck = arg
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Check ranker saved (empty = none).", say)
 	case "studio", "follow":
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		err := a.FollowStudio(ctx)
@@ -1392,7 +1423,7 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 		}
 		say("getmytools follows %s: %s.", a.GetMyToolsFrom, state())
 	case "settings", "setup":
-		say("The getmytools settings page needs the text bar. Use /getmytools on|off|status|forget|max N|model NAME|memory on|off.")
+		say("The getmytools settings page needs the text bar. Use /getmytools on|off|status|forget|full|lite NAME|ranker NAME|max N|model NAME|memory on|off.")
 	case "max":
 		n, err := strconv.Atoi(arg)
 		if err != nil || n < 1 || n > 5 {
@@ -1422,7 +1453,7 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 		}
 		say("getmytools forgot what it learned.")
 	default:
-		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, max N, model NAME, memory on|off."))
+		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, full, lite NAME, ranker NAME, ranker-url URL, check NAME, max N, model NAME, memory on|off."))
 	}
 }
 

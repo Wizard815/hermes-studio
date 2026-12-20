@@ -45,6 +45,12 @@ type Picker struct {
 	Full int
 	// About is a line per server (what it covers), from its MCP instructions.
 	About map[string]string
+	// Rank, when set, is Lite mode: a ranker model scores every tool against
+	// the ask (higher = closer) and code picks from the scores; Ask is not used.
+	Rank func(ctx context.Context, query string, docs []string) ([]float64, error)
+	// Check, when set, is a second ranker: a single pick stands only when it picks the same tool.
+	Check func(ctx context.Context, query string, docs []string) ([]float64, error)
+	Rules LiteRules
 }
 
 func (p *Picker) max(n int) int {
@@ -125,7 +131,8 @@ const rules = `You are the tool helper for a working AI. It holds only a few bas
 How to pick:
 1. Find the app first: which machine, place or service is the ask about? The same kind of tool can be in two apps; take the one for the place asked about.
 2. Then the tool: match the ask's action (show, check, list, find = a reading tool; start, stop, set, add, send = a doing tool).
-3. Give the fewest tools, at most %d. One is best. Give two when the job needs both (find, then act) or when two could both be the one meant.
+3. Give the fewest tools, at most %d. One is best. Give two when two could both be the one meant.
+4. Always include the tool that does what was asked. If it needs a name or id found first, give the finding tool too, never the finding tool alone. The working AI fills in the arguments, so a missing id is never a reason to pick none.
 Think about what the ask means, not only its words.
 Pick only exact names from the toolbox. If no tool can do the job, pick none.
 Answer with JSON only: {"tools": ["name"], "note": "a few words on why"}
@@ -135,7 +142,10 @@ Answer with JSON only: {"tools": ["name"], "note": "a few words on why"}
 func (p *Picker) Choose(ctx context.Context, want string, all []Tool, held []string, n int) Pick {
 	max := p.max(n)
 	ranked := p.rank(want, all)
-	if p.Ask != nil && len(all) > 0 {
+	why := ""
+	if p.Rank != nil && len(all) > 0 {
+		return p.chooseLite(ctx, want, all, ranked, max)
+	} else if p.Ask != nil && len(all) > 0 {
 		list := all
 		full := p.Full
 		if full <= 0 {
@@ -153,6 +163,9 @@ func (p *Picker) Choose(ctx context.Context, want string, all []Tool, held []str
 		}
 		if len(list) > 0 {
 			got, note, err := p.askModel(ctx, want, list, ranked, held, max)
+			if err != nil {
+				why = "the picker model failed (" + firstLine(err.Error(), 120) + "), so words picked"
+			}
 			if err == nil {
 				if len(got) == 0 {
 					return Pick{By: "model", Note: or(note, "none of the tools fits"), Near: top(ranked, 5)}
@@ -174,7 +187,7 @@ func (p *Picker) Choose(ctx context.Context, want string, all []Tool, held []str
 			got = append(got, s.name)
 		}
 	}
-	return Pick{Tools: got, By: by}
+	return Pick{Tools: got, By: by, Note: why}
 }
 
 func (p *Picker) askModel(ctx context.Context, want string, list []Tool, ranked []scored, held []string, max int) ([]string, string, error) {

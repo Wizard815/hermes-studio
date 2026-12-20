@@ -1,14 +1,18 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"net/http"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/getmytools"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
@@ -133,6 +137,20 @@ func (a *Agent) gmtPicker() *getmytools.Picker {
 		model = a.Model
 	}
 	zero := 0.0
+	g := a.Cfg.GetMyTools
+	if a.Cfg.GetMyToolsLite() {
+		rank := func(model string) func(ctx context.Context, query string, docs []string) ([]float64, error) {
+			return func(ctx context.Context, query string, docs []string) ([]float64, error) {
+				return a.rerank(ctx, model, query, docs)
+			}
+		}
+		pk := &getmytools.Picker{Mem: a.gmtMemory(), Max: a.Cfg.GetMyToolsMax(), About: about, Rank: rank(g.RankerModel),
+			Rules: getmytools.LiteRules{Stand: g.RankerStand, Close: g.RankerClose, Clear: g.RankerClear, Fit: g.RankerMin}}
+		if g.RankerCheck != "" {
+			pk.Check = rank(g.RankerCheck)
+		}
+		return pk
+	}
 	return &getmytools.Picker{
 		Mem: a.gmtMemory(), Max: a.Cfg.GetMyToolsMax(), About: about,
 		Ask: func(ctx context.Context, system, user string) (string, error) {
@@ -305,4 +323,71 @@ func holds(xs []string, x string) bool {
 		}
 	}
 	return false
+}
+
+// rerank asks a /v1/rerank endpoint (llama-server --rerank, Argos, OpenRouter) for one score per doc.
+func (a *Agent) rerank(ctx context.Context, model, query string, docs []string) ([]float64, error) {
+	base := strings.TrimRight(a.Cfg.GetMyTools.RankerURL, "/")
+	if base == "" {
+		base = strings.TrimRight(a.Client.BaseURL, "/")
+	}
+	if !strings.HasSuffix(base, "/v1") {
+		base += "/v1"
+	}
+	key := a.Client.Key
+	if a.Cfg.GetMyTools.RankerKeyEnv != "" {
+		key = config.Getenv(a.Cfg.GetMyTools.RankerKeyEnv)
+	}
+	body, _ := json.Marshal(map[string]any{"model": model, "query": tools.Clip(query, 2000), "documents": docs})
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/rerank", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Argos-Priority", "low")
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if res.StatusCode/100 != 2 {
+		return nil, fmt.Errorf("ranker %s: %d %s", model, res.StatusCode, tools.Clip(string(raw), 200))
+	}
+	var out struct {
+		Results []struct {
+			Index int      `json:"index"`
+			Score *float64 `json:"relevance_score"`
+			Alt   *float64 `json:"score"`
+		} `json:"results"`
+		Usage struct {
+			Cost float64 `json:"cost"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return nil, fmt.Errorf("ranker %s: the answer is not JSON", model)
+	}
+	a.Total.Cost += out.Usage.Cost
+	scores := make([]float64, len(docs))
+	seen := 0
+	for _, r := range out.Results {
+		v := r.Score
+		if v == nil {
+			v = r.Alt
+		}
+		if v == nil || r.Index < 0 || r.Index >= len(docs) {
+			continue
+		}
+		scores[r.Index] = *v
+		seen++
+	}
+	if seen != len(docs) {
+		return nil, fmt.Errorf("ranker %s scored %d of %d tools", model, seen, len(docs))
+	}
+	return scores, nil
 }

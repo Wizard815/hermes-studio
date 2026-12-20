@@ -29,6 +29,63 @@ or extra container. One switch per Studio-cli and one per Hermes profile.
 - `use_tool` runs only tools handed to this chat. A new chat starts with none.
   Code: `packages/studio-cli/internal/getmytools`, `internal/agent/getmytools.go`.
 
+## Full or Lite
+
+The picker comes in two kinds. `/getmytools full` or `/getmytools lite NAME`
+switches; the settings page has the same row (Picker kind).
+
+- **Full** (default): a chat model reads the whole toolbox, one line per tool,
+  and answers with names. Code checks the names. Best picks, one chat call per ask.
+- **Lite**: no chat model. A ranker model (any `/v1/rerank` endpoint:
+  llama-server `--rerank`, Argos, OpenRouter) scores every tool against the
+  ask, and code makes the move, like Studio's Lite ranker cop:
+  - The best tool must stand out from the toolbox (4 spreads above the middle,
+    `ranker_stand`), or nothing is handed and the nearest are named. A best
+    tool that shares no word with the ask must stand out half as much again.
+  - The runner-up far behind (under 0.4 of the best's lead, `ranker_clear`):
+    the best goes alone.
+  - Otherwise the close ones (0.6 of the lead or more, `ranker_close`) go
+    together, a doing tool first for a doing ask, a reading tool first for a
+    question. The working model picks between them.
+  - Memory nudges a score by up to a fifth of the lead, never more.
+  - `ranker_check`: a second ranker. When it picks a different single tool,
+    both are handed.
+  - The rules use the scores' spread, not the raw numbers, because rankers
+    score on different scales (Nemotron's best is about 0.07, Qwen3's 0.9).
+  - Ranker down: the word scores go through the same rules.
+- Config: `getmytools.mode` (`full`|`lite`), `ranker_model`, `ranker_url`
+  (empty = the chat's model server), `ranker_key_env`, `ranker_check`.
+
+Live test, 2026-12-20 (OpenRouter, the 303 real house tools from the
+getmytools repo, 64 asks not used for tuning, including two that no tool fits;
+`TestPicker_Live`):
+
+| Picker | Right | Tools per ask | Cost per 64 asks |
+|---|---|---|---|
+| words only | 75% | 2.4 | 0 |
+| lite: nvidia/nemotron-3.5-rerank-8b | 89% (87% on a second set) | 1.9 | $0.05 |
+| lite: qwen/qwen3-reranker-8b | 83% | 2.4 | $0.06 |
+| lite: cohere/rerank-4-fast | 78% | 2.6 | $0.02 |
+| lite: qwen/qwen3-reranker-0.6b | 73% | 1.9 | $0.44 on OpenRouter |
+| full: qwen/qwen4-35b-a3b | 100% (98% on a second set) | 1.4 | $0.02 |
+| full: openai/gpt-oss-20b | 97% | 1.0 | $0.01 |
+| full: google/gemma-4-26b-a4b-it | 94% | 1.2 | $0.04 |
+
+Full is the better picker. Lite is for when no spare chat model is free: a
+ranker is small, quick and can sit on a CPU. A check ranker added nothing on
+this set. Run it on Argos:
+
+```
+cd packages/studio-cli
+GMT_LIVE=http://<argos>/v1 GMT_LIVE_KEY=$ARGOS_API_KEY \
+GMT_LIVE_PICKERS=words,full:<chat model>,lite:<ranker> \
+go test ./internal/getmytools -run TestPicker_Live -v -count=1 -timeout 60m
+```
+
+`GMT_LIVE_SET=holdout|dev` picks another ask set, `GMT_LIVE_CACHE=<dir>`
+keeps ranker scores so the rules can be tuned for free, and
+`GMT_LIVE_RULES=stand,close,clear` tries other rules.
+
 ## Hermes chats in Studio
 
 - `/getmytools` in a Hermes chat turns it on or off for the chat's profile.
@@ -50,8 +107,11 @@ or extra container. One switch per Studio-cli and one per Hermes profile.
 ## What goes wrong
 
 - Every pick is one model call. On a busy Argos it adds a few seconds per ask.
-- A picker model smaller than about 26B picks worse (getmytools eval: Gemma 4
-  26B-A4B 97%, Gemma 3 12B 88%). Set a bigger picker model if the chat model is small.
+- A picker model smaller than about 20B picks worse (getmytools eval: Gemma 3
+  12B 88%). Set a bigger picker model if the chat model is small, or use Lite.
+- Lite misses more: it can't tell "find it, then act" asks, and close tools
+  (logs vs info) both get handed. When the picker model fails, the pick's note
+  says why and words pick instead.
 - Hermes keeps its bridge names (`tool_search`, `tool_call`); only Studio-cli
   shows `get_tool`/`use_tool`/`put_back`.
 - Memory is Studio-cli only. Hermes chats do not learn yet.
@@ -60,6 +120,6 @@ or extra container. One switch per Studio-cli and one per Hermes profile.
 ## Tests
 
 `go test ./...` in `packages/studio-cli` (`TestAgent_GetMyTools*`,
-`TestPicker_*`, `TestMain_GetMyToolsCommand`), `tests/server/getmytools.test.ts`,
+`TestPicker_*`, `TestMain_GetMyToolsCommand`; `TestPicker_Live` only with `GMT_LIVE`), `tests/server/getmytools.test.ts`,
 `tests/e2e/tool-load.spec.ts` (Settings → Tools), hermes-agent
 `tests/tools/test_getmytools_pick.py`.

@@ -967,6 +967,54 @@ func (p *panel) getMyToolsPage(add func(string, string, func())) {
 			p.say("getmytools is off: the house tools are back in the list.")
 		}
 	})
+	kind := "full: a chat model reads the whole toolbox and picks · Enter: lite"
+	if strings.EqualFold(cfg.GetMyTools.Mode, "lite") {
+		kind = "lite: a ranker scores every tool, code picks · Enter: full"
+	}
+	add("Picker kind", kind, func() {
+		if strings.EqualFold(cfg.GetMyTools.Mode, "lite") {
+			cfg.GetMyTools.Mode = "full"
+		} else {
+			cfg.GetMyTools.Mode = "lite"
+		}
+		msg := "Picker kind saved."
+		if cfg.GetMyTools.Mode == "lite" && cfg.GetMyTools.RankerModel == "" {
+			msg = "Lite saved. Set a ranker model below, or full stays in use."
+		}
+		p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), msg)
+	})
+	if strings.EqualFold(cfg.GetMyTools.Mode, "lite") {
+		rk := cfg.GetMyTools.RankerModel
+		if rk == "" {
+			rk = "none yet"
+		}
+		add("Ranker model", rk+" · Enter: type a /v1/rerank model name", func() {
+			p.ask("Ranker model: ", false, cfg.GetMyTools.RankerModel, func(v string) {
+				cfg.GetMyTools.RankerModel = v
+				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker model saved.")
+			})
+		})
+		ru := cfg.GetMyTools.RankerURL
+		if ru == "" {
+			ru = "the chat's model server"
+		}
+		add("Ranker address", ru+" · Enter: type a /v1 address (empty = the chat's server)", func() {
+			p.ask("Ranker address: ", false, cfg.GetMyTools.RankerURL, func(v string) {
+				cfg.GetMyTools.RankerURL = v
+				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker address saved.")
+			})
+		})
+		ck := cfg.GetMyTools.RankerCheck
+		if ck == "" {
+			ck = "none"
+		}
+		add("Check ranker", ck+" · Enter: a second ranker that must agree on a single pick", func() {
+			p.ask("Check ranker: ", false, cfg.GetMyTools.RankerCheck, func(v string) {
+				cfg.GetMyTools.RankerCheck = v
+				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Check ranker saved.")
+			})
+		})
+	}
 	model := cfg.GetMyTools.Model
 	if model == "" {
 		model = "the chat's model"

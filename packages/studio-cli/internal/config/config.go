@@ -514,6 +514,19 @@ type GetMyTools struct {
 	On    bool   `json:"on,omitempty"`
 	Model string `json:"model,omitempty"` // the decision model; empty = the chat's model
 	Max   int    `json:"max,omitempty"`   // tools per ask, 1-5 (default 3)
+	// Mode: "full" (default: a chat model reads the whole toolbox and picks) or
+	// "lite" (a ranker model scores every tool and code picks; no chat model).
+	Mode string `json:"mode,omitempty"`
+	// Ranker for lite: a /v1/rerank endpoint (llama-server --rerank, Argos, OpenRouter) and its model.
+	// URL empty = the chat's model server; KeyEnv empty = the chat server's key.
+	RankerURL    string  `json:"ranker_url,omitempty"`
+	RankerModel  string  `json:"ranker_model,omitempty"`
+	RankerKeyEnv string  `json:"ranker_key_env,omitempty"`
+	RankerCheck  string  `json:"ranker_check,omitempty"` // a second ranker model that must agree on a single pick
+	RankerStand  float64 `json:"ranker_stand,omitempty"` // the best must stand this many spreads above the rest (default 4)
+	RankerClose  float64 `json:"ranker_close,omitempty"` // share of the best's lead that counts as close (default 0.6)
+	RankerClear  float64 `json:"ranker_clear,omitempty"` // runner-up under this share: the best goes alone (default 0.4)
+	RankerMin    float64 `json:"ranker_min,omitempty"`   // optional floor on the raw best score (default off)
 	// NoMemory: true = it learns nothing across chats.
 	NoMemory bool `json:"no_memory,omitempty"`
 	// Local: true = set here (/getmytools or /settings). False with a linked
@@ -530,6 +543,11 @@ func (c *Config) GetMyToolsOn() bool {
 		return true
 	}
 	return c.GetMyTools.On
+}
+
+// GetMyToolsLite says the picker is a ranker (lite mode) with a ranker model set.
+func (c *Config) GetMyToolsLite() bool {
+	return strings.EqualFold(c.GetMyTools.Mode, "lite") && strings.TrimSpace(c.GetMyTools.RankerModel) != ""
 }
 
 // GetMyToolsMax is tools per ask, 1-5.

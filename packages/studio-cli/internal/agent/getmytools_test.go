@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -184,5 +185,59 @@ func TestAgent_GetMyToolsFollowsTheLinkedStudioUntilSetHere(t *testing.T) {
 	}
 	if err := b.FollowStudio(context.Background()); err != nil || !b.GetMyToolsOn() || b.GetMyToolsFrom == "" {
 		t.Fatalf("follow again: %v", err)
+	}
+}
+
+func TestAgent_GetMyToolsLiteAsksTheRankerNotAChatModel(t *testing.T) {
+	model := fakes.NewModel()
+	defer model.Close()
+	var asked []string
+	ranker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Model     string   `json:"model"`
+			Query     string   `json:"query"`
+			Documents []string `json:"documents"`
+		}
+		if r.URL.Path != "/v1/rerank" || json.NewDecoder(r.Body).Decode(&body) != nil {
+			http.Error(w, "bad", 400)
+			return
+		}
+		asked = append(asked, body.Model+": "+body.Query)
+		var res []map[string]any
+		for i, d := range body.Documents {
+			s := 0.001 + float64(i%3)*0.0001
+			if strings.Contains(d, "/ post:") {
+				s = 0.07 // a Nemotron-sized best score
+			}
+			res = append(res, map[string]any{"index": i, "relevance_score": s})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"results": res})
+	}))
+	defer ranker.Close()
+	step := 0
+	model.Pick = func(req map[string]any) *fakes.Reply {
+		msgs := req["messages"].([]any)
+		if sys, _ := msgs[0].(map[string]any)["content"].(string); strings.Contains(sys, "You are the tool helper") {
+			t.Error("lite mode must not ask a chat model to pick")
+		}
+		step++
+		switch step {
+		case 1:
+			return &fakes.Reply{Calls: []fakes.Call{{Name: "get_tool", Args: `{"want":"post hi to the office room"}`}}}
+		case 2:
+			return &fakes.Reply{Calls: []fakes.Call{{Name: "mcp__radio__post", Args: `{"room":"office","text":"hi"}`}}}
+		}
+		return &fakes.Reply{Text: "posted"}
+	}
+	a, radio := gmtSetup(t, model)
+	a.Cfg.GetMyTools.Mode, a.Cfg.GetMyTools.RankerModel, a.Cfg.GetMyTools.RankerURL = "lite", "rank-small", ranker.URL
+	if _, err := a.Run(context.Background(), llm.Message{Role: "user", Content: "post hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != "rank-small: post hi to the office room" {
+		t.Fatalf("ranker asks: %v", asked)
+	}
+	if got := radio.Seen(); len(got) != 1 || !strings.HasPrefix(got[0], "post ") {
+		t.Fatalf("radio saw %v", got)
 	}
 }
