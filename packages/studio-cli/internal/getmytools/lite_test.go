@@ -126,7 +126,8 @@ func TestPicker_LiteShortlistsByMeaningAndKeepsToolVectors(t *testing.T) {
 		return s, nil
 	}
 	file := filepath.Join(t.TempDir(), "vectors.json")
-	p := &Picker{Rank: rank, Embed: embed, Shortlist: 3, Vectors: &Vectors{File: file}}
+	// Meaning off: the toy embedding puts every container tool in one spot.
+	p := &Picker{Rank: rank, Embed: embed, Shortlist: 3, Vectors: &Vectors{File: file}, Rules: LiteRules{Meaning: -1}}
 	got := p.Choose(context.Background(), "restart the plex container", all, nil, 3)
 	if len(got.Tools) != 1 || got.Tools[0] != "unraid__container_action" {
 		t.Fatalf("pick: %+v", got)
@@ -164,16 +165,41 @@ func TestPicker_LiteShortlistUsesTheYardstick(t *testing.T) {
 	}
 	scores[0] = 0.305
 	ref := []float64{0.29, 0.31, 0.28, 0.30, 0.32, 0.27, 0.30, 0.29}
-	if got := liteMove("call my mom", all, scores, nil, LiteRules{}, nil, 3); len(got.Tools) == 0 {
+	if got := liteMove("call my mom", all, scores, nil, false, LiteRules{}, nil, 3); len(got.Tools) == 0 {
 		t.Fatalf("without a yardstick the look-alikes should hand something (the bug): %+v", got)
 	}
-	if got := liteMove("call my mom", all, scores, ref, LiteRules{}, nil, 3); len(got.Tools) != 0 {
+	if got := liteMove("call my mom", all, scores, ref, false, LiteRules{}, nil, 3); len(got.Tools) != 0 {
 		t.Fatalf("against the yardstick nothing stands out: %+v", got)
 	}
 	// One tool well above the yardstick is a clear pick.
 	scores[0], scores[2] = 0.30, 0.9
-	got := liteMove("restart the plex container", all, scores, ref, LiteRules{}, nil, 3)
+	got := liteMove("restart the plex container", all, scores, ref, false, LiteRules{}, nil, 3)
 	if len(got.Tools) != 1 || got.Tools[0] != all[2].Name {
 		t.Fatalf("clear pick against the yardstick: %+v", got)
+	}
+}
+
+func TestPicker_LiteMixMeaningBreaksRankerTies(t *testing.T) {
+	all := liteBox()[:3]
+	ref := liteBox()[3:9]
+	cos := map[string]float64{all[0].Name: 0.40, all[1].Name: 0.70, all[2].Name: 0.42}
+	for i, r := range ref {
+		cos[r.Name] = 0.10 + float64(i%3)*0.02
+	}
+	// The ranker can't tell the first two apart; the embedding can.
+	scores := []float64{0.90, 0.89, 0.02}
+	refScores := []float64{0.01, 0.02, 0.01, 0.03, 0.01, 0.02}
+	s, r := mixMeaning(all, scores, ref, refScores, cos, 0)
+	if !(s[1] > s[0]) {
+		t.Fatalf("closer by meaning should win the tie: %v", s)
+	}
+	got := liteMove("x", all, s, r, true, LiteRules{Stand: 3, Close: 0.5}, nil, 3)
+	if len(got.Tools) == 0 || got.Tools[0] != all[1].Name {
+		t.Fatalf("pick: %+v", got)
+	}
+	// w < 0: ranker only.
+	s, _ = mixMeaning(all, scores, ref, refScores, cos, -1)
+	if !(s[0] > s[1]) {
+		t.Fatalf("meaning off should keep the ranker's order: %v", s)
 	}
 }

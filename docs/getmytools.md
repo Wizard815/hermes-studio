@@ -68,6 +68,12 @@ switches; the settings page has the same row (Picker kind).
   a clear pick. The rules also work on log-odds, not 0..1 probabilities: a
   ranker scores far tools all near 0, which made every fit look thousands of
   spreads up.
+- After a shortlist the move also mixes in the embedding: each tool's
+  log-odds ranker score gets half (`Meaning`, 0.5) of how many yardstick
+  spreads closer the embedding put it, and the bar is lower (stand 3, close
+  0.5) since every candidate is plausible. Tuned on 153 asks, checked on a
+  third set: 82% -> 87%. It hands a few more tools (about 2.3 per ask, was
+  1.7). The 8B rankers without a shortlist keep the old bar (4, 0.6).
 - Config: `getmytools.mode` (`full`|`lite`), `ranker_model`, `ranker_url`
   (empty = the chat's model server), `ranker_key_env`, `ranker_check`,
   `embed_model`, `embed_url` (empty = the ranker's address), `shortlist`.
@@ -111,7 +117,8 @@ Qwen3-Embedding-0.6B first, then the ranker on the shortlist (64 asks):
 
 | Ranker | Right | Wall time per ask |
 |---|---|---|
-| Qwen3-Reranker-0.6B, tool instruction, yardstick + log-odds (now) | 86% | ~20 s (28 tools) |
+| Qwen3-Reranker-0.6B, tool instruction, yardstick + log-odds + meaning mix (now) | 91% (87% on a third set never used for tuning, was 82%) | ~20-35 s (28 tools) |
+| Qwen3-Reranker-0.6B, tool instruction, yardstick + log-odds | 86% | ~20 s (28 tools) |
 | Qwen3-Reranker-0.6B, tool instruction (below) | 78% | ~15 s (24 tools) |
 | Qwen3-VL-Reranker-2B, tool instruction | 77% | ~15 s |
 | R3-rerank-0.6b (Tencent, skill routing), tool instruction | 75% | ~8 s |

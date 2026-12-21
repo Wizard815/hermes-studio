@@ -31,6 +31,9 @@ type LiteRules struct {
 	Close float64 // a tool with this share of the best's lead is close, and is handed too (default 0.6)
 	Clear float64 // the best goes alone when the runner-up has less than this share of its lead (default 0.4)
 	Fit   float64 // optional floor on the raw best score, 0..1 (default off)
+	// Meaning is how much the embedding's closeness counts next to the ranker
+	// after a shortlist, in yardstick spreads per log-odds point (default 0.5, < 0 = off).
+	Meaning float64
 }
 
 func (r LiteRules) withDefaults() LiteRules {
@@ -70,7 +73,7 @@ type scoredTool struct {
 
 // LiteMove is the pure part of Lite mode: scores (one per tool, any scale) to a pick.
 func LiteMove(want string, all []Tool, scores []float64, rules LiteRules, mem map[string]float64, max int) Pick {
-	return liteMove(want, all, scores, nil, rules, mem, max)
+	return liteMove(want, all, scores, nil, false, rules, mem, max)
 }
 
 // liteMove is LiteMove with an optional yardstick: ref are ranker scores of
@@ -78,12 +81,12 @@ func LiteMove(want string, all []Tool, scores []float64, rules LiteRules, mem ma
 // ranker has scored only near tools, so their own middle and spread say
 // nothing (15 look-alikes make anything look like a clear pick); the
 // yardstick stands in for the rest of the toolbox.
-func liteMove(want string, all []Tool, scores, ref []float64, rules LiteRules, mem map[string]float64, max int) Pick {
+func liteMove(want string, all []Tool, scores, ref []float64, raw bool, rules LiteRules, mem map[string]float64, max int) Pick {
 	rules = rules.withDefaults()
 	if max < 1 {
 		max = 1
 	}
-	squash := false
+	squash := raw // raw: the scores already are log-odds
 	for _, s := range append(append([]float64{}, scores...), ref...) {
 		if s < 0 || s > 1 {
 			squash = true
@@ -229,7 +232,10 @@ func (p *Picker) chooseLite(ctx context.Context, want string, all []Tool, ranked
 		mem[s.name] = s.mem
 	}
 	var refDocs []string
-	if short, ref := p.shortlist(ctx, want, all, ranked); short != nil {
+	var refTools []Tool
+	var cos map[string]float64
+	if short, ref, c := p.shortlist(ctx, want, all, ranked); short != nil {
+		refTools, cos = ref, c
 		all = short
 		docs = docs[:0]
 		for _, t := range all {
@@ -247,12 +253,31 @@ func (p *Picker) chooseLite(ctx context.Context, want string, all []Tool, ranked
 	} else {
 		scores, by = p.wordScores(want, all), "words"
 	}
-	pick := liteMove(want, all, scores, refScores, p.Rules, mem, max)
+	rules, raw := p.Rules, false
+	if len(refScores) > 0 {
+		// After a shortlist every candidate is plausible: mix in how close the
+		// embedding put each tool (against the yardstick's spread) and use the
+		// shortlist's bar. Tuned on 153 house asks with Qwen3-Reranker-0.6B on a
+		// CPU: 84% -> 89%.
+		scores, refScores = mixMeaning(all, scores, refTools, refScores, cos, rules.Meaning)
+		raw = true
+		if rules.Stand <= 0 {
+			rules.Stand = 3
+		}
+		if rules.Close <= 0 {
+			rules.Close = 0.5
+		}
+	}
+	pick := liteMove(want, all, scores, refScores, raw, rules, mem, max)
 	pick.By = by
 	// Error check: a second ranker must make the same single pick, or both picks are handed.
 	if p.Check != nil && by == "ranker" && len(pick.Tools) == 1 {
 		if cs, err := p.Check(ctx, want, append(append([]string{}, docs...), refDocs...)); err == nil && len(cs) == len(all)+len(refDocs) {
-			second := liteMove(want, all, cs[:len(all)], cs[len(all):], p.Rules, mem, max)
+			cs, cr := cs[:len(all)], cs[len(all):]
+			if raw {
+				cs, cr = mixMeaning(all, cs, refTools, cr, cos, rules.Meaning)
+			}
+			second := liteMove(want, all, cs, cr, raw, rules, mem, max)
 			if len(second.Tools) != 1 || second.Tools[0] != pick.Tools[0] {
 				got := pick.Tools
 				for _, n := range second.Tools {
@@ -279,21 +304,21 @@ func EmbedQuery(want string) string {
 // the ranker sees all. ref is the yardstick: RefTools tools taken evenly from
 // the rest of the toolbox by embedding rank, so the ranker's scores for them
 // say what "no fit" looks like for this ask.
-func (p *Picker) shortlist(ctx context.Context, want string, all []Tool, ranked []scored) (short, ref []Tool) {
+func (p *Picker) shortlist(ctx context.Context, want string, all []Tool, ranked []scored) (short, ref []Tool, cos map[string]float64) {
 	n := p.Shortlist
 	if n <= 0 {
 		n = 12
 	}
 	if p.Embed == nil || len(all) <= n {
-		return nil, nil
+		return nil, nil, nil
 	}
 	vecs, err := p.toolVecs(ctx, all)
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	qv, err := p.Embed(ctx, []string{EmbedQuery(want)})
 	if err != nil || len(qv) != 1 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	q := unit(qv[0])
 	type near struct {
@@ -311,6 +336,10 @@ func (p *Picker) shortlist(ctx context.Context, want string, all []Tool, ranked 
 		list = append(list, near{t, c})
 	}
 	sort.SliceStable(list, func(i, j int) bool { return list[i].cos > list[j].cos })
+	cos = map[string]float64{}
+	for _, c := range list {
+		cos[c.t.Name] = c.cos
+	}
 	in := map[string]bool{}
 	var out []Tool
 	add := func(t Tool) {
@@ -347,7 +376,45 @@ func (p *Picker) shortlist(ctx context.Context, want string, all []Tool, ranked 
 			ref = append(ref, far[i*len(far)/k])
 		}
 	}
-	return out, ref
+	return out, ref, cos
+}
+
+// logOdds puts a 0..1 ranker score on the log-odds scale (scores outside 0..1 already are).
+func logOdds(s float64) float64 {
+	if s < 0 || s > 1 {
+		return s
+	}
+	s = math.Min(math.Max(s, 1e-6), 1-1e-6)
+	return math.Log(s / (1 - s))
+}
+
+// mixMeaning adds w times each tool's embedding closeness, in yardstick
+// spreads, to its log-odds ranker score. w 0 = 0.5; w < 0 = ranker only.
+func mixMeaning(all []Tool, scores []float64, ref []Tool, refScores []float64, cos map[string]float64, w float64) ([]float64, []float64) {
+	if w == 0 {
+		w = 0.5
+	}
+	if w < 0 {
+		w = 0
+	}
+	var mean, sd float64
+	for _, t := range ref {
+		mean += cos[t.Name]
+	}
+	mean /= float64(len(ref))
+	for _, t := range ref {
+		sd += (cos[t.Name] - mean) * (cos[t.Name] - mean)
+	}
+	sd = math.Sqrt(sd/float64(len(ref))) + 1e-9
+	out := make([]float64, len(scores))
+	for i, t := range all {
+		out[i] = logOdds(scores[i]) + w*(cos[t.Name]-mean)/sd
+	}
+	outRef := make([]float64, len(refScores))
+	for i, t := range ref {
+		outRef[i] = logOdds(refScores[i]) + w*(cos[t.Name]-mean)/sd
+	}
+	return out, outRef
 }
 
 func vecKey(doc string) string {

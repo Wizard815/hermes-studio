@@ -303,8 +303,9 @@ func TestAgent_GetMyToolsLiteShortlistsWithEmbeddingsAndKeepsThem(t *testing.T) 
 	}
 	total := a.MCPToolCount()
 	_ = radio
-	if len(ranked) != 1 || ranked[0] >= total {
-		t.Fatalf("the ranker should see the shortlist, not all %d tools: %v", total, ranked)
+	// One rerank call: the shortlist plus the yardstick (with 7 tools the yardstick is the rest).
+	if len(ranked) != 1 || ranked[0] > total {
+		t.Fatalf("one rerank call over at most %d tools: %v", total, ranked)
 	}
 	if !has(a.GetMyToolsHeld(), "mcp__radio__post") {
 		t.Fatalf("held: %v", a.GetMyToolsHeld())

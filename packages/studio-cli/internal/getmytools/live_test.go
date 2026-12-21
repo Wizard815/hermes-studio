@@ -133,7 +133,8 @@ func TestPicker_Live(t *testing.T) {
 		var cost float64
 		addCost := func(c float64) { mu.Lock(); cost += c; mu.Unlock() }
 		p := &Picker{About: about, Max: 3}
-		if r := os.Getenv("GMT_LIVE_RULES"); r != "" { // stand,close,clear
+		p.Rules.Meaning, _ = strconv.ParseFloat(os.Getenv("GMT_LIVE_MEANING"), 64) // -1 = ranker only
+		if r := os.Getenv("GMT_LIVE_RULES"); r != "" {                             // stand,close,clear
 			_, _ = fmt.Sscanf(r, "%g,%g,%g", &p.Rules.Stand, &p.Rules.Close, &p.Rules.Clear)
 		}
 		rank := func(m string) func(ctx context.Context, q string, docs []string) ([]float64, error) {
