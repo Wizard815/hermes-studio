@@ -460,16 +460,35 @@ def _chat_tool_choices() -> dict[str, Any]:
         if isinstance(server, dict) and str(server.get("enabled", True)).lower() not in {"false", "0", "no", "off"}}
     enabled = _load_enabled_toolsets()
     disabled = set(_load_disabled_toolsets() or [])
+    # Count only tools a chat of this profile really gets (check_fn passed, server connected),
+    # not everything a toolset names.
+    try:
+        from tools.schemas import get_tool_definitions
+
+        available: set[str] | None = set(_tool_names_from_definitions(get_tool_definitions(
+            enabled_toolsets=enabled, disabled_toolsets=sorted(disabled) or None, quiet_mode=True) or []))
+    except Exception:
+        available = None
 
     def count(name: str) -> int:
         try:
-            return len(resolve_toolset(name))
+            names = set(resolve_toolset(name))
         except Exception:
             return 0
+        return len(names & available) if available is not None else len(names)
 
+    if enabled is None:  # every toolset is on (HERMES_BRIDGE_TOOLSETS=all)
+        try:
+            from toolsets import get_all_toolsets
+
+            candidates = list(get_all_toolsets())
+        except Exception:
+            candidates = []
+    else:
+        candidates = list(enabled)
     toolsets = []
-    for name in sorted(enabled or []):
-        if name in mcp_names or name.startswith("hermes-") or name in disabled:
+    for name in sorted(set(candidates)):
+        if name in mcp_names or name.startswith(("hermes-", "mcp-")) or name in disabled:
             continue
         tools = count(name)
         if not tools:

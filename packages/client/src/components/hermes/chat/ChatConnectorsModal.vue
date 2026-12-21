@@ -91,7 +91,7 @@ const allOn = () => store({ toolsets: [], mcp: [] })
           <p v-if="!servers.length" class="chat-connectors-modal__empty">{{ t('chatTools.noServers') }}</p>
           <div v-for="server in servers" :key="server.name" class="chat-connectors-modal__row" data-testid="chat-connector-mcp">
             <span class="chat-connectors-modal__name">{{ server.name }}</span>
-            <span class="chat-connectors-modal__count">{{ t('chatTools.tools', { count: server.tools }) }}</span>
+            <span class="chat-connectors-modal__count">{{ t('chatTools.tools', { count: server.tools }, server.tools) }}</span>
             <NSwitch
               :value="isOn('mcp', server.name)"
               :disabled="saving"
@@ -105,7 +105,7 @@ const allOn = () => store({ toolsets: [], mcp: [] })
           <p v-if="!toolsets.length" class="chat-connectors-modal__empty">{{ t('chatTools.noToolsets') }}</p>
           <div v-for="toolset in toolsets" :key="toolset.name" class="chat-connectors-modal__row" data-testid="chat-connector-toolset">
             <span class="chat-connectors-modal__name" :title="toolset.description || undefined">{{ toolset.name }}</span>
-            <span class="chat-connectors-modal__count">{{ t('chatTools.tools', { count: toolset.tools }) }}</span>
+            <span class="chat-connectors-modal__count">{{ t('chatTools.tools', { count: toolset.tools }, toolset.tools) }}</span>
             <NSwitch
               :value="isOn('toolsets', toolset.name)"
               :disabled="saving"

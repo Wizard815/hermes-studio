@@ -117,6 +117,29 @@ class ChoicesTests(unittest.TestCase):
         self.assertEqual(result['mcp'], [{'name': 'faith', 'toolset': 'mcp-faith', 'tools': 0},
                                          {'name': 'unraid', 'toolset': 'mcp-unraid', 'tools': 3}])
 
+    def test_counts_only_tools_a_chat_gets_and_lists_everything_when_all_is_on(self):
+        config = ModuleType('hermes_cli.config')
+        config.load_config = lambda: {'mcp_servers': {'ha': {}}}
+        cli = ModuleType('hermes_cli'); cli.__path__ = []
+        toolsets = ModuleType('toolsets')
+        tools = {'web': ['web_search', 'web_extract'], 'terminal': ['terminal'], 'mcp-ha': ['ha1', 'ha2']}
+        toolsets.resolve_toolset = lambda name: tools.get(name, [])
+        toolsets.get_toolset = lambda name: {'description': name}
+        toolsets.get_all_toolsets = lambda: {'web': {}, 'terminal': {}, 'hermes-cli': {}, 'mcp-ha': {}}
+        tools_pkg = ModuleType('tools'); tools_pkg.__path__ = []
+        tools_ts = ModuleType('tools.toolsets')
+        tools_ts.enabled_mcp_server_names = lambda cfg: {'ha'}
+        schemas = ModuleType('tools.schemas')
+        # web_search's check failed and the ha server never connected
+        schemas.get_tool_definitions = lambda **_k: [{'function': {'name': n}} for n in ('web_extract', 'terminal')]
+        with patch.dict(sys.modules, {'hermes_cli': cli, 'hermes_cli.config': config, 'toolsets': toolsets,
+                                      'tools': tools_pkg, 'tools.toolsets': tools_ts, 'tools.schemas': schemas}), \
+                patch.multiple(bridge_runtime, _ensure_agent_imports=Mock(),
+                               _load_enabled_toolsets=lambda: None, _load_disabled_toolsets=lambda: None):
+            result = bridge_runtime._chat_tool_choices()
+        self.assertEqual([(t['name'], t['tools']) for t in result['toolsets']], [('terminal', 1), ('web', 1)])
+        self.assertEqual(result['mcp'], [{'name': 'ha', 'toolset': 'mcp-ha', 'tools': 0}])
+
 
 if __name__ == '__main__':
     result = unittest.main(exit=False, verbosity=0).result
