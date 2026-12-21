@@ -10,7 +10,7 @@ const WIDGET = builtInType('widget')!
 const artifact = (id: string, type: string, title: string, content: string, extra: Record<string, unknown> = {}) => ({
   id, type, title, content, data: '', feed: '', chat: 'chat-1', by: 'agent', preview: null,
   checks: checkArtifact(content, builtInType(type)!).results,
-  versions: [{ content, data: '', at: 1, by: 'agent', note: '' }], createdAt: 1, updatedAt: 2, ...extra,
+  versions: [{ content, data: '', at: 1, by: 'agent', note: '' }], comments: [] as any[], createdAt: 1, updatedAt: 2, ...extra,
 })
 
 async function open(page: Page) {
@@ -38,8 +38,18 @@ async function open(page: Page) {
       return route.fulfill({ json: { stack: type.stack, compiled: outcome.compiled, passed: outcome.passed, checks: outcome.results, data: JSON.parse(type.sample), dataError: '' } })
     }
     if (/\/seen$/.test(url.pathname)) return route.fulfill({ json: { artifact: { ...artifacts[0], preview: { ok: body.ok, error: body.error, at: 3 } } } })
+    const notes = /^\/api\/studio\/artifacts\/(a_\w+)\/notes(\/send)?$/.exec(url.pathname)
+    if (notes) {
+      const found = artifacts.find(a => a.id === notes[1])!
+      const next = notes[2]
+        ? { ...found, comments: found.comments.map((c: any) => c.status === 'new' ? { ...c, status: 'sent' } : c) }
+        : { ...found, comments: [...found.comments, { id: `c_${found.comments.length}aaaa`, x: body.x ?? 0, y: body.y ?? 0, target: body.target ?? '', text: body.text, version: 1, status: 'new', replies: [], spot: body.spot !== false, at: 4 }] }
+      artifacts = artifacts.map(a => a.id === next.id ? next : a)
+      return route.fulfill({ json: { artifact: next, note: next.comments.at(-1), sent: 1, chat: 'chat-1' } })
+    }
     if (/\/phone$/.test(url.pathname)) return route.fulfill({ json: { widget: { id: 'w_1', title: 'Water' } } })
     const one = /^\/api\/studio\/artifacts\/(a_\w+)$/.exec(url.pathname)
+    if (one && request.method() === 'GET') return route.fulfill({ json: { artifact: artifacts.find(a => a.id === one[1]) } })
     if (one && request.method() === 'PUT') {
       const found = artifacts.find(a => a.id === one[1])!
       const next = { ...found, ...body, updatedAt: found.updatedAt + 10, versions: [...found.versions, { content: body.content ?? found.content, data: '', at: 5, by: 'person', note: body.note || '' }] }
@@ -106,4 +116,48 @@ test('artifacts: types list widget, dashboard, website design and React app, and
   await page.getByTestId('artifact-type-save').click()
   await expect.poll(() => requests.find(r => r.path === '/api/studio/artifacts/types/dashboard')?.body.type).toMatchObject({ rules: 'Tables only.', checks: ['alt-text', 'no-filler', 'local-files'] })
   await page.screenshot({ path: test.info().outputPath('artifacts-types.png'), fullPage: true })
+})
+
+test('artifacts: Comment mode pins a spot in the sealed page, and the notes go to the chat that made it', async ({ page }) => {
+  const { requests, errors } = await open(page)
+  const frame = page.frameLocator('[data-testid="artifact-iframe"]')
+  await expect(page.getByTestId('artifact-draw-status')).toHaveText('Drew without errors.')
+  await page.getByTestId('artifact-comment-mode').click()
+  await expect(page.getByTestId('artifact-comment-mode')).toHaveAttribute('aria-pressed', 'true')
+  await frame.getByRole('heading', { name: 'House at a glance' }).click()
+  await expect(page.getByTestId('artifact-pin-form')).toContainText('Note on: heading "House at a glance"')
+  await page.getByTestId('artifact-pin-text').locator('textarea').fill('Make the title smaller')
+  await page.getByTestId('artifact-pin-add').click()
+  await expect.poll(() => requests.find(r => r.path.endsWith('/notes'))?.body).toMatchObject({ text: 'Make the title smaller', target: 'heading "House at a glance"' })
+  await expect(page.getByTestId('artifact-note')).toHaveCount(1)
+  await expect(page.getByTestId('artifact-note-status')).toHaveText('Not sent')
+  await expect(frame.locator('.studio-pin')).toHaveText('1')
+  await page.screenshot({ path: test.info().outputPath('artifacts-pins.png'), fullPage: true })
+  await page.getByTestId('artifact-notes-send').click()
+  await expect.poll(() => requests.some(r => r.path === '/api/studio/artifacts/a_dash000001/notes/send')).toBe(true)
+  await expect(page.getByTestId('artifact-note-status')).toHaveText('Sent, waiting')
+  await expect(page.getByTestId('artifact-notes-status')).toContainText('The chat is working on 1 note')
+  expect(errors).toEqual([])
+})
+
+test('artifacts: a widget piece gets a pin, an ask goes to the chat, and Edit by hand moves the + Cup button', async ({ page }) => {
+  const { requests } = await open(page)
+  await page.getByTestId('artifact-item').nth(1).click()
+  await page.getByTestId('artifact-comment-mode').click()
+  await page.getByTestId('artifact-widget').getByText('+ Cup').click()
+  await expect(page.getByTestId('artifact-pin-form')).toContainText('button "+ Cup" (piece 0.3.0)')
+  await page.getByTestId('artifact-pin-cancel').click()
+  await page.getByTestId('artifact-ask-text').locator('textarea').fill('Put the buttons at the top')
+  await page.getByTestId('artifact-ask-send').click()
+  await expect.poll(() => requests.filter(r => r.path.includes('/notes')).map(r => r.path.split('/').pop())).toEqual(['notes', 'send'])
+  expect(requests.find(r => r.path.endsWith('/notes'))?.body).toEqual({ text: 'Put the buttons at the top', spot: false })
+  await page.getByTestId('artifact-view-edit').click()
+  await page.getByTestId('artifact-widget').getByText('+ Cup').click()
+  await page.getByTestId('artifact-hand-edit').getByRole('button', { name: 'Move down' }).click()
+  await page.screenshot({ path: test.info().outputPath('artifacts-hand-edit.png'), fullPage: true })
+  await page.getByTestId('artifact-save-hand').click()
+  await expect.poll(() => {
+    const put = requests.find(r => r.method === 'PUT')
+    return put ? JSON.parse(put.body.content).custom.layout.children[3].children.map((c: any) => c.text) : null
+  }).toEqual(['Undo', '+ Cup'])
 })

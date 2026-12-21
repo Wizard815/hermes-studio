@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path'
 import {
   ARTIFACT_ID, ARTIFACT_LIMITS, BUILT_IN_TYPES, TYPE_ID, block, builtInType, oneLine, sanitizeType,
-  type Artifact, type ArtifactType, type ArtifactVersion,
+  COMMENT_STATUSES, type Artifact, type ArtifactComment, type ArtifactType, type ArtifactVersion,
 } from '../../../../../../shared/artifacts'
 
 /**
@@ -27,6 +27,24 @@ function cleanVersion(raw: any): ArtifactVersion | null {
   return { content: block(raw.content, ARTIFACT_LIMITS.content), data: block(raw.data, ARTIFACT_LIMITS.sample), at: Number(raw.at) || 0, by: raw.by === 'person' ? 'person' : 'agent', note: oneLine(raw.note, ARTIFACT_LIMITS.note) }
 }
 
+export function cleanComment(raw: any): ArtifactComment | null {
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !/^c_[A-Za-z0-9]{4,20}$/.test(raw.id)) return null
+  const text = block(raw.text, ARTIFACT_LIMITS.commentText).trim()
+  if (!text) return null
+  return {
+    id: raw.id,
+    x: Math.max(0, Math.min(100, Number(raw.x) || 0)),
+    y: Math.max(0, Math.min(100_000, Number(raw.y) || 0)),
+    target: oneLine(raw.target, ARTIFACT_LIMITS.target),
+    text,
+    version: Math.max(1, Math.round(Number(raw.version) || 1)),
+    status: (COMMENT_STATUSES as readonly string[]).includes(raw.status) ? raw.status : 'new',
+    replies: Array.isArray(raw.replies) ? raw.replies.slice(-ARTIFACT_LIMITS.replies).map((r: any) => ({ by: r?.by === 'agent' ? 'agent' : 'person', text: block(r?.text, ARTIFACT_LIMITS.commentText).trim(), at: Number(r?.at) || 0 })).filter((r: any) => r.text) : [],
+    spot: raw.spot !== false,
+    at: Number(raw.at) || 0,
+  }
+}
+
 function cleanArtifact(raw: any): Artifact | null {
   if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !ARTIFACT_ID.test(raw.id) || !TYPE_ID.test(String(raw.type))) return null
   return {
@@ -41,6 +59,7 @@ function cleanArtifact(raw: any): Artifact | null {
     checks: Array.isArray(raw.checks) ? raw.checks.slice(0, 20).map((c: any) => ({ id: oneLine(c?.id, 40), level: c?.level === 'must' ? 'must' : 'should', ok: !!c?.ok, detail: oneLine(c?.detail, 400) })) : [],
     preview: raw.preview && typeof raw.preview === 'object' ? { ok: !!raw.preview.ok, error: oneLine(raw.preview.error, 400), at: Number(raw.preview.at) || 0 } : null,
     versions: Array.isArray(raw.versions) ? raw.versions.map(cleanVersion).filter(Boolean).slice(-ARTIFACT_LIMITS.versions) as ArtifactVersion[] : [],
+    comments: Array.isArray(raw.comments) ? raw.comments.map(cleanComment).filter(Boolean).slice(-ARTIFACT_LIMITS.comments) as ArtifactComment[] : [],
     createdAt: Number(raw.createdAt) || 0,
     updatedAt: Number(raw.updatedAt) || 0,
   }
@@ -141,13 +160,13 @@ export class ArtifactsFile {
     return found
   }
 
-  create(userId: number, fields: Omit<Artifact, 'id' | 'versions' | 'createdAt' | 'updatedAt' | 'preview'>, note = ''): Artifact {
+  create(userId: number, fields: Omit<Artifact, 'id' | 'versions' | 'comments' | 'createdAt' | 'updatedAt' | 'preview'>, note = ''): Artifact {
     const data = this.load()
     const list = data.users[String(userId)] ??= []
     if (list.length >= ARTIFACT_LIMITS.perUser) throw new ArtifactsError(`You have ${ARTIFACT_LIMITS.perUser} artifacts. Remove some on the Artifacts page first.`, 409)
     const at = this.now()
     const artifact: Artifact = {
-      ...fields, id: `a_${randomUUID().replace(/-/g, '').slice(0, 12)}`, preview: null,
+      ...fields, id: `a_${randomUUID().replace(/-/g, '').slice(0, 12)}`, preview: null, comments: [],
       versions: [{ content: fields.content, data: fields.data, at, by: fields.by, note: oneLine(note, ARTIFACT_LIMITS.note) }],
       createdAt: at, updatedAt: at,
     }
@@ -157,7 +176,7 @@ export class ArtifactsFile {
   }
 
   /** A new version: the content and data change together and the old ones stay in versions. */
-  update(userId: number, id: string, fields: Partial<Pick<Artifact, 'title' | 'content' | 'data' | 'feed' | 'checks' | 'by'>>, note = ''): Artifact {
+  update(userId: number, id: string, fields: Partial<Pick<Artifact, 'title' | 'content' | 'data' | 'feed' | 'checks' | 'by' | 'chat'>>, note = ''): Artifact {
     const artifact = this.get(userId, id)
     const changed = (fields.content !== undefined && fields.content !== artifact.content) || (fields.data !== undefined && fields.data !== artifact.data)
     Object.assign(artifact, Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined)))
@@ -166,6 +185,14 @@ export class ArtifactsFile {
       artifact.preview = null
       artifact.versions = [...artifact.versions, { content: artifact.content, data: artifact.data, at: artifact.updatedAt, by: artifact.by, note: oneLine(note, ARTIFACT_LIMITS.note) }].slice(-ARTIFACT_LIMITS.versions)
     }
+    this.save()
+    return artifact
+  }
+
+  /** Changes the artifact's notes; `change` gets the list and returns the new one. Not a new version. */
+  setComments(userId: number, id: string, change: (comments: ArtifactComment[]) => ArtifactComment[]): Artifact {
+    const artifact = this.get(userId, id)
+    artifact.comments = change(artifact.comments.map(c => ({ ...c, replies: [...c.replies] }))).slice(-ARTIFACT_LIMITS.comments)
     this.save()
     return artifact
   }

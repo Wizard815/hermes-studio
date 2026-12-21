@@ -9,6 +9,10 @@ import {
 } from '@/api/studio/artifacts'
 import { ARTIFACT_STACKS, checkInfo, DEFAULT_TYPE, parseJson, shouldChecks, TYPE_ID, type Artifact, type ArtifactType } from '../../../../shared/artifacts'
 import ArtifactFrame from '@/components/hermes/studio-artifacts/ArtifactFrame.vue'
+import ArtifactNotes from '@/components/hermes/studio-artifacts/ArtifactNotes.vue'
+import WidgetLayoutEditor from '@/components/hermes/settings/WidgetLayoutEditor.vue'
+import type { PinClick, PinDot } from '../../../../shared/artifact-preview'
+import type { CustomLayout } from '../../../../shared/widget-layout'
 
 /**
  * Sidebar → Artifacts (docs/artifacts.md): what your chats made (widgets,
@@ -61,7 +65,10 @@ const when = (at: number) => at ? new Date(at).toLocaleString() : ''
 
 const artifact = computed(() => artifacts.value.find(a => a.id === selected.value) ?? null)
 const artifactType = computed(() => artifact.value ? types.value.find(type => type.id === artifact.value!.type) ?? null : null)
-const view = ref<'preview' | 'code' | 'data' | 'versions'>('preview')
+const view = ref<'preview' | 'edit' | 'code' | 'data' | 'versions'>('preview')
+const views = computed(() => artifactType.value?.stack === 'widget'
+  ? (['preview', 'edit', 'code', 'data', 'versions'] as const)
+  : (['preview', 'code', 'data', 'versions'] as const))
 const width = ref<0 | 390 | 768>(0)
 const preview = ref<ArtifactPreview | null>(null)
 const previewError = ref('')
@@ -85,6 +92,57 @@ async function loadPreview() {
   } catch (error) {
     previewError.value = error instanceof Error ? error.message : t('artifacts.actionFailed')
   }
+}
+
+// --- Notes: Comment mode pins a spot; the notes panel sends them to the chat ------------
+
+const pinMode = ref(false)
+const pending = ref<PinClick | null>(null)
+const pins = computed<PinDot[]>(() => (artifact.value?.comments ?? [])
+  .map((note, i) => ({ note, n: i + 1 }))
+  .filter(({ note }) => note.spot)
+  .map(({ note, n }) => ({ n, x: note.x, y: note.y, done: note.status === 'done' })))
+function onPin(click: PinClick) { pending.value = click }
+function onNotes(next: Artifact) {
+  const before = artifacts.value.find(a => a.id === next.id)
+  artifacts.value = artifacts.value.map(a => a.id === next.id ? next : a)
+  if (before && before.versions.length !== next.versions.length) toast.success(t('artifacts.notes.newVersion', { n: next.versions.length }))
+}
+watch(selected, () => { pending.value = null; pinMode.value = false; handLayout.value = null })
+watch(pinMode, on => { if (!on) pending.value = null })
+const undo = () => artifact.value && artifact.value.versions.length > 1 && bringBack(artifact.value.versions.length - 2)
+
+// --- Edit by hand (widgets): the Studio Own layout editor on this artifact's layout -----
+
+const handLayout = ref<CustomLayout | null>(null)
+const picked = ref('0')
+const handDraft = computed(() => {
+  if (!preview.value?.compiled || preview.value.stack !== 'widget') return null
+  try { return JSON.parse(preview.value.compiled) as Record<string, unknown> & { custom?: CustomLayout } } catch { return null }
+})
+watch([view, handDraft], ([next]) => {
+  if (next === 'edit' && handDraft.value?.custom && !handLayout.value) { handLayout.value = JSON.parse(JSON.stringify(handDraft.value.custom)); picked.value = '0' }
+  if (next !== 'preview') pinMode.value = false
+})
+/** The sketch while you edit: your layout, not saved yet. */
+const handPreview = computed<ArtifactPreview | null>(() => preview.value && handLayout.value && handDraft.value
+  ? { ...preview.value, compiled: JSON.stringify({ ...handDraft.value, custom: handLayout.value }) }
+  : null)
+const handChanged = computed(() => !!handLayout.value && JSON.stringify(handLayout.value) !== JSON.stringify(handDraft.value?.custom))
+
+async function saveHand() {
+  if (!artifact.value || !handLayout.value || busy.value) return
+  let base: Record<string, unknown> = {}
+  try { base = JSON.parse(artifact.value.content) } catch { base = { ...(handDraft.value || {}) } }
+  busy.value = true
+  try {
+    replace((await updateArtifact(artifact.value.id, { content: JSON.stringify({ ...base, custom: handLayout.value }, null, 2), note: draft.value.note || t('artifacts.edit.note') })).artifact)
+    handLayout.value = null
+    view.value = 'preview'
+    toast.success(t('artifacts.saved'))
+  } catch (error) {
+    toast.error(error instanceof Error ? error.message : t('artifacts.actionFailed'))
+  } finally { busy.value = false }
 }
 
 watch(artifact, (next, before) => {
@@ -310,18 +368,56 @@ async function tryType() {
         </ul>
 
         <div class="artifacts-tabs" role="group" :aria-label="t('artifacts.show')">
-          <button v-for="item in (['preview', 'code', 'data', 'versions'] as const)" :key="item" type="button" class="artifacts-chip" :aria-pressed="view === item" :data-testid="`artifact-view-${item}`" @click="view = item">{{ t(`artifacts.views.${item}`) }}</button>
+          <button v-for="item in views" :key="item" type="button" class="artifacts-chip" :aria-pressed="view === item" :data-testid="`artifact-view-${item}`" @click="view = item">{{ t(`artifacts.views.${item}`) }}</button>
+          <span class="artifacts-gap" />
+          <button
+            v-if="view === 'preview'"
+            type="button"
+            class="artifacts-chip artifacts-chip--comment"
+            :aria-pressed="pinMode"
+            data-testid="artifact-comment-mode"
+            @click="pinMode = !pinMode"
+          >{{ pinMode ? t('artifacts.notes.commentOn') : t('artifacts.notes.comment') }}</button>
           <template v-if="view === 'preview' && artifactType?.stack === 'react'">
-            <span class="artifacts-gap" />
             <button v-for="w in ([390, 768, 0] as const)" :key="w" type="button" class="artifacts-chip" :aria-pressed="width === w" @click="width = w">{{ t(`artifacts.widths.w${w}`) }}</button>
           </template>
         </div>
 
-        <template v-if="view === 'preview'">
-          <p v-if="previewError" class="artifacts-muted" role="alert">{{ previewError }}</p>
-          <p v-if="preview?.dataError" class="artifacts-muted" role="status">{{ preview.dataError }}</p>
-          <ArtifactFrame v-if="preview" :key="`${artifact.id}-${artifact.updatedAt}`" :preview="preview" :title="artifact.title" :width="width || undefined" @drawn="drawn" />
-        </template>
+        <div v-if="view === 'preview'" class="artifacts-work">
+          <div class="artifacts-work__preview">
+            <p class="artifacts-muted" role="status" aria-live="polite">{{ pinMode ? t('artifacts.notes.pinHint') : t('artifacts.notes.commentHint') }}</p>
+            <p v-if="previewError" class="artifacts-muted" role="alert">{{ previewError }}</p>
+            <p v-if="preview?.dataError" class="artifacts-muted" role="status">{{ preview.dataError }}</p>
+            <ArtifactFrame
+              v-if="preview"
+              :key="`${artifact.id}-${artifact.updatedAt}`"
+              :preview="preview"
+              :title="artifact.title"
+              :width="width || undefined"
+              :pin-mode="pinMode"
+              :pins="pins"
+              @drawn="drawn"
+              @pin="onPin"
+            />
+          </div>
+          <ArtifactNotes class="artifacts-work__notes" :artifact="artifact" :pending="pending" @changed="onNotes" @cancel-pin="pending = null" @undo="undo" />
+        </div>
+
+        <div v-else-if="view === 'edit'" class="artifacts-work artifacts-work--edit">
+          <div class="artifacts-work__preview">
+            <p class="artifacts-muted">{{ t('artifacts.edit.hint') }}</p>
+            <ArtifactFrame v-if="handPreview" :preview="handPreview" :title="artifact.title" pickable :selected="picked" @select="id => picked = id" />
+            <p v-else class="artifacts-muted" role="status">{{ t('artifacts.edit.cannot') }}</p>
+          </div>
+          <div v-if="handLayout" class="artifacts-work__notes" data-testid="artifact-hand-edit">
+            <WidgetLayoutEditor v-model="handLayout" v-model:selected="picked" :feeds="feeds" />
+            <div class="artifacts-save">
+              <NInput v-model:value="draft.note" size="small" :placeholder="t('artifacts.notePlaceholder')" :aria-label="t('artifacts.note')" />
+              <NButton type="primary" size="small" :loading="busy" :disabled="!handChanged" data-testid="artifact-save-hand" @click="saveHand">{{ t('artifacts.saveVersion') }}</NButton>
+              <NButton size="small" :disabled="!handChanged" @click="handLayout = JSON.parse(JSON.stringify(handDraft?.custom))">{{ t('artifacts.edit.discard') }}</NButton>
+            </div>
+          </div>
+        </div>
 
         <template v-else-if="view === 'code'">
           <label class="artifacts-field artifacts-grow">
@@ -508,6 +604,36 @@ async function tryType() {
     outline: 2px solid var(--accent-primary);
     outline-offset: 2px;
   }
+}
+
+.artifacts-work {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+  gap: 14px;
+  align-items: start;
+  min-height: 0;
+
+  @media (max-width: 1100px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.artifacts-work--edit {
+  grid-template-columns: minmax(0, 340px) minmax(0, 1fr);
+}
+
+.artifacts-work__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.artifacts-work__notes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
 }
 
 .artifacts-list__item {

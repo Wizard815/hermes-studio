@@ -12,18 +12,22 @@ import { ArtifactsService } from '../../packages/server/src/modules/studio/servi
 const dirs: string[] = []
 afterEach(async () => { await Promise.all(dirs.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
 
-async function setup(opts: { feeds?: string[]; feed?: (name: string) => Promise<unknown> } = {}) {
+async function setup(opts: { feeds?: string[]; feed?: (name: string) => Promise<unknown>; busy?: boolean; mine?: string[] } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'artifacts-'))
   dirs.push(dir)
   const path = join(dir, 'artifacts.json')
   const phone: Array<{ userId: number; draft: any }> = []
+  const sent: Array<{ chat: string; text: string; display: string }> = []
   const service = new ArtifactsService({
+    sendToChat: async ({ chat, text, display }) => { sent.push({ chat, text, display }) },
+    chatBusy: () => !!opts.busy,
+    ownsChat: chat => (opts.mine ?? []).includes(chat),
     file: new ArtifactsFile(path),
     feeds: () => opts.feeds ?? [],
     feed: opts.feed,
     addWidget: (userId, draft) => { phone.push({ userId, draft }); return { id: 'w_123456', title: String((draft as any).title) } },
   })
-  return { service, path, phone }
+  return { service, path, phone, sent }
 }
 
 const type = (id: string) => builtInType(id)!
@@ -205,7 +209,7 @@ describe('Artifacts: the sealed preview page', () => {
     expect(PREVIEW_CSP).toContain("connect-src 'none'")
     expect(PREVIEW_CSP).toContain("default-src 'none'")
     const doc = previewDocument('exports.default = function App() { return "</script><script>alert(1)</script>" }', { x: '</script>' }, runtime, 'n1')
-    expect(doc.match(/<\/script>/gi)).toHaveLength(3)
+    expect(doc.match(/<\/script>/gi)).toHaveLength(4)
     expect(scriptSafe('a</SCRIPT>b')).toBe('a<\\/SCRIPT>b')
   })
 
@@ -232,5 +236,125 @@ describe('Artifacts: widget bindings the check mends are fine', () => {
   it('an HA entity without ha. is not an unknown name', () => {
     const content = JSON.stringify({ custom: { layout: { type: 'column', children: [{ type: 'text', text: 'Out {{sensor.outside.state}}' }] } } })
     expect(checkArtifact(content, builtInType('widget')!).results.find(r => r.id === 'widget-bindings')?.ok).toBe(true)
+  })
+})
+
+describe('Artifacts: notes (pins and asks) the person sends to the chat', () => {
+  const app = 'export default function App() { return <button>+ Cup</button> }'
+
+  it('sends every new note to the chat that made it in one message, with where each points, and marks them Sent', async () => {
+    const { service, sent } = await setup()
+    const { id } = await service.run('create', { title: 'Water', content: app }, 7, 'chat-1')
+    const { note: pin } = service.addNote(7, id, { x: 40.2, y: 120, target: 'button "+ Cup"', text: 'Make this bigger' })
+    service.addNote(7, id, { spot: false, text: 'Use green for done' })
+    expect(service.get(7, id).comments.map(c => c.status)).toEqual(['new', 'new'])
+    const out = await service.sendNotes(7, id, {}, { id: 7 })
+    expect(out.sent).toBe(2)
+    expect(sent).toHaveLength(1)
+    expect(sent[0].chat).toBe('chat-1')
+    expect(sent[0].display).toBe('📌 2 notes on "Water"')
+    expect(sent[0].text).toContain(`[${pin.id}] On button "+ Cup" (40% across, 120 px down): Make this bigger`)
+    expect(sent[0].text).toContain('On the whole artifact: Use green for done')
+    expect(sent[0].text).toContain('action "answer"')
+    expect(service.get(7, id).comments.map(c => c.status)).toEqual(['sent', 'sent'])
+    await expect(service.sendNotes(7, id, {}, { id: 7 })).rejects.toThrow(/no new notes/)
+  })
+
+  it('a page-made artifact needs a chat you own; a busy chat waits; empty notes are refused', async () => {
+    const { service, sent } = await setup({ mine: ['mine-1'] })
+    const { artifact } = service.create(7, { content: app }, 'person', '')
+    await expect(Promise.resolve().then(() => service.addNote(7, artifact.id, { text: '  ' }))).rejects.toThrow(/Write the note/)
+    service.addNote(7, artifact.id, { x: 10, y: 10, text: 'Bigger' })
+    await expect(service.sendNotes(7, artifact.id, {}, { id: 7 })).rejects.toThrow(/Pick a chat/)
+    await expect(service.sendNotes(7, artifact.id, { chat: 'someone-else' }, { id: 7 })).rejects.toThrow(/not yours/)
+    expect(sent).toEqual([])
+    const out = await service.sendNotes(7, artifact.id, { chat: 'mine-1' }, { id: 7 })
+    expect(out.chat).toBe('mine-1')
+    expect(service.get(7, artifact.id).chat).toBe('mine-1')
+
+    const busy = await setup({ busy: true })
+    const made = await busy.service.run('create', { content: app }, 7, 'chat-1')
+    busy.service.addNote(7, made.id, { x: 1, y: 1, text: 'Bigger' })
+    await expect(busy.service.sendNotes(7, made.id, {}, { id: 7 })).rejects.toMatchObject({ status: 409 })
+    expect(busy.service.get(7, made.id).comments[0].status).toBe('new')
+  })
+
+  it('the chat reads open notes and answers each; the person replies and it opens again; Done closes it', async () => {
+    const { service } = await setup()
+    const { id } = await service.run('create', { type: 'widget', content: builtInType('widget')!.starter }, 7, 'chat-1')
+    const { note } = service.addNote(7, id, { x: 50, y: 20, target: 'button "+ Cup" (piece 0.1)', text: 'Move it to the bottom' })
+    await service.sendNotes(7, id, {}, { id: 7 })
+    const got = await service.run('get', { id }, 7, 'chat-1')
+    expect(got.notes).toEqual([expect.objectContaining({ comment: note.id, on: 'button "+ Cup" (piece 0.1) (50% across, 20% down)', status: 'sent' })])
+    expect((await service.run('notes', { id }, 7, 'chat-1')).notes).toHaveLength(1)
+    await expect(service.run('answer', { id, text: 'Done' }, 7, 'chat-1')).rejects.toThrow(/comment/)
+    const answered = await service.run('answer', { id, comment: note.id, text: 'Moved it last. Bigger too?' }, 7, 'chat-1')
+    expect(answered).toEqual({ ok: true, open: 0 })
+    let saved = service.get(7, id).comments[0]
+    expect(saved.status).toBe('answered')
+    expect(saved.replies).toEqual([expect.objectContaining({ by: 'agent', text: 'Moved it last. Bigger too?' })])
+    service.replyNote(7, id, note.id, 'Yes, bigger')
+    saved = service.get(7, id).comments[0]
+    expect(saved.status).toBe('new')
+    expect(saved.replies.map(r => r.by)).toEqual(['agent', 'person'])
+    service.markNote(7, id, note.id, true)
+    expect(service.get(7, id).comments[0].status).toBe('done')
+    expect((await service.run('notes', { id }, 7, 'chat-1')).notes).toEqual([])
+    service.removeNote(7, id, note.id)
+    expect(service.get(7, id).comments).toEqual([])
+  })
+
+  it('notes stay with the person and survive a reload of the file', async () => {
+    const { service, path } = await setup()
+    const { id } = await service.run('create', { content: app }, 7, 'chat-1')
+    service.addNote(7, id, { x: 5, y: 9, target: 'x'.repeat(500), text: 'Hi' })
+    expect(() => service.addNote(8, id, { text: 'not mine' })).toThrow(/no artifact/)
+    const again = new ArtifactsService({ file: new ArtifactsFile(path) })
+    const kept = again.get(7, id).comments[0]
+    expect(kept.target.length).toBe(200)
+    expect(kept.spot).toBe(true)
+  })
+})
+
+describe('Artifacts: pin mode inside the sealed frame', () => {
+  function frame() {
+    const outcome = checkArtifact('export default function App() { return null }', type('react'))
+    const doc = previewDocument(outcome.compiled, {}, { react: 'var React = { Component: function () {}, createElement: function () { return {} } };', reactDom: 'var ReactDOM = { createRoot: function () { return { render: function () {} } } };' }, 'n3')
+    const pins = [...doc.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1])[0]
+    const listeners: Record<string, Array<(e: any) => void>> = {}
+    const posted: any[] = []
+    const parent = { postMessage: (m: unknown) => posted.push(m) }
+    const el = (tag: string, text: string, attrs: Record<string, string> = {}) => ({
+      nodeType: 1, tagName: tag.toUpperCase(), textContent: text, getAttribute: (k: string) => attrs[k] ?? null, closest: () => null, contains: () => false,
+    })
+    const layer = { textContent: '', appendChild: () => {}, setAttribute: () => {} }
+    const sandbox = {
+      parent,
+      window: { addEventListener: (name: string, f: (e: any) => void) => { (listeners[name] ??= []).push(f) } },
+      document: {
+        documentElement: { scrollWidth: 400, classList: { toggle: () => {} } },
+        body: { appendChild: () => {} },
+        createElement: () => ({ ...layer, style: {}, className: '' }),
+      },
+    }
+    runInNewContext(pins, sandbox)
+    const fire = (name: string, e: any) => (listeners[name] ?? []).forEach(f => f(e))
+    return { fire, posted, parent, el }
+  }
+
+  it('reports a click only in pin mode, only for its own nonce, and stops the artifact seeing it', () => {
+    const { fire, posted, parent, el } = frame()
+    let stopped = 0
+    const click = (target: any) => ({ type: 'click', target, pageX: 100, pageY: 60, preventDefault: () => {}, stopImmediatePropagation: () => { stopped++ } })
+    fire('click', click(el('button', '+ Cup')))
+    expect(posted).toEqual([])
+    fire('message', { source: {}, data: { type: 'studio-artifact-pins', nonce: 'n3', mode: true } })
+    fire('message', { source: parent, data: { type: 'studio-artifact-pins', nonce: 'wrong', mode: true } })
+    fire('click', click(el('button', '+ Cup')))
+    expect(posted).toEqual([])
+    fire('message', { source: parent, data: { type: 'studio-artifact-pins', nonce: 'n3', mode: true, pins: [{ n: 1, x: 10, y: 10 }] } })
+    fire('click', click(el('button', '  +   Cup ', { 'aria-label': 'Add a cup' })))
+    expect(stopped).toBe(1)
+    expect(posted).toEqual([{ type: 'studio-artifact-preview', kind: 'pin', nonce: 'n3', x: 25, y: 60, target: 'button "Add a cup"' }])
   })
 })

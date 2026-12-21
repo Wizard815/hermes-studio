@@ -36,7 +36,8 @@ const en = {
     "preview": "Preview",
     "code": "Code",
     "data": "Data",
-    "versions": "Versions"
+    "versions": "Versions",
+    "edit": "Edit by hand"
   },
   "widths": {
     "w390": "Phone",
@@ -92,7 +93,56 @@ const en = {
   "widgetSketch": "A sketch with sample data: counters are half way to their goal, and bindings the Data tab has are filled in.",
   "allPassed": "All {n} checks passed",
   "showChecks": "Show checks",
-  "hideChecks": "Hide checks"
+  "hideChecks": "Hide checks",
+  "notes": {
+    "title": "Notes",
+    "comment": "Comment",
+    "commentOn": "Commenting: click a spot",
+    "commentHint": "Turn on Comment, then click any spot or piece to leave a note on it. Or ask for a change on the right.",
+    "pinHint": "Click the spot or piece you want changed. Turn Comment off to use the artifact again.",
+    "noteOn": "Note on: {target}",
+    "spot": "this spot",
+    "whole": "The whole artifact",
+    "notePlaceholder": "What should change here?",
+    "add": "Add note",
+    "cancel": "Cancel",
+    "ask": "Ask for a change",
+    "askPlaceholder": "Make the numbers bigger, put the button at the bottom…",
+    "askSend": "Send to chat",
+    "none": "No notes yet.",
+    "status": {
+      "new": "Not sent",
+      "sent": "Sent, waiting",
+      "answered": "Answered",
+      "done": "Done"
+    },
+    "you": "You",
+    "chat": "Chat",
+    "reply": "Reply",
+    "replyPlaceholder": "Answer the chat…",
+    "replySend": "Add reply",
+    "done": "Mark done",
+    "reopen": "Open again",
+    "remove": "Remove",
+    "removeLabel": "Remove note {n}",
+    "send": "Send {n} note to the chat | Send {n} notes to the chat",
+    "sent": "Sent to the chat. Its answers show on each note.",
+    "pickChat": "Chat to send to",
+    "pickHint": "This was made on this page, so no chat made it. Pick one of your chats.",
+    "noChat": "Pick a chat to send the notes to first.",
+    "undo": "Undo the last change",
+    "waiting": "The chat is working on {n} note… | The chat is working on {n} notes…",
+    "answered": "The chat answered.",
+    "pinN": "Note {n}",
+    "added": "Note added. Send it when you are ready.",
+    "newVersion": "The chat made version {n}."
+  },
+  "edit": {
+    "hint": "Click a piece in the sketch or the outline, then change it. The ↑ and ↓ buttons move it.",
+    "cannot": "This widget fails a check it must pass, so it can't be edited by hand. Fix it in Code or ask the chat.",
+    "note": "Edited by hand",
+    "discard": "Undo my edits"
+  }
 }
 
 type Entry = typeof en
@@ -136,7 +186,8 @@ const entries: Record<string, Entry> = {
       "preview": "预览",
       "code": "代码",
       "data": "数据",
-      "versions": "版本"
+      "versions": "版本",
+      "edit": "手动编辑"
     },
     "widths": {
       "w390": "手机",
@@ -192,7 +243,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "带示例数据的草图：计数器显示到目标的一半，数据页里有的绑定会被填上。",
     "allPassed": "{n} 项检查全部通过",
     "showChecks": "显示检查",
-    "hideChecks": "隐藏检查"
+    "hideChecks": "隐藏检查",
+    "notes": {
+      "title": "备注",
+      "comment": "评论",
+      "commentOn": "评论中：点击一个位置",
+      "commentHint": "打开评论，然后点击任意位置或部件留下备注。也可以在右边提出修改。",
+      "pinHint": "点击要修改的位置或部件。关闭评论后可再次使用该作品。",
+      "noteOn": "备注位置：{target}",
+      "spot": "这个位置",
+      "whole": "整个作品",
+      "notePlaceholder": "这里要改什么？",
+      "add": "添加备注",
+      "cancel": "取消",
+      "ask": "提出修改",
+      "askPlaceholder": "数字大一些，按钮放到底部…",
+      "askSend": "发送到对话",
+      "none": "还没有备注。",
+      "status": {
+        "new": "未发送",
+        "sent": "已发送，等待中",
+        "answered": "已回复",
+        "done": "已完成"
+      },
+      "you": "你",
+      "chat": "对话",
+      "reply": "回复",
+      "replyPlaceholder": "回复对话…",
+      "replySend": "添加回复",
+      "done": "标为完成",
+      "reopen": "重新打开",
+      "remove": "移除",
+      "removeLabel": "移除备注 {n}",
+      "send": "发送 {n} 条备注到对话 | 发送 {n} 条备注到对话",
+      "sent": "已发送到对话。它的回复会显示在每条备注上。",
+      "pickChat": "发送到的对话",
+      "pickHint": "这是在本页面做的，没有对话做它。请选一个你的对话。",
+      "noChat": "请先选一个对话来接收备注。",
+      "undo": "撤销上次修改",
+      "waiting": "对话正在处理 {n} 条备注… | 对话正在处理 {n} 条备注…",
+      "answered": "对话已回复。",
+      "pinN": "备注 {n}",
+      "added": "备注已添加。准备好后发送。",
+      "newVersion": "对话做了第 {n} 版。"
+    },
+    "edit": {
+      "hint": "在草图或大纲中点击一个部件，然后修改。↑ 和 ↓ 可移动它。",
+      "cannot": "这个小部件没有通过必过检查，不能手动编辑。请在代码中修复或询问对话。",
+      "note": "手动编辑",
+      "discard": "撤销我的编辑"
+    }
   },
   "zh-TW": {
     "nav": "作品",
@@ -231,7 +331,8 @@ const entries: Record<string, Entry> = {
       "preview": "預覽",
       "code": "程式碼",
       "data": "資料",
-      "versions": "版本"
+      "versions": "版本",
+      "edit": "手動編輯"
     },
     "widths": {
       "w390": "手機",
@@ -287,7 +388,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "帶範例資料的草圖：計數器顯示到目標的一半，資料頁裡有的綁定會被填上。",
     "allPassed": "{n} 項檢查全部通過",
     "showChecks": "顯示檢查",
-    "hideChecks": "隱藏檢查"
+    "hideChecks": "隱藏檢查",
+    "notes": {
+      "title": "備註",
+      "comment": "評論",
+      "commentOn": "評論中：點擊一個位置",
+      "commentHint": "打開評論，然後點擊任意位置或部件留下備註。也可以在右邊提出修改。",
+      "pinHint": "點擊要修改的位置或部件。關閉評論後可再次使用該作品。",
+      "noteOn": "備註位置：{target}",
+      "spot": "這個位置",
+      "whole": "整個作品",
+      "notePlaceholder": "這裡要改什麼？",
+      "add": "新增備註",
+      "cancel": "取消",
+      "ask": "提出修改",
+      "askPlaceholder": "數字大一些，按鈕放到底部…",
+      "askSend": "傳送到對話",
+      "none": "還沒有備註。",
+      "status": {
+        "new": "未傳送",
+        "sent": "已傳送，等待中",
+        "answered": "已回覆",
+        "done": "已完成"
+      },
+      "you": "你",
+      "chat": "對話",
+      "reply": "回覆",
+      "replyPlaceholder": "回覆對話…",
+      "replySend": "新增回覆",
+      "done": "標為完成",
+      "reopen": "重新打開",
+      "remove": "移除",
+      "removeLabel": "移除備註 {n}",
+      "send": "傳送 {n} 則備註到對話 | 傳送 {n} 則備註到對話",
+      "sent": "已傳送到對話。它的回覆會顯示在每則備註上。",
+      "pickChat": "傳送到的對話",
+      "pickHint": "這是在本頁面做的，沒有對話做它。請選一個你的對話。",
+      "noChat": "請先選一個對話來接收備註。",
+      "undo": "復原上次修改",
+      "waiting": "對話正在處理 {n} 則備註… | 對話正在處理 {n} 則備註…",
+      "answered": "對話已回覆。",
+      "pinN": "備註 {n}",
+      "added": "備註已新增。準備好後傳送。",
+      "newVersion": "對話做了第 {n} 版。"
+    },
+    "edit": {
+      "hint": "在草圖或大綱中點擊一個部件，然後修改。↑ 和 ↓ 可移動它。",
+      "cannot": "這個小工具沒有通過必過檢查，不能手動編輯。請在程式碼中修復或詢問對話。",
+      "note": "手動編輯",
+      "discard": "復原我的編輯"
+    }
   },
   "ja": {
     "nav": "アーティファクト",
@@ -326,7 +476,8 @@ const entries: Record<string, Entry> = {
       "preview": "プレビュー",
       "code": "コード",
       "data": "データ",
-      "versions": "版"
+      "versions": "版",
+      "edit": "手で編集"
     },
     "widths": {
       "w390": "スマホ",
@@ -382,7 +533,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "サンプルデータ入りの下書き：カウンターは目標の半分、データタブにあるバインディングは埋めて表示します。",
     "allPassed": "{n} 件のチェックすべてに合格",
     "showChecks": "チェックを表示",
-    "hideChecks": "チェックを隠す"
+    "hideChecks": "チェックを隠す",
+    "notes": {
+      "title": "メモ",
+      "comment": "コメント",
+      "commentOn": "コメント中: 場所をクリック",
+      "commentHint": "コメントをオンにして、場所や部品をクリックするとメモを残せます。右側で変更を頼むこともできます。",
+      "pinHint": "変えたい場所や部品をクリックします。もう一度使うにはコメントをオフにします。",
+      "noteOn": "メモの場所: {target}",
+      "spot": "この場所",
+      "whole": "アーティファクト全体",
+      "notePlaceholder": "ここで何を変えますか？",
+      "add": "メモを追加",
+      "cancel": "キャンセル",
+      "ask": "変更を頼む",
+      "askPlaceholder": "数字を大きく、ボタンを下に…",
+      "askSend": "チャットに送る",
+      "none": "まだメモはありません。",
+      "status": {
+        "new": "未送信",
+        "sent": "送信済み、待機中",
+        "answered": "回答あり",
+        "done": "完了"
+      },
+      "you": "あなた",
+      "chat": "チャット",
+      "reply": "返信",
+      "replyPlaceholder": "チャットに返信…",
+      "replySend": "返信を追加",
+      "done": "完了にする",
+      "reopen": "もう一度開く",
+      "remove": "削除",
+      "removeLabel": "メモ {n} を削除",
+      "send": "メモ {n} 件をチャットに送る | メモ {n} 件をチャットに送る",
+      "sent": "チャットに送りました。回答は各メモに表示されます。",
+      "pickChat": "送り先のチャット",
+      "pickHint": "このページで作ったので、作ったチャットはありません。自分のチャットを選んでください。",
+      "noChat": "先にメモの送り先チャットを選んでください。",
+      "undo": "最後の変更を元に戻す",
+      "waiting": "チャットがメモ {n} 件に取り組んでいます… | チャットがメモ {n} 件に取り組んでいます…",
+      "answered": "チャットが回答しました。",
+      "pinN": "メモ {n}",
+      "added": "メモを追加しました。準備ができたら送ってください。",
+      "newVersion": "チャットがバージョン {n} を作りました。"
+    },
+    "edit": {
+      "hint": "スケッチかアウトラインで部品をクリックして変更します。↑ と ↓ で移動します。",
+      "cannot": "このウィジェットは必須チェックに通らないため手で編集できません。コードで直すかチャットに頼んでください。",
+      "note": "手で編集",
+      "discard": "自分の編集を取り消す"
+    }
   },
   "ko": {
     "nav": "아티팩트",
@@ -421,7 +621,8 @@ const entries: Record<string, Entry> = {
       "preview": "미리보기",
       "code": "코드",
       "data": "데이터",
-      "versions": "버전"
+      "versions": "버전",
+      "edit": "직접 편집"
     },
     "widths": {
       "w390": "휴대폰",
@@ -477,7 +678,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "샘플 데이터로 그린 스케치: 카운터는 목표의 절반, 데이터 탭에 있는 바인딩은 채워서 보여 줍니다.",
     "allPassed": "검사 {n}개 모두 통과",
     "showChecks": "검사 보기",
-    "hideChecks": "검사 숨기기"
+    "hideChecks": "검사 숨기기",
+    "notes": {
+      "title": "메모",
+      "comment": "댓글",
+      "commentOn": "댓글 중: 위치를 클릭",
+      "commentHint": "댓글을 켜고 아무 위치나 부분을 클릭해 메모를 남기세요. 또는 오른쪽에서 변경을 요청하세요.",
+      "pinHint": "바꿀 위치나 부분을 클릭하세요. 다시 사용하려면 댓글을 끄세요.",
+      "noteOn": "메모 위치: {target}",
+      "spot": "이 위치",
+      "whole": "아티팩트 전체",
+      "notePlaceholder": "여기서 무엇을 바꿀까요?",
+      "add": "메모 추가",
+      "cancel": "취소",
+      "ask": "변경 요청",
+      "askPlaceholder": "숫자를 크게, 버튼은 아래로…",
+      "askSend": "채팅으로 보내기",
+      "none": "아직 메모가 없습니다.",
+      "status": {
+        "new": "보내지 않음",
+        "sent": "보냄, 기다리는 중",
+        "answered": "답변됨",
+        "done": "완료"
+      },
+      "you": "나",
+      "chat": "채팅",
+      "reply": "답장",
+      "replyPlaceholder": "채팅에 답장…",
+      "replySend": "답장 추가",
+      "done": "완료로 표시",
+      "reopen": "다시 열기",
+      "remove": "삭제",
+      "removeLabel": "메모 {n} 삭제",
+      "send": "메모 {n}개를 채팅으로 보내기 | 메모 {n}개를 채팅으로 보내기",
+      "sent": "채팅으로 보냈습니다. 답변은 각 메모에 표시됩니다.",
+      "pickChat": "보낼 채팅",
+      "pickHint": "이 페이지에서 만들어서 만든 채팅이 없습니다. 내 채팅 하나를 고르세요.",
+      "noChat": "먼저 메모를 받을 채팅을 고르세요.",
+      "undo": "마지막 변경 되돌리기",
+      "waiting": "채팅이 메모 {n}개를 작업 중… | 채팅이 메모 {n}개를 작업 중…",
+      "answered": "채팅이 답했습니다.",
+      "pinN": "메모 {n}",
+      "added": "메모를 추가했습니다. 준비되면 보내세요.",
+      "newVersion": "채팅이 버전 {n}을 만들었습니다."
+    },
+    "edit": {
+      "hint": "스케치나 개요에서 부분을 클릭해 바꾸세요. ↑ 와 ↓ 로 옮깁니다.",
+      "cannot": "이 위젯은 필수 검사를 통과하지 못해 직접 편집할 수 없습니다. 코드에서 고치거나 채팅에 요청하세요.",
+      "note": "직접 편집",
+      "discard": "내 편집 취소"
+    }
   },
   "de": {
     "nav": "Artefakte",
@@ -516,7 +766,8 @@ const entries: Record<string, Entry> = {
       "preview": "Vorschau",
       "code": "Code",
       "data": "Daten",
-      "versions": "Versionen"
+      "versions": "Versionen",
+      "edit": "Von Hand bearbeiten"
     },
     "widths": {
       "w390": "Handy",
@@ -572,7 +823,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "Eine Skizze mit Beispieldaten: Zähler stehen auf halbem Weg zum Ziel, Bindungen aus dem Daten-Tab sind ausgefüllt.",
     "allPassed": "Alle {n} Prüfungen bestanden",
     "showChecks": "Prüfungen zeigen",
-    "hideChecks": "Prüfungen ausblenden"
+    "hideChecks": "Prüfungen ausblenden",
+    "notes": {
+      "title": "Notizen",
+      "comment": "Kommentieren",
+      "commentOn": "Kommentieren: Stelle anklicken",
+      "commentHint": "Schalte Kommentieren ein und klicke auf eine Stelle oder ein Teil, um eine Notiz daran zu hängen. Oder bitte rechts um eine Änderung.",
+      "pinHint": "Klicke auf die Stelle oder das Teil, das sich ändern soll. Schalte Kommentieren aus, um das Artefakt wieder zu benutzen.",
+      "noteOn": "Notiz zu: {target}",
+      "spot": "dieser Stelle",
+      "whole": "Das ganze Artefakt",
+      "notePlaceholder": "Was soll sich hier ändern?",
+      "add": "Notiz hinzufügen",
+      "cancel": "Abbrechen",
+      "ask": "Um eine Änderung bitten",
+      "askPlaceholder": "Zahlen größer, Knopf nach unten…",
+      "askSend": "An den Chat senden",
+      "none": "Noch keine Notizen.",
+      "status": {
+        "new": "Nicht gesendet",
+        "sent": "Gesendet, wartet",
+        "answered": "Beantwortet",
+        "done": "Erledigt"
+      },
+      "you": "Du",
+      "chat": "Chat",
+      "reply": "Antworten",
+      "replyPlaceholder": "Dem Chat antworten…",
+      "replySend": "Antwort hinzufügen",
+      "done": "Als erledigt markieren",
+      "reopen": "Wieder öffnen",
+      "remove": "Entfernen",
+      "removeLabel": "Notiz {n} entfernen",
+      "send": "{n} Notiz an den Chat senden | {n} Notizen an den Chat senden",
+      "sent": "An den Chat gesendet. Seine Antworten erscheinen an jeder Notiz.",
+      "pickChat": "Chat zum Senden",
+      "pickHint": "Das wurde auf dieser Seite gemacht, also hat es kein Chat gemacht. Wähle einen deiner Chats.",
+      "noChat": "Wähle zuerst einen Chat für die Notizen.",
+      "undo": "Letzte Änderung rückgängig",
+      "waiting": "Der Chat arbeitet an {n} Notiz… | Der Chat arbeitet an {n} Notizen…",
+      "answered": "Der Chat hat geantwortet.",
+      "pinN": "Notiz {n}",
+      "added": "Notiz hinzugefügt. Sende sie, wenn du bereit bist.",
+      "newVersion": "Der Chat hat Version {n} gemacht."
+    },
+    "edit": {
+      "hint": "Klicke ein Teil in der Skizze oder der Gliederung an und ändere es. ↑ und ↓ verschieben es.",
+      "cannot": "Dieses Widget besteht eine Pflichtprüfung nicht und kann nicht von Hand bearbeitet werden. Repariere es unter Code oder frag den Chat.",
+      "note": "Von Hand bearbeitet",
+      "discard": "Meine Änderungen verwerfen"
+    }
   },
   "es": {
     "nav": "Artefactos",
@@ -611,7 +911,8 @@ const entries: Record<string, Entry> = {
       "preview": "Vista previa",
       "code": "Código",
       "data": "Datos",
-      "versions": "Versiones"
+      "versions": "Versiones",
+      "edit": "Editar a mano"
     },
     "widths": {
       "w390": "Teléfono",
@@ -667,7 +968,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "Un boceto con datos de ejemplo: los contadores van por la mitad de su meta y se rellenan los enlaces que tiene la pestaña Datos.",
     "allPassed": "Pasaron las {n} comprobaciones",
     "showChecks": "Ver comprobaciones",
-    "hideChecks": "Ocultar comprobaciones"
+    "hideChecks": "Ocultar comprobaciones",
+    "notes": {
+      "title": "Notas",
+      "comment": "Comentar",
+      "commentOn": "Comentando: haz clic en un sitio",
+      "commentHint": "Activa Comentar y haz clic en cualquier sitio o pieza para dejar una nota. O pide un cambio a la derecha.",
+      "pinHint": "Haz clic en el sitio o la pieza que quieres cambiar. Desactiva Comentar para usar el artefacto otra vez.",
+      "noteOn": "Nota sobre: {target}",
+      "spot": "este sitio",
+      "whole": "Todo el artefacto",
+      "notePlaceholder": "¿Qué debe cambiar aquí?",
+      "add": "Añadir nota",
+      "cancel": "Cancelar",
+      "ask": "Pedir un cambio",
+      "askPlaceholder": "Números más grandes, el botón abajo…",
+      "askSend": "Enviar al chat",
+      "none": "Aún no hay notas.",
+      "status": {
+        "new": "Sin enviar",
+        "sent": "Enviada, esperando",
+        "answered": "Respondida",
+        "done": "Hecha"
+      },
+      "you": "Tú",
+      "chat": "Chat",
+      "reply": "Responder",
+      "replyPlaceholder": "Responde al chat…",
+      "replySend": "Añadir respuesta",
+      "done": "Marcar hecha",
+      "reopen": "Abrir otra vez",
+      "remove": "Quitar",
+      "removeLabel": "Quitar la nota {n}",
+      "send": "Enviar {n} nota al chat | Enviar {n} notas al chat",
+      "sent": "Enviado al chat. Sus respuestas aparecen en cada nota.",
+      "pickChat": "Chat al que enviar",
+      "pickHint": "Se hizo en esta página, así que ningún chat lo hizo. Elige uno de tus chats.",
+      "noChat": "Primero elige un chat para las notas.",
+      "undo": "Deshacer el último cambio",
+      "waiting": "El chat trabaja en {n} nota… | El chat trabaja en {n} notas…",
+      "answered": "El chat respondió.",
+      "pinN": "Nota {n}",
+      "added": "Nota añadida. Envíala cuando quieras.",
+      "newVersion": "El chat hizo la versión {n}."
+    },
+    "edit": {
+      "hint": "Haz clic en una pieza del boceto o del esquema y cámbiala. ↑ y ↓ la mueven.",
+      "cannot": "Este widget no pasa una comprobación obligatoria y no se puede editar a mano. Arréglalo en Código o pide al chat.",
+      "note": "Editado a mano",
+      "discard": "Deshacer mis cambios"
+    }
   },
   "fr": {
     "nav": "Artefacts",
@@ -706,7 +1056,8 @@ const entries: Record<string, Entry> = {
       "preview": "Aperçu",
       "code": "Code",
       "data": "Données",
-      "versions": "Versions"
+      "versions": "Versions",
+      "edit": "Modifier à la main"
     },
     "widths": {
       "w390": "Téléphone",
@@ -762,7 +1113,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "Une esquisse avec des données d'exemple : les compteurs sont à mi-chemin de leur objectif et les liaisons présentes dans l'onglet Données sont remplies.",
     "allPassed": "Les {n} vérifications sont réussies",
     "showChecks": "Voir les vérifications",
-    "hideChecks": "Masquer les vérifications"
+    "hideChecks": "Masquer les vérifications",
+    "notes": {
+      "title": "Notes",
+      "comment": "Commenter",
+      "commentOn": "Commentaire : cliquez un endroit",
+      "commentHint": "Activez Commenter, puis cliquez n'importe quel endroit ou élément pour y laisser une note. Ou demandez un changement à droite.",
+      "pinHint": "Cliquez l'endroit ou l'élément à changer. Désactivez Commenter pour utiliser l'artefact à nouveau.",
+      "noteOn": "Note sur : {target}",
+      "spot": "cet endroit",
+      "whole": "Tout l'artefact",
+      "notePlaceholder": "Que faut-il changer ici ?",
+      "add": "Ajouter la note",
+      "cancel": "Annuler",
+      "ask": "Demander un changement",
+      "askPlaceholder": "Chiffres plus grands, bouton en bas…",
+      "askSend": "Envoyer au chat",
+      "none": "Pas encore de notes.",
+      "status": {
+        "new": "Non envoyée",
+        "sent": "Envoyée, en attente",
+        "answered": "Répondue",
+        "done": "Faite"
+      },
+      "you": "Vous",
+      "chat": "Chat",
+      "reply": "Répondre",
+      "replyPlaceholder": "Répondez au chat…",
+      "replySend": "Ajouter la réponse",
+      "done": "Marquer faite",
+      "reopen": "Rouvrir",
+      "remove": "Retirer",
+      "removeLabel": "Retirer la note {n}",
+      "send": "Envoyer {n} note au chat | Envoyer {n} notes au chat",
+      "sent": "Envoyé au chat. Ses réponses s'affichent sur chaque note.",
+      "pickChat": "Chat destinataire",
+      "pickHint": "Fait sur cette page, donc aucun chat ne l'a fait. Choisissez un de vos chats.",
+      "noChat": "Choisissez d'abord un chat pour les notes.",
+      "undo": "Annuler le dernier changement",
+      "waiting": "Le chat travaille sur {n} note… | Le chat travaille sur {n} notes…",
+      "answered": "Le chat a répondu.",
+      "pinN": "Note {n}",
+      "added": "Note ajoutée. Envoyez-la quand vous voulez.",
+      "newVersion": "Le chat a fait la version {n}."
+    },
+    "edit": {
+      "hint": "Cliquez un élément dans le croquis ou le plan, puis changez-le. ↑ et ↓ le déplacent.",
+      "cannot": "Ce widget échoue à une vérification obligatoire et ne peut pas être modifié à la main. Corrigez-le dans Code ou demandez au chat.",
+      "note": "Modifié à la main",
+      "discard": "Annuler mes modifications"
+    }
   },
   "pt": {
     "nav": "Artefatos",
@@ -801,7 +1201,8 @@ const entries: Record<string, Entry> = {
       "preview": "Prévia",
       "code": "Código",
       "data": "Dados",
-      "versions": "Versões"
+      "versions": "Versões",
+      "edit": "Editar à mão"
     },
     "widths": {
       "w390": "Celular",
@@ -857,7 +1258,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "Um esboço com dados de exemplo: os contadores estão na metade da meta e os vínculos que a aba Dados tem são preenchidos.",
     "allPassed": "As {n} verificações passaram",
     "showChecks": "Mostrar verificações",
-    "hideChecks": "Ocultar verificações"
+    "hideChecks": "Ocultar verificações",
+    "notes": {
+      "title": "Notas",
+      "comment": "Comentar",
+      "commentOn": "Comentando: clique num ponto",
+      "commentHint": "Ative Comentar e clique em qualquer ponto ou peça para deixar uma nota. Ou peça uma mudança à direita.",
+      "pinHint": "Clique no ponto ou na peça que quer mudar. Desative Comentar para usar o artefato de novo.",
+      "noteOn": "Nota sobre: {target}",
+      "spot": "este ponto",
+      "whole": "O artefato inteiro",
+      "notePlaceholder": "O que deve mudar aqui?",
+      "add": "Adicionar nota",
+      "cancel": "Cancelar",
+      "ask": "Pedir uma mudança",
+      "askPlaceholder": "Números maiores, botão embaixo…",
+      "askSend": "Enviar ao chat",
+      "none": "Ainda não há notas.",
+      "status": {
+        "new": "Não enviada",
+        "sent": "Enviada, aguardando",
+        "answered": "Respondida",
+        "done": "Feita"
+      },
+      "you": "Você",
+      "chat": "Chat",
+      "reply": "Responder",
+      "replyPlaceholder": "Responda ao chat…",
+      "replySend": "Adicionar resposta",
+      "done": "Marcar feita",
+      "reopen": "Abrir de novo",
+      "remove": "Remover",
+      "removeLabel": "Remover a nota {n}",
+      "send": "Enviar {n} nota ao chat | Enviar {n} notas ao chat",
+      "sent": "Enviado ao chat. As respostas aparecem em cada nota.",
+      "pickChat": "Chat para enviar",
+      "pickHint": "Foi feito nesta página, então nenhum chat o fez. Escolha um dos seus chats.",
+      "noChat": "Escolha primeiro um chat para as notas.",
+      "undo": "Desfazer a última mudança",
+      "waiting": "O chat está trabalhando em {n} nota… | O chat está trabalhando em {n} notas…",
+      "answered": "O chat respondeu.",
+      "pinN": "Nota {n}",
+      "added": "Nota adicionada. Envie quando quiser.",
+      "newVersion": "O chat fez a versão {n}."
+    },
+    "edit": {
+      "hint": "Clique numa peça no esboço ou no esquema e mude-a. ↑ e ↓ a movem.",
+      "cannot": "Este widget falha numa verificação obrigatória e não pode ser editado à mão. Corrija em Código ou peça ao chat.",
+      "note": "Editado à mão",
+      "discard": "Desfazer minhas edições"
+    }
   },
   "ru": {
     "nav": "Артефакты",
@@ -896,7 +1346,8 @@ const entries: Record<string, Entry> = {
       "preview": "Просмотр",
       "code": "Код",
       "data": "Данные",
-      "versions": "Версии"
+      "versions": "Версии",
+      "edit": "Править вручную"
     },
     "widths": {
       "w390": "Телефон",
@@ -952,7 +1403,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "Набросок с примером данных: счётчики на полпути к цели, привязки из вкладки Данные подставлены.",
     "allPassed": "Все проверки пройдены: {n}",
     "showChecks": "Показать проверки",
-    "hideChecks": "Скрыть проверки"
+    "hideChecks": "Скрыть проверки",
+    "notes": {
+      "title": "Заметки",
+      "comment": "Комментировать",
+      "commentOn": "Комментарий: нажмите на место",
+      "commentHint": "Включите Комментировать и нажмите на любое место или часть, чтобы оставить заметку. Или попросите изменение справа.",
+      "pinHint": "Нажмите на место или часть, которую надо изменить. Выключите Комментировать, чтобы снова пользоваться артефактом.",
+      "noteOn": "Заметка к: {target}",
+      "spot": "этому месту",
+      "whole": "Весь артефакт",
+      "notePlaceholder": "Что здесь изменить?",
+      "add": "Добавить заметку",
+      "cancel": "Отмена",
+      "ask": "Попросить изменение",
+      "askPlaceholder": "Крупнее цифры, кнопку вниз…",
+      "askSend": "Отправить в чат",
+      "none": "Заметок пока нет.",
+      "status": {
+        "new": "Не отправлена",
+        "sent": "Отправлена, ждёт",
+        "answered": "Есть ответ",
+        "done": "Готово"
+      },
+      "you": "Вы",
+      "chat": "Чат",
+      "reply": "Ответить",
+      "replyPlaceholder": "Ответьте чату…",
+      "replySend": "Добавить ответ",
+      "done": "Отметить готовой",
+      "reopen": "Открыть снова",
+      "remove": "Убрать",
+      "removeLabel": "Убрать заметку {n}",
+      "send": "Отправить заметки в чат: {n} | Отправить заметки в чат: {n}",
+      "sent": "Отправлено в чат. Ответы появятся у каждой заметки.",
+      "pickChat": "Чат для отправки",
+      "pickHint": "Сделано на этой странице, поэтому чата нет. Выберите один из своих чатов.",
+      "noChat": "Сначала выберите чат для заметок.",
+      "undo": "Отменить последнее изменение",
+      "waiting": "Чат работает над заметками: {n} | Чат работает над заметками: {n}",
+      "answered": "Чат ответил.",
+      "pinN": "Заметка {n}",
+      "added": "Заметка добавлена. Отправьте, когда будете готовы.",
+      "newVersion": "Чат сделал версию {n}."
+    },
+    "edit": {
+      "hint": "Нажмите на часть в эскизе или в структуре и измените её. ↑ и ↓ двигают её.",
+      "cannot": "Этот виджет не проходит обязательную проверку, его нельзя править вручную. Исправьте в Коде или попросите чат.",
+      "note": "Изменено вручную",
+      "discard": "Отменить мои правки"
+    }
   },
   "tr": {
     "nav": "Artefaktlar",
@@ -991,7 +1491,8 @@ const entries: Record<string, Entry> = {
       "preview": "Önizleme",
       "code": "Kod",
       "data": "Veri",
-      "versions": "Sürümler"
+      "versions": "Sürümler",
+      "edit": "Elle düzenle"
     },
     "widths": {
       "w390": "Telefon",
@@ -1047,7 +1548,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "Örnek veriyle bir taslak: sayaçlar hedefin yarısında, Veri sekmesindeki bağlamalar doldurulur.",
     "allPassed": "{n} kontrolün hepsi geçti",
     "showChecks": "Kontrolleri göster",
-    "hideChecks": "Kontrolleri gizle"
+    "hideChecks": "Kontrolleri gizle",
+    "notes": {
+      "title": "Notlar",
+      "comment": "Yorum yap",
+      "commentOn": "Yorum: bir yere tıklayın",
+      "commentHint": "Yorum yap'ı açın, sonra not bırakmak için herhangi bir yere veya parçaya tıklayın. Ya da sağda değişiklik isteyin.",
+      "pinHint": "Değişmesini istediğiniz yere veya parçaya tıklayın. Artefaktı yeniden kullanmak için Yorum yap'ı kapatın.",
+      "noteOn": "Not: {target}",
+      "spot": "bu yer",
+      "whole": "Tüm artefakt",
+      "notePlaceholder": "Burada ne değişmeli?",
+      "add": "Not ekle",
+      "cancel": "Vazgeç",
+      "ask": "Değişiklik iste",
+      "askPlaceholder": "Sayılar daha büyük, düğme altta…",
+      "askSend": "Sohbete gönder",
+      "none": "Henüz not yok.",
+      "status": {
+        "new": "Gönderilmedi",
+        "sent": "Gönderildi, bekliyor",
+        "answered": "Yanıtlandı",
+        "done": "Bitti"
+      },
+      "you": "Siz",
+      "chat": "Sohbet",
+      "reply": "Yanıtla",
+      "replyPlaceholder": "Sohbete yanıt verin…",
+      "replySend": "Yanıt ekle",
+      "done": "Bitti olarak işaretle",
+      "reopen": "Yeniden aç",
+      "remove": "Kaldır",
+      "removeLabel": "{n}. notu kaldır",
+      "send": "{n} notu sohbete gönder | {n} notu sohbete gönder",
+      "sent": "Sohbete gönderildi. Yanıtlar her notta görünür.",
+      "pickChat": "Gönderilecek sohbet",
+      "pickHint": "Bu sayfada yapıldı, yani bir sohbet yapmadı. Sohbetlerinizden birini seçin.",
+      "noChat": "Önce notlar için bir sohbet seçin.",
+      "undo": "Son değişikliği geri al",
+      "waiting": "Sohbet {n} not üzerinde çalışıyor… | Sohbet {n} not üzerinde çalışıyor…",
+      "answered": "Sohbet yanıtladı.",
+      "pinN": "Not {n}",
+      "added": "Not eklendi. Hazır olunca gönderin.",
+      "newVersion": "Sohbet {n}. sürümü yaptı."
+    },
+    "edit": {
+      "hint": "Taslakta veya ana hatta bir parçaya tıklayın ve değiştirin. ↑ ve ↓ onu taşır.",
+      "cannot": "Bu widget zorunlu bir kontrolden geçmiyor, elle düzenlenemez. Kod'da düzeltin veya sohbete sorun.",
+      "note": "Elle düzenlendi",
+      "discard": "Düzenlemelerimi geri al"
+    }
   },
   "ar": {
     "nav": "العناصر",
@@ -1086,7 +1636,8 @@ const entries: Record<string, Entry> = {
       "preview": "معاينة",
       "code": "الشيفرة",
       "data": "البيانات",
-      "versions": "النسخ"
+      "versions": "النسخ",
+      "edit": "حرّر يدويًا"
     },
     "widths": {
       "w390": "هاتف",
@@ -1142,7 +1693,56 @@ const entries: Record<string, Entry> = {
     "widgetSketch": "رسم أولي ببيانات نموذجية: العدّادات في منتصف هدفها، وتُملأ الروابط الموجودة في تبويب البيانات.",
     "allPassed": "نجحت كل الفحوص ({n})",
     "showChecks": "اعرض الفحوص",
-    "hideChecks": "أخفِ الفحوص"
+    "hideChecks": "أخفِ الفحوص",
+    "notes": {
+      "title": "الملاحظات",
+      "comment": "تعليق",
+      "commentOn": "التعليق: انقر على مكان",
+      "commentHint": "شغّل التعليق ثم انقر على أي مكان أو جزء لتترك ملاحظة عليه. أو اطلب تغييرًا على اليمين.",
+      "pinHint": "انقر على المكان أو الجزء الذي تريد تغييره. أوقف التعليق لتستعمل الأداة مرة أخرى.",
+      "noteOn": "ملاحظة على: {target}",
+      "spot": "هذا المكان",
+      "whole": "الأداة كلها",
+      "notePlaceholder": "ما الذي يجب أن يتغير هنا؟",
+      "add": "أضف الملاحظة",
+      "cancel": "إلغاء",
+      "ask": "اطلب تغييرًا",
+      "askPlaceholder": "أرقام أكبر، الزر في الأسفل…",
+      "askSend": "أرسل إلى المحادثة",
+      "none": "لا ملاحظات بعد.",
+      "status": {
+        "new": "لم تُرسل",
+        "sent": "أُرسلت، تنتظر",
+        "answered": "أُجيبت",
+        "done": "تمت"
+      },
+      "you": "أنت",
+      "chat": "المحادثة",
+      "reply": "رد",
+      "replyPlaceholder": "رد على المحادثة…",
+      "replySend": "أضف الرد",
+      "done": "علّمها تمت",
+      "reopen": "افتحها مجددًا",
+      "remove": "أزل",
+      "removeLabel": "أزل الملاحظة {n}",
+      "send": "أرسل {n} ملاحظة إلى المحادثة | أرسل {n} ملاحظات إلى المحادثة",
+      "sent": "أُرسلت إلى المحادثة. تظهر ردودها على كل ملاحظة.",
+      "pickChat": "المحادثة التي تُرسل إليها",
+      "pickHint": "صُنعت في هذه الصفحة، فلم تصنعها محادثة. اختر إحدى محادثاتك.",
+      "noChat": "اختر أولًا محادثة للملاحظات.",
+      "undo": "تراجع عن آخر تغيير",
+      "waiting": "المحادثة تعمل على {n} ملاحظة… | المحادثة تعمل على {n} ملاحظات…",
+      "answered": "ردّت المحادثة.",
+      "pinN": "الملاحظة {n}",
+      "added": "أُضيفت الملاحظة. أرسلها حين تكون جاهزًا.",
+      "newVersion": "صنعت المحادثة النسخة {n}."
+    },
+    "edit": {
+      "hint": "انقر على جزء في الرسم أو المخطط ثم غيّره. ↑ و↓ يحركانه.",
+      "cannot": "هذه الأداة لا تجتاز فحصًا لازمًا فلا يمكن تحريرها يدويًا. أصلحها في الشيفرة أو اسأل المحادثة.",
+      "note": "حُررت يدويًا",
+      "discard": "تراجع عن تعديلاتي"
+    }
   },
 }
 

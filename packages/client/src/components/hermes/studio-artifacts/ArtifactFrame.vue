@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { PREVIEW_MESSAGE, previewDocument, type PreviewRuntime } from '../../../../../shared/artifact-preview'
+import { PINS_MESSAGE, PREVIEW_MESSAGE, previewDocument, type PinClick, type PinDot, type PreviewRuntime } from '../../../../../shared/artifact-preview'
 import { sanitizeWidgetDraft, WIDGET_COLORS, type WidgetDraft } from '../../../../../shared/widgets'
-import { applyFilter, fillNumber, readPath, sketchNode, type CustomLayout, type LayoutNode, type RenderedNode } from '../../../../../shared/widget-layout'
+import { applyFilter, fillNumber, pieceAt, readPath, sketchNode, type CustomLayout, type LayoutNode, type RenderedNode } from '../../../../../shared/widget-layout'
 import WidgetLayoutPreview from '../settings/WidgetLayoutPreview.vue'
 import type { ArtifactPreview } from '@/api/studio/artifacts'
 
@@ -11,9 +11,11 @@ import type { ArtifactPreview } from '@/api/studio/artifacts'
  * One artifact drawn (docs/artifacts.md). React runs in a sealed frame:
  * sandbox="allow-scripts" without same-origin, its own CSP, React inline.
  * A widget is drawn the way the settings page sketches it, never run.
+ * In pin mode a click reports where it was and what was under it (pin);
+ * with pickable, a click on a widget piece picks it for the hand editor.
  */
-const props = defineProps<{ preview: ArtifactPreview; title: string; width?: number }>()
-const emit = defineEmits<{ drawn: [ok: boolean, error: string] }>()
+const props = defineProps<{ preview: ArtifactPreview; title: string; width?: number; pinMode?: boolean; pins?: PinDot[]; pickable?: boolean; selected?: string }>()
+const emit = defineEmits<{ drawn: [ok: boolean, error: string]; pin: [click: PinClick]; select: [id: string] }>()
 const { t } = useI18n()
 
 const frame = ref<HTMLIFrameElement | null>(null)
@@ -37,13 +39,28 @@ watch(() => [props.preview, runtime.value], () => {
   error.value = ''
 }, { immediate: true })
 
+/** Tells the frame whether pin mode is on and which pins to draw. */
+function sendPins() {
+  const win = frame.value?.contentWindow
+  if (!win || status.value === 'drawing') return
+  // The frame has no origin of its own (sandboxed), so '*' is the only target; nothing secret is sent.
+  win.postMessage({ type: PINS_MESSAGE, nonce: nonce.value, mode: !!props.pinMode, pins: (props.pins || []).map(p => ({ ...p })) }, '*')
+}
+watch(() => [props.pinMode, props.pins], sendPins, { deep: true })
+
 function onMessage(event: MessageEvent) {
-  const message = event.data as { type?: string; nonce?: string; ok?: boolean; error?: string }
+  const message = event.data as { type?: string; kind?: string; nonce?: string; ok?: boolean; error?: string; x?: number; y?: number; target?: string }
   if (!frame.value || event.source !== frame.value.contentWindow) return
-  if (message?.type !== PREVIEW_MESSAGE || message.nonce !== nonce.value || status.value !== 'drawing') return
+  if (message?.type !== PREVIEW_MESSAGE || message.nonce !== nonce.value) return
+  if (message.kind === 'pin') {
+    if (props.pinMode) emit('pin', { x: Number(message.x) || 0, y: Number(message.y) || 0, target: String(message.target || '').slice(0, 200) })
+    return
+  }
+  if (status.value !== 'drawing') return
   status.value = message.ok ? 'ok' : 'error'
   error.value = String(message.error || '')
   emit('drawn', !!message.ok, error.value)
+  sendPins()
 }
 onMounted(() => window.addEventListener('message', onMessage))
 onBeforeUnmount(() => window.removeEventListener('message', onMessage))
@@ -87,6 +104,21 @@ const widgetNode = computed(() => {
   const custom = widget.value?.custom
   return custom ? fillSketch(sketchNode(custom.layout), custom.layout, sampleData(custom)) : null
 })
+/** A click on the widget card: a pin (in % of the card) or a pick, with the piece under it in words. */
+function onWidgetClick(event: MouseEvent) {
+  if (!props.pinMode) return
+  event.preventDefault()
+  event.stopPropagation()
+  const card = event.currentTarget as HTMLElement
+  const box = card.getBoundingClientRect()
+  const nodeId = (event.target as HTMLElement).closest?.('[data-node]')?.getAttribute('data-node') || ''
+  const piece = nodeId && widget.value?.custom ? pieceAt(widget.value.custom.layout, nodeId) : null
+  const words = piece ? (piece.text || piece.icon || piece.value || piece.source || '').replace(/\s+/g, ' ').trim().slice(0, 60) : ''
+  const target = piece ? `${piece.type}${words ? ` "${words}"` : ''} (piece ${nodeId})` : 'the widget'
+  const round = (n: number) => Math.round(Math.max(0, Math.min(100, n)) * 10) / 10
+  emit('pin', { x: round((event.clientX - box.left) / box.width * 100), y: round((event.clientY - box.top) / box.height * 100), target })
+}
+
 const widgetStyle = computed(() => widget.value ? { '--widget-card': WIDGET_COLORS[widget.value.color] } : {})
 </script>
 
@@ -111,8 +143,23 @@ const widgetStyle = computed(() => widget.value ? { '--widget-card': WIDGET_COLO
       </p>
     </template>
     <template v-else>
-      <div v-if="widgetNode" class="artifact-frame__widget" :style="widgetStyle" data-testid="artifact-widget">
-        <WidgetLayoutPreview :node="widgetNode" />
+      <div
+        v-if="widgetNode"
+        class="artifact-frame__widget"
+        :class="{ 'is-pinning': pinMode }"
+        :style="widgetStyle"
+        data-testid="artifact-widget"
+        @click.capture="onWidgetClick"
+      >
+        <WidgetLayoutPreview :node="widgetNode" :pickable="pickable && !pinMode" :selected="selected" @select="id => emit('select', id)" />
+        <span
+          v-for="pin in pins || []"
+          :key="pin.n"
+          class="artifact-frame__pin"
+          :class="{ 'is-done': pin.done }"
+          :style="{ left: `calc(${pin.x}% - 12px)`, top: `calc(${pin.y}% - 12px)` }"
+          aria-hidden="true"
+        >{{ pin.n }}</span>
       </div>
       <p v-else class="artifact-frame__note" role="status">{{ t('artifacts.notDrawn') }}</p>
       <p class="artifact-frame__note">{{ t('artifacts.widgetSketch') }}</p>
@@ -140,6 +187,7 @@ const widgetStyle = computed(() => widget.value ? { '--widget-card': WIDGET_COLO
 }
 
 .artifact-frame__widget {
+  position: relative;
   width: 320px;
   max-width: 100%;
   padding: 14px;
@@ -148,6 +196,30 @@ const widgetStyle = computed(() => widget.value ? { '--widget-card': WIDGET_COLO
   background: var(--widget-card);
   /* theme-exception: preview -- Widget text is always light on its dark preset colour, as on the phone. */
   color: #fff;
+}
+
+.artifact-frame__widget.is-pinning,
+.artifact-frame__widget.is-pinning :deep(*) {
+  cursor: crosshair;
+}
+
+.artifact-frame__pin {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border-radius: 50% 50% 50% 0;
+  background: var(--accent-primary);
+  color: var(--text-on-accent);
+  border: 2px solid $bg-card;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+  pointer-events: none;
+
+  &.is-done {
+    background: $text-muted;
+  }
 }
 
 .artifact-frame__note {
