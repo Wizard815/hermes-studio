@@ -58,7 +58,7 @@ test('Connectors turns MCP servers and Hermes tools off for one chat and back on
   expect(errors).toEqual([])
 })
 
-test('the + menu in a Hermes chat offers Attach files and Connectors', async ({ page }) => {
+test('the + menu in a Hermes chat opens above the box with files, repo, Connectors and reply style', async ({ page }) => {
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await page.routeWebSocket('**/socket.io/**', () => {})
@@ -71,8 +71,26 @@ test('the + menu in a Hermes chat offers Attach files and Connectors', async ({ 
   const entry = '/@fs/' + resolve('tests/e2e/fixtures/chat-pending-send.ts').replace(/^\//, '')
   await page.route('**/__plus_menu__', route => route.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="${entry}"></script>` }))
   await page.goto('/__plus_menu__')
+  // Like a real chat: the composer sits at the bottom with the messages above it.
+  await page.addStyleTag({ content: '.chat-input-area { position: fixed !important; left: 0; right: 0; bottom: 0; }' })
+  // The bar stays thin: no repo button or reply-style chip of its own.
+  await expect(page.getByTestId('repo-pack-button')).toHaveCount(0)
+  await expect(page.getByTestId('reply-style-chip')).toHaveCount(0)
   await page.getByTestId('composer-plus-menu').click()
   await expect(page.getByText('Attach files')).toBeVisible()
+  // The menu opens above the composer box, never over the text.
+  const composer = await page.locator('.input-wrapper').boundingBox()
+  await expect.poll(async () => {
+    const menu = await page.locator('.n-dropdown-menu.n-dropdown').boundingBox()
+    return menu && composer ? Math.round(composer.y - (menu.y + menu.height)) : null
+  }).toBeGreaterThanOrEqual(0)
+  if (process.env.CHAT_TOOLS_SHOT) await page.screenshot({ path: process.env.CHAT_TOOLS_SHOT })
+  await expect(page.getByText('Add a repo')).toBeVisible()
+  // Reply style lives here now; the label says which one is on.
+  await page.getByText('Emoji replies', { exact: true }).hover()
+  await page.getByText('Caveman replies (short words)').click()
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('hermes_reply_style'))).toBe('caveman')
+  await page.getByTestId('composer-plus-menu').click()
   await page.getByText('Connectors (1 off)').click()
   const box = page.getByTestId('chat-connectors-modal')
   await expect(box).toContainText('Connectors for this chat')

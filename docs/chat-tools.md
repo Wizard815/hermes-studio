@@ -5,10 +5,14 @@ changing the profile. Open the composer's **+** menu → **Connectors**.
 
 ## What the user sees
 
-- In a Hermes chat the composer's **+** button opens a small menu: **Attach
-  files** (what + did before) and **Connectors**. In other chats and
-  on the new chat page + still opens the file picker at once. When the chat has
-  something off the item reads "Connectors (2 off)".
+- The composer's **+** button opens one menu, above the composer box so it
+  never covers the text: **Attach files**, **Add a repo** (super admins),
+  **Connectors** (Hermes chats only) and the reply style (a submenu named
+  after the style that is on). When the chat has something off the item reads
+  "Connectors (2 off)".
+- The bar itself keeps only +, the settings gear (icon only), the model, the
+  effort, the mic and send, so the text box gets the room. The screenshot
+  button still shows in the desktop app.
 - The box lists two groups, each row with its tool count and a switch:
   - **MCP servers**: every server the chat's profile has on.
   - **Hermes tools**: every Hermes toolset the profile has on for Studio's

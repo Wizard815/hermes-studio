@@ -1,7 +1,6 @@
 # Reply styles: emoji and caveman
 
-Cheaper answers, picked in the chat composer's settings menu (the sliders
-button, under "Show tool calls"):
+Cheaper answers, picked in the chat composer's **+** menu (the last item):
 
 - **Normal replies**: full answers.
 - **Emoji replies (fewest tokens)**: when one emoji says it all, the reply is
@@ -9,8 +8,8 @@ button, under "Show tool calls"):
 - **Caveman replies (short words)**: terse answers that keep every technical
   fact (the same voice as the `/caveman` skill).
 
-While a style is on, a chip next to the composer buttons says so; click it to
-go back to normal. The choice is kept for this browser and applies to every
+Pick the style in the composer's **+** menu: its last item is named after the
+style that is on (for example "Emoji replies"); hover it for the other two. The choice is kept for this browser and applies to every
 chat (Hermes, Ekko and coding agents).
 
 Emoji replies are on by default. Type `/emoji` alone in the composer to turn
@@ -59,6 +58,6 @@ skills: `/emoji`, `/caveman`, `/ultracave` ([homelab skills](homelab-skills.md))
 ## What goes wrong
 
 - **The agent still writes long answers.** The style applies from the next
-  message you send. Check the chip is showing.
+  message you send. Check the composer's + menu names the style.
 - **Explain gives a new answer instead of explaining.** Some models lose the
   thread on very short history; ask "explain your last reply" instead.
