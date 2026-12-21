@@ -136,7 +136,10 @@ echo "$@" >> "${dir}/calls"
 case "$1" in
   version) echo 0.1 ;;
   create) mkdir -p "${dir}/vm-$3" ;;
-  exec) shift; [ "$1" = "-i" ] && shift; name=$1; shift; cd "${dir}/vm-$name" && "$@" ;;
+  exec) shift; [ "$1" = "-i" ] && shift; name=$1; shift; cd "${dir}/vm-$name" || exit 1
+    # A real VM has its own /work; here it lives in the VM's folder, so the test runs without root.
+    [ "$3" = "mkdir -p /work" ] && { mkdir -p work; exit; }
+    "$@" ;;
   ls) printf 'SANDBOX  AGENT  STATUS\\n'; for d in "${dir}"/vm-*; do [ -d "$d" ] && printf '%s  shell  running\\n' "\${d##*/vm-}"; done ;;
   rm) rm -rf "${dir}/vm-$3" ;;
 esac

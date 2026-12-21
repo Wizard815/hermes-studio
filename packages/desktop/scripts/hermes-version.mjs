@@ -2,8 +2,10 @@
 // release identity in install-stamp.json instead of rewriting tracked source.
 export function needsHermesInstallStamp(declaredVersion, source, hasStampWriter) {
   if (declaredVersion === source.version) return false
+  // Wizard's fork has no release tags: it is packaged from its main branch
+  // and stamped with the upstream release it is based on.
   if (declaredVersion === '0.0.0'
-    && source.ref === `v${source.version}`
+    && (source.ref === `v${source.version}` || source.ref === 'main')
     && hasStampWriter) return true
   throw new Error(`Hermes version mismatch: expected ${source.version}, source declares ${declaredVersion}`)
 }

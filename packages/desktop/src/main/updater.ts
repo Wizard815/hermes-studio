@@ -173,7 +173,8 @@ async function checkForUpdatesWithFallback(): Promise<void> {
   try {
     await autoUpdater.checkForUpdates()
   } catch (err) {
-    console.warn(`[updater] Cloudflare update feed failed, trying GitHub: ${err instanceof Error ? err.message : String(err)}`)
+    if (source.fallbackUrl === source.url) throw err
+    console.warn(`[updater] update feed failed, trying the fallback: ${err instanceof Error ? err.message : String(err)}`)
     configureUpdateFeed(source.fallbackUrl)
     await autoUpdater.checkForUpdates()
   }

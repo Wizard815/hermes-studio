@@ -18,6 +18,9 @@ concurrency:
 
 jobs:
   webui:
+    # Upstream Ekko's release job: Wizard's fork publishes desktop releases
+    # (desktop-house.yml) that must not set it off. Manual runs still work.
+    if: github.event_name == 'workflow_dispatch' || github.repository == 'EKKOLearnAI/ekko-studio'
     name: Web UI
     runs-on: ubuntu-22.04
 

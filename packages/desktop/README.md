@@ -2,6 +2,9 @@
 
 Electron desktop distribution for Ekko Studio.
 
+> **This fork:** builds, updates and the Hermes runtime come from Wizard815's
+> own releases, never upstream. See [docs/desktop-house.md](../../docs/desktop-house.md).
+
 ## Install
 
 Download the latest macOS, Windows, or Linux installer for your CPU

@@ -47,7 +47,11 @@ class FakeSandboxDocker {
     this.own.set(id, { name, body, root: mkdtempSync(join(tmpdir(), 'fake-proxy-')), running: false, networks: [] })
     return id
   }
-  async start(id: string) { this.own.get(id)!.running = true }
+  async start(id: string) {
+    const sandbox = this.containers.get(id)
+    if (sandbox) sandbox.state = 'running'
+    else this.own.get(id)!.running = true
+  }
   async connect(network: string, id: string) { this.own.get(id)!.networks.push(network) }
   async ipOn(id: string) { return `10.9.0.${id.slice(1)}` }
   async exec(id: string, command: string, opts: { workdir?: string; timeoutSeconds: number }) {
@@ -72,6 +76,8 @@ class FakeSandboxDocker {
   }
   async inspect(idOrName: string) {
     for (const [Id, c] of this.own) if (Id === idOrName || c.name === idOrName) return { Id, State: { Running: c.running }, Config: { Labels: c.body.Labels } }
+    const sandbox = this.containers.get(idOrName)
+    if (sandbox) return { Id: idOrName, State: { Running: sandbox.state === 'running' }, Config: { Labels: sandbox.spec.labels } }
     return null
   }
   async list(instance: string) {
