@@ -57,3 +57,25 @@ test('Connectors turns MCP servers and Hermes tools off for one chat and back on
   await expect(page.getByTestId('chat-connectors-all-on')).toBeDisabled()
   expect(errors).toEqual([])
 })
+
+test('the + menu in a Hermes chat offers Attach files and Connectors', async ({ page }) => {
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.routeWebSocket('**/socket.io/**', () => {})
+  await page.route(url => url.pathname.startsWith('/api/'), route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/studio/chat-tools/chats/session-a') return route.fulfill({ json: { toolsets: ['web'], mcp: [], profile: 'default' } })
+    if (path === '/api/hermes/mcp/chat-tools') return route.fulfill({ json: { ok: true, mcp: [{ name: 'faith', tools: 122 }], toolsets: [{ name: 'web', tools: 2 }] } })
+    return route.fulfill({ json: path === '/api/auth/me' ? { user: { id: 1, username: 'fixture', role: 'super_admin' } } : {} })
+  })
+  const entry = '/@fs/' + resolve('tests/e2e/fixtures/chat-pending-send.ts').replace(/^\//, '')
+  await page.route('**/__plus_menu__', route => route.fulfill({ contentType: 'text/html', body: `<div id="app"></div><script type="module" src="${entry}"></script>` }))
+  await page.goto('/__plus_menu__')
+  await page.getByTestId('composer-plus-menu').click()
+  await expect(page.getByText('Attach files')).toBeVisible()
+  await page.getByText('Connectors (1 off)').click()
+  const box = page.getByTestId('chat-connectors-modal')
+  await expect(box).toContainText('Connectors for this chat')
+  await expect(page.getByTestId('chat-connector-mcp')).toContainText('faith')
+  expect(errors).toEqual([])
+})

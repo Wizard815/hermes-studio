@@ -2,6 +2,7 @@
 export const chatToolsMessages = {
   en: {
     chatTools: {
+      plusMenu: "Add files or connectors",
       menu: "Connectors",
       title: "Connectors for this chat",
       hint: "Turn MCP servers and Hermes tools off for this chat only. Changes apply from the chat's next message. Things the profile has off are not listed.",
@@ -20,6 +21,7 @@ export const chatToolsMessages = {
   },
   de: {
     chatTools: {
+      plusMenu: "Dateien oder Konnektoren hinzufügen",
       menu: "Konnektoren",
       title: "Konnektoren für diesen Chat",
       hint: "Schalte MCP-Server und Hermes-Werkzeuge nur für diesen Chat aus. Änderungen gelten ab der nächsten Nachricht. Was im Profil aus ist, steht hier nicht.",
@@ -38,6 +40,7 @@ export const chatToolsMessages = {
   },
   es: {
     chatTools: {
+      plusMenu: "Añadir archivos o conectores",
       menu: "Conectores",
       title: "Conectores de este chat",
       hint: "Apaga servidores MCP y herramientas de Hermes solo en este chat. Los cambios se aplican desde el siguiente mensaje. Lo que el perfil tiene apagado no aparece.",
@@ -56,6 +59,7 @@ export const chatToolsMessages = {
   },
   fr: {
     chatTools: {
+      plusMenu: "Ajouter des fichiers ou des connecteurs",
       menu: "Connecteurs",
       title: "Connecteurs de ce chat",
       hint: "Désactivez des serveurs MCP et des outils Hermes pour ce chat seulement. Les changements s'appliquent dès le prochain message. Ce que le profil a désactivé n'est pas listé.",
@@ -74,6 +78,7 @@ export const chatToolsMessages = {
   },
   pt: {
     chatTools: {
+      plusMenu: "Adicionar arquivos ou conectores",
       menu: "Conectores",
       title: "Conectores deste chat",
       hint: "Desligue servidores MCP e ferramentas do Hermes só neste chat. As mudanças valem a partir da próxima mensagem. O que o perfil tem desligado não aparece.",
@@ -92,6 +97,7 @@ export const chatToolsMessages = {
   },
   ru: {
     chatTools: {
+      plusMenu: "Добавить файлы или коннекторы",
       menu: "Коннекторы",
       title: "Коннекторы этого чата",
       hint: "Отключайте MCP-серверы и инструменты Hermes только в этом чате. Изменения действуют со следующего сообщения. То, что отключено в профиле, здесь не показано.",
@@ -110,6 +116,7 @@ export const chatToolsMessages = {
   },
   tr: {
     chatTools: {
+      plusMenu: "Dosya veya bağlayıcı ekle",
       menu: "Bağlayıcılar",
       title: "Bu sohbetin bağlayıcıları",
       hint: "MCP sunucularını ve Hermes araçlarını yalnızca bu sohbet için kapatın. Değişiklikler sohbetin bir sonraki mesajından itibaren geçerli olur. Profilde kapalı olanlar listelenmez.",
@@ -128,6 +135,7 @@ export const chatToolsMessages = {
   },
   ar: {
     chatTools: {
+      plusMenu: "إضافة ملفات أو موصلات",
       menu: "الموصلات",
       title: "موصلات هذه الدردشة",
       hint: "أوقف خوادم MCP وأدوات Hermes لهذه الدردشة فقط. تسري التغييرات من الرسالة التالية. ما أوقفه الملف الشخصي لا يظهر هنا.",
@@ -146,6 +154,7 @@ export const chatToolsMessages = {
   },
   ja: {
     chatTools: {
+      plusMenu: "ファイルやコネクタを追加",
       menu: "コネクタ",
       title: "このチャットのコネクタ",
       hint: "MCP サーバーと Hermes ツールをこのチャットだけでオフにします。変更は次のメッセージから反映されます。プロファイルでオフのものは表示されません。",
@@ -164,6 +173,7 @@ export const chatToolsMessages = {
   },
   ko: {
     chatTools: {
+      plusMenu: "파일 또는 커넥터 추가",
       menu: "커넥터",
       title: "이 채팅의 커넥터",
       hint: "MCP 서버와 Hermes 도구를 이 채팅에서만 끕니다. 변경은 다음 메시지부터 적용됩니다. 프로필에서 꺼진 항목은 표시되지 않습니다.",
@@ -182,6 +192,7 @@ export const chatToolsMessages = {
   },
   zh: {
     chatTools: {
+      plusMenu: "添加文件或连接器",
       menu: "连接器",
       title: "此聊天的连接器",
       hint: "仅在此聊天中关闭 MCP 服务器和 Hermes 工具。更改从下一条消息开始生效。配置文件中已关闭的项目不会列出。",
@@ -200,6 +211,7 @@ export const chatToolsMessages = {
   },
   "zh-TW": {
     chatTools: {
+      plusMenu: "新增檔案或連接器",
       menu: "連接器",
       title: "此聊天的連接器",
       hint: "僅在此聊天中關閉 MCP 伺服器和 Hermes 工具。變更從下一則訊息開始生效。設定檔中已關閉的項目不會列出。",

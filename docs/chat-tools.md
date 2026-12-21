@@ -1,12 +1,14 @@
 # Connectors: MCP servers and tools per chat
 
 A Hermes chat can turn MCP servers and Hermes toolsets off for itself, without
-changing the profile. Open the composer's **Settings** menu → **Connectors**.
+changing the profile. Open the composer's **+** menu → **Connectors**.
 
 ## What the user sees
 
-- **Connectors** in the composer settings menu (Hermes chats only, not the new
-  chat page). When the chat has something off it reads "Connectors (2 off)".
+- In a Hermes chat the composer's **+** button opens a small menu: **Attach
+  files** (what + did before) and **Connectors**. In other chats and
+  on the new chat page + still opens the file picker at once. When the chat has
+  something off the item reads "Connectors (2 off)".
 - The box lists two groups, each row with its tool count and a switch:
   - **MCP servers**: every server the chat's profile has on.
   - **Hermes tools**: every Hermes toolset the profile has on for Studio's

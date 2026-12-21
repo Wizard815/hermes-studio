@@ -627,12 +627,26 @@ watch(connectorsSessionId, async (id) => {
   }
 }, { immediate: true })
 
-const inputSettingsOptions = computed<DropdownOption[]>(() => [
-  ...(connectorsSessionId.value ? [{
+// The + button: in a Hermes chat it opens a menu (add files, Connectors); elsewhere it attaches files at once.
+const plusMenuOptions = computed<DropdownOption[]>(() => [
+  {
+    label: t('chat.attachFiles'),
+    key: 'attach',
+    icon: () => h('span', { class: 'plus-menu-icon', 'aria-hidden': 'true' }, '📎'),
+  },
+  {
     label: connectorsOff.value ? t('chatTools.menuOff', { count: connectorsOff.value }) : t('chatTools.menu'),
     key: 'connectors',
-    icon: () => h('span', { class: 'settings-connectors-icon', 'aria-hidden': 'true' }, '⚇'),
-  }] : []),
+    icon: () => h('span', { class: 'plus-menu-icon', 'aria-hidden': 'true' }, '⚇'),
+  },
+])
+
+function handlePlusMenuSelect(key: string | number) {
+  if (key === 'connectors') showConnectors.value = true
+  else if (key === 'attach') handleAttachClick()
+}
+
+const inputSettingsOptions = computed<DropdownOption[]>(() => [
   {
     label: t('realtimeVoice.mode'),
     key: 'voiceMode',
@@ -716,11 +730,6 @@ onMounted(() => {
 })
 
 function handleInputSettingsSelect(key: string | number) {
-  if (key === 'connectors') {
-    showConnectors.value = true
-    return
-  }
-
   if (key === 'voiceMode') {
     if (!props.draft && chatStore.activeSessionId) emit('voiceClick')
     return
@@ -1528,7 +1537,20 @@ function openAttachmentPreview(attachment: Attachment) {
       <div class="input-toolbar">
         <!-- Bottom bar: attach + input settings + actions -->
         <div class="input-top-bar">
-          <NTooltip trigger="hover" :disabled="isMobileViewport">
+          <NDropdown
+            v-if="connectorsSessionId"
+            trigger="click"
+            placement="top-start"
+            :options="plusMenuOptions"
+            @select="handlePlusMenuSelect"
+          >
+            <NButton quaternary size="tiny" circle class="toolbar-icon-button" :aria-label="t('chatTools.plusMenu')" aria-haspopup="menu" data-testid="composer-plus-menu">
+              <template #icon>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+              </template>
+            </NButton>
+          </NDropdown>
+          <NTooltip v-else trigger="hover" :disabled="isMobileViewport">
             <template #trigger>
               <NButton quaternary size="tiny" @click="handleAttachClick" circle class="toolbar-icon-button" :aria-label="t('chat.attachFiles')">
                 <template #icon>
