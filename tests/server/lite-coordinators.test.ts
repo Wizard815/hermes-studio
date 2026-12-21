@@ -23,7 +23,7 @@ vi.mock('../../packages/server/src/modules/studio/public/sessions', () => ({
 }))
 
 import { ProjectStore } from '../../packages/server/src/modules/studio/services/projects/store'
-import { ProjectService, projectContextBlock, type ProjectRuntime } from '../../packages/server/src/modules/studio/services/projects/service'
+import { ProjectService, projectContextBlock, projectLately, briefStale, type ProjectRuntime } from '../../packages/server/src/modules/studio/services/projects/service'
 import { answerAsk, ASK_MS, wrongThread, wordScores, autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, rankWithArgos, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words, rememberAsk, forgetAsk, memoryDocText, normalizeThreadMemory, MEMORY_ASKS, type LiteDoc } from '../../packages/server/src/modules/studio/services/projects/lite'
 import { readCoordination, requireBoards, saveCoordination, setCoordinationPath } from '../../packages/server/src/modules/studio/services/projects/coordination'
 
@@ -812,5 +812,41 @@ describe('TestLite_rankerCop', () => {
     await svc.liteTurn(sid, '/wrong new')
     const after = (await store.find(project.id))!.threads.find(item => item.id === login.id)!
     expect(after.memory?.asks.map(item => item.text)).not.toContain('the grafana dashboard panels are still in the old folder')
+  })
+
+  it('living brief: rewritten by the coordinator, a thread or the person, old versions kept, used for routing and nudged when stale', async () => {
+    const fake = fakeRuntime()
+    const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1' }, (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch)
+    const project = await svc.create({ name: 'House', folder: '/srv/house', instructions: 'Build the homelab apps.', coordinatorMode: 'lite', liteModel: 'ranker' })
+    const a = await svc.startThread(project.id, { title: 'Deploy Overseer on Unraid', brief: 'Deploy Overseer on Unraid' })
+    await svc.startThread(project.id, { title: 'Configure remote access', brief: 'Configure the Cloudflare tunnel' })
+    // No brief yet and two threads: the coordinator is asked to write one, and sees what's busy.
+    let view = (await svc.forSession(project.coordinatorSessionId))!.project
+    let context = projectContextBlock(view, 'coordinator')
+    expect(context).toContain('no living brief yet')
+    expect(context).toContain('Busy this week: Configure remote access; Deploy Overseer on Unraid')
+    expect(briefStale(view).stale).toBe(true)
+    // The coordinator writes it; then the person rewrites it; the first version is kept.
+    await svc.updateBrief(project.id, { text: 'Deploying and running the homelab apps in production, with remote access.' }, 'coordinator')
+    await svc.update(project.id, { brief: 'Running the homelab in production; demos for friends next.' })
+    const saved = (await store.find(project.id))!
+    expect(saved.brief?.text).toBe('Running the homelab in production; demos for friends next.')
+    expect(saved.brief?.by).toBe('person')
+    expect(saved.brief?.history.map(item => item.text)).toEqual(['Deploying and running the homelab apps in production, with remote access.'])
+    view = (await svc.forSession(project.coordinatorSessionId))!.project
+    context = projectContextBlock(view, 'coordinator')
+    expect(context).toContain('Where the project is now (living brief, by person')
+    expect(context).not.toContain('may be out of date')
+    // A thread sets its own "now"; it may not set another thread's.
+    await svc.updateBrief(project.id, { thread: a.id, text: 'Overseer is live; now moving its database out of the image' }, `thread ${a.id}`)
+    await expect(svc.updateBrief(project.id, { thread: a.id, text: 'x' }, 'thread t999')).rejects.toThrow(/only its own/)
+    view = (await svc.forSession(project.coordinatorSessionId))!.project
+    expect(projectContextBlock(view, 'thread', a.id)).toContain('What this thread is doing now (by thread')
+    // Lite routes on the thread's "now": database words its brief never had.
+    expect(await svc.liteTurn(project.coordinatorSessionId, 'the overseer database still lives in the image')).toContain(`(${a.id})`)
+    // Too long is refused, with the limit.
+    await expect(svc.updateBrief(project.id, { text: 'x'.repeat(1501) }, 'coordinator')).rejects.toThrow(/under 1500/)
+    // Lately is code-made: finished threads and recent ask words.
+    expect(projectLately({ threads: [] })).toBe('')
   })
 })
