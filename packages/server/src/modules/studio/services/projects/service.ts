@@ -44,7 +44,7 @@ import {
 } from './store'
 import { forgeConfig, onForge } from '../forge'
 import { PrStatusReader, type PrResult } from './pr-status'
-import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, wrongThread, sharesWords, wordScores, rankerMove, rankerCopRules, type CopMove, type LiteAsk, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick } from './lite'
+import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, wrongThread, sharesWords, wordScores, rankerMove, rankerCopRules, type CopMove, type LiteAsk, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick, rememberAsk, forgetAsk, memoryDocText } from './lite'
 import { readCoordination, setOverallSession } from './coordination'
 
 /** What Prompt Shield does with the person's own marked message: hold (default) or mark (route by words only). */
@@ -627,7 +627,11 @@ export class ProjectService {
     return { project, view, thread }
   }
 
-  async messageThread(idOrName: string, threadId: string, text: unknown): Promise<{ ok: true }> {
+  /**
+   * `remember`: the words Lite keeps in the thread's memory for this message (the person's
+   * own words, or the coordinator's message); left out for notes between threads.
+   */
+  async messageThread(idOrName: string, threadId: string, text: unknown, remember = ''): Promise<{ ok: true }> {
     const body = clean(text, THREAD_BRIEF_MAX)
     if (!body) fail('The message is empty', 400)
     const { project, thread } = await this.thread(idOrName, threadId)
@@ -644,7 +648,17 @@ export class ProjectService {
         threads: current.threads.map(item => item.id !== thread.id ? item : { ...item, paneId, status: 'starting', failed: false, updatedAt: now }),
       }))
     }
+    if (remember.trim()) await this.rememberSend(project.id, thread.id, remember)
     return { ok: true }
+  }
+
+  /** Lite's thread memory: what was sent to it, kept with the project so a restart keeps it. */
+  private async rememberSend(projectId: string, threadId: string, text: string): Promise<void> {
+    const now = this.now()
+    await this.store.update(projectId, current => ({
+      ...current,
+      threads: current.threads.map(item => item.id !== threadId ? item : { ...item, memory: rememberAsk(item.memory, text, now) }),
+    })).catch(() => null)
   }
 
   /** The thread's latest messages, for the coordinator (it sees results, not every step). */
@@ -1354,7 +1368,7 @@ export class ProjectService {
         return { held: true, note: `Not sent yet. Lite's word rules ${names.length ? `point to ${names.join(' or ')}` : `don't match ${thread.id}`} for the person's last message. Read ${thread.id}${names.length ? ` and ${other.join(', ')}` : ''} with read_thread first. If ${thread.id} is right, call message_thread again with "confirm": true; otherwise send it to the right thread, or ask the person with numbered choices.` }
       }
     }
-    return this.messageThread(project.id, threadId, text)
+    return this.messageThread(project.id, threadId, text, String(text ?? ''))
   }
 
   /** For Full: what Lite's word rules would do with the person's message, in one line (null: nothing useful). */
@@ -1395,6 +1409,10 @@ export class ProjectService {
       try {
         await this.messageThread(project.id, bad.id, `Please ignore my last message ("${sent.text.slice(0, 200)}"): it was meant for another thread. Carry on with what you were doing.`)
       } catch { /* the thread may be gone; the message still moves */ }
+      await this.store.update(project.id, current => ({
+        ...current,
+        threads: current.threads.map(item => item.id !== bad.id ? item : { ...item, memory: forgetAsk(item.memory, sent.text) }),
+      })).catch(() => null)
     }
     await this.liteLog(project.id, `The person said ${bad ? `${bad.id} (${bad.title})` : 'that thread'} was the wrong thread; moving the message.`, '')
     const docs = this.threadDocs(view).filter(doc => doc.id !== sent.threadId)
@@ -1426,10 +1444,15 @@ export class ProjectService {
     return Date.now() - held.at < 10 * 60_000 ? held.text : null
   }
 
+  /**
+   * What Lite knows of each open thread: its brief, the asks sent to it and their key words
+   * (its memory, saved with the project), and its latest reply. Stage words are left out on
+   * purpose: "done" or "review" in every doc would match the person's own words.
+   */
   private threadDocs(project: ProjectView): LiteDoc[] {
     return project.threads.filter(thread => !thread.resolved).map(thread => {
       const last = thread.sessionId && getSession(thread.sessionId) ? getRecentSessionMessages(thread.sessionId, 2).map(row => messageText(row.content)).join(' ').slice(0, 600) : ''
-      return { id: thread.id, title: thread.title, text: `${thread.brief.slice(0, 1200)} ${last}` }
+      return { id: thread.id, title: thread.title, text: memoryDocText(thread.brief, thread.memory, last) }
     })
   }
 
@@ -1453,21 +1476,34 @@ export class ProjectService {
     }).join('\n')
   }
 
-  /** The person's other Studio chats the cop may pass a message to (newest first, coordinator chats left out). */
-  private async otherChats(fromSessionId: string, caller: { id?: string | number | null; role?: string | null }): Promise<Array<{ id: string; title: string }>> {
+  /**
+   * The person's other Studio chats the cop may pass a message to (newest first, coordinator
+   * chats left out), each with its last message (300 characters) so the short list is picked
+   * by what a chat is about now, not only its title.
+   */
+  private async otherChats(fromSessionId: string, caller: { id?: string | number | null; role?: string | null }): Promise<Array<{ id: string; title: string; text?: string }>> {
     try {
       const coordinators = new Set((await this.store.list()).map(item => item.coordinatorSessionId))
       const listed = this.deps.chats ? await this.deps.chats.list(fromSessionId, caller) : (await import('../chat-messages/service')).chatMessenger().list({ from: fromSessionId, limit: 60 }, caller).chats
-      return listed.filter(chat => chat.id !== fromSessionId && !coordinators.has(chat.id)).slice(0, 60).map(chat => ({ id: chat.id, title: chat.title || chat.id }))
+      return listed.filter(chat => chat.id !== fromSessionId && !coordinators.has(chat.id)).slice(0, 60).map(chat => ({ id: chat.id, title: chat.title || chat.id, text: this.chatLast(chat.id) }))
     } catch {
       return []
     }
   }
 
-  /** The 15 chats closest to the message, for the model's short list (code checks see them all). */
-  private closestChats(text: string, chats: Array<{ id: string; title: string }>): Array<{ id: string; title: string }> {
+  /** A chat's last message, for Lite's chat memory ('' when it has none or can't be read). */
+  private chatLast(id: string): string {
+    try {
+      return getSession(id) ? getRecentSessionMessages(id, 1).map(row => messageText(row.content)).join(' ').replace(/\s+/g, ' ').slice(0, 300) : ''
+    } catch {
+      return ''
+    }
+  }
+
+  /** The 15 chats closest to the message (title and last message), for the model's short list (code checks see them all). */
+  private closestChats<T extends { id: string; title: string; text?: string }>(text: string, chats: T[]): T[] {
     if (chats.length <= 15) return chats
-    const order = new Map(scoreDocs(text, chats.map(chat => ({ id: chat.id, title: chat.title, text: '' }))).map((item, index) => [item.id, index]))
+    const order = new Map(scoreDocs(text, chats.map(chat => ({ id: chat.id, title: chat.title, text: chat.text || '' }))).map((item, index) => [item.id, index]))
     return [...chats].sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999)).slice(0, 15)
   }
 
@@ -1669,7 +1705,7 @@ export class ProjectService {
     if (thread.liveStatus === 'blocked') return `“${thread.title}” is waiting for you on its screen. Answer it in the thread; the coordinator never types into a waiting thread.`
     const marked = from === 'person' ? text : `From your person, sent through ${from}:\n${text}`
     try {
-      await this.messageThread(project.id, thread.id, marked)
+      await this.messageThread(project.id, thread.id, marked, text)
     } catch (error) {
       return `Could not reach “${thread.title}”: ${error instanceof Error ? error.message : String(error)}`
     }

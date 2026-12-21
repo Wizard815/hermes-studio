@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { coordinatorMode, type CoordinatorMode } from './lite'
+import { coordinatorMode, normalizeThreadMemory, type CoordinatorMode, type ThreadMemory } from './lite'
 
 /**
  * Projects: a coordinator chat plus the threads it starts, like Claude's
@@ -59,6 +59,8 @@ export interface ProjectThread {
   pinned: boolean
   /** The pull request (or merge request) its work went to, '' when none yet. */
   pr: string
+  /** Lite's memory of what was sent to it (lite.ts rememberAsk); none until something is. */
+  memory?: ThreadMemory
   createdAt: number
   updatedAt: number
 }
@@ -219,6 +221,7 @@ export function normalizeThread(raw: any, now = Date.now()): ProjectThread | nul
     resolvedAt: stamp(raw.resolvedAt),
     pinned: raw.pinned === true,
     pr: prLink(raw.pr),
+    ...(normalizeThreadMemory(raw.memory) ? { memory: normalizeThreadMemory(raw.memory) } : {}),
     createdAt: time(raw.createdAt, now),
     updatedAt: time(raw.updatedAt, now),
   }

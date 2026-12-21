@@ -24,7 +24,7 @@ vi.mock('../../packages/server/src/modules/studio/public/sessions', () => ({
 
 import { ProjectStore } from '../../packages/server/src/modules/studio/services/projects/store'
 import { ProjectService, projectContextBlock, type ProjectRuntime } from '../../packages/server/src/modules/studio/services/projects/service'
-import { answerAsk, ASK_MS, wrongThread, wordScores, autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, rankWithArgos, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words, type LiteDoc } from '../../packages/server/src/modules/studio/services/projects/lite'
+import { answerAsk, ASK_MS, wrongThread, wordScores, autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, rankWithArgos, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words, rememberAsk, forgetAsk, memoryDocText, normalizeThreadMemory, MEMORY_ASKS, type LiteDoc } from '../../packages/server/src/modules/studio/services/projects/lite'
 import { readCoordination, requireBoards, saveCoordination, setCoordinationPath } from '../../packages/server/src/modules/studio/services/projects/coordination'
 
 function fakeRuntime() {
@@ -777,5 +777,40 @@ describe('TestLite_rankerCop', () => {
     expect(await svc.coordinatorMessage(view, sid, login.id, 'x', false)).toEqual({ ok: true })
     expect(await svc.liteTurn(sid, 'the herdr panes need the new layout too')).toBeNull()
     expect(await svc.coordinatorMessage(view, sid, login.id, 'x', true)).toEqual({ ok: true })
+  })
+
+  it('thread memory: the asks sent to a thread and their words, faded, capped, saved, and taken back by /wrong', async () => {
+    // Pure part: last asks kept, older words fade, junk dropped when read back.
+    let memory = rememberAsk(undefined, 'grafana dashboard panels look off', 1)
+    for (let n = 0; n < MEMORY_ASKS + 2; n++) memory = rememberAsk(memory, `ask number ${n} about loki logs`, 2 + n)
+    expect(memory.asks).toHaveLength(MEMORY_ASKS)
+    expect(memory.words.loki).toBeGreaterThan(memory.words.grafana ?? 0)
+    expect(memoryDocText('Fix the Safari login test', memory)).toContain('Recent asks: ask number 7 about loki logs')
+    expect(forgetAsk(memory, 'ask number 7 about loki logs')!.asks.map(item => item.text)).not.toContain('ask number 7 about loki logs')
+    expect(normalizeThreadMemory({ asks: [{ text: 'ok', at: 1 }, 'junk'], words: { 'ba d': 1, good: 2, neg: -1 } })).toEqual({ asks: [{ text: 'ok', at: 1 }], words: { good: 2 }, at: 0 })
+    expect(normalizeThreadMemory('nope')).toBeUndefined()
+
+    // In the service: a thread that drifted from its brief is still found by what was sent to it.
+    const fake = fakeRuntime()
+    const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1' }, (async () => new Response('nope', { status: 500 })) as unknown as typeof fetch)
+    const project = await svc.create({ name: 'Drift', folder: '/srv/drift', coordinatorMode: 'lite', liteModel: 'ranker' })
+    const login = await svc.startThread(project.id, { brief: 'Fix the Safari login test' })
+    await svc.startThread(project.id, { brief: 'Upgrade herdr panes and the license file' })
+    const sid = project.coordinatorSessionId
+    const view = (await svc.forSession(sid))!.project
+    // Full sends grafana work to the login thread (confirmed).
+    await svc.coordinatorMessage(view, sid, login.id, 'Also move the grafana dashboard panels into the new grafana folder', true)
+    const saved = (await store.find(project.id))!.threads.find(item => item.id === login.id)!
+    expect(saved.memory?.asks.map(item => item.text)).toEqual(['Also move the grafana dashboard panels into the new grafana folder'])
+    // A restart reads it back from disk.
+    const reread = await new ProjectStore((store as any).path).find(project.id)
+    expect(reread!.threads.find(item => item.id === login.id)!.memory?.words.grafana).toBeGreaterThan(0)
+    // Lite now finds the login thread for grafana words, which its brief never had.
+    const sent = await svc.liteTurn(sid, 'the grafana dashboard panels are still in the old folder')
+    expect(sent).toContain(`(${login.id})`)
+    // /wrong takes the ask back out of that thread's memory.
+    await svc.liteTurn(sid, '/wrong new')
+    const after = (await store.find(project.id))!.threads.find(item => item.id === login.id)!
+    expect(after.memory?.asks.map(item => item.text)).not.toContain('the grafana dashboard panels are still in the old folder')
   })
 })
