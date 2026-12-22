@@ -14,7 +14,7 @@ import { WIDGET_ICONS } from '../../../../../shared/widgets'
  * outline or the sketch, change its fields, add, move or remove pieces, and
  * keep the widget's counters and lists. Studio checks the result on save.
  */
-const props = defineProps<{ modelValue: CustomLayout; selected: string; feeds?: string[]; ha?: boolean; haActions?: string[] }>()
+const props = defineProps<{ modelValue: CustomLayout; selected: string; feeds?: string[]; ha?: boolean; haActions?: string[]; links?: Array<{ name: string; about: string }> }>()
 const emit = defineEmits<{ 'update:modelValue': [value: CustomLayout]; 'update:selected': [id: string] }>()
 const { t } = useI18n()
 
@@ -46,11 +46,13 @@ const actionOptions = computed(() => [
     .filter(kind => !kind.startsWith('counter.') || counterNames.value.length)
     .filter(kind => !kind.startsWith('list.') || listNames.value.length)
     .filter(kind => kind !== 'ha' || props.ha)
+    .filter(kind => kind !== 'link' || props.links?.length)
     .map(kind => ({ value: kind, label: t(`widgets.actions.${kind.replace('.', '_')}`) })),
 ])
 const valueOptions = computed(() => bindingChoices(custom.value, props.feeds || [], props.ha).map(value => ({ value, label: value })))
 const counterOptions = computed(() => counterNames.value.map(name => ({ value: name, label: name })))
 const listOptions = computed(() => listNames.value.map(name => ({ value: name, label: name })))
+const linkOptions = computed(() => (props.links || []).map(link => ({ value: link.name, label: `${link.name} · ${link.about}` })))
 const haOptions = computed(() => (props.haActions || []).map(service => ({ value: service, label: service })))
 const listSourceOptions = computed(() => LIST_SOURCES.map(source => ({ value: source, label: t(`widgets.sources.${source === 'vikunja' ? 'allglance' : 'studio'}`) })))
 
@@ -104,12 +106,13 @@ function setAction(kind: LayoutActionKind | '') {
   if (kind.startsWith('counter.')) action.counter = counterNames.value[0]
   if (kind.startsWith('list.')) action.list = listNames.value[0]
   if (kind === 'open') action.path = '/hermes/chat'
+  if (kind === 'link') action.link = props.links?.[0]?.name || ''
   if (kind === 'chat') action.text = piece.value?.text || ''
   if (kind === 'ha') { action.service = props.haActions?.[0] || 'scene.turn_on'; action.entity = 'scene.' }
   set({ action })
 }
 
-function setActionField(key: keyof LayoutAction, value: string) {
+function setActionField(key: keyof LayoutAction, value: string | undefined) {
   if (!piece.value?.action) return
   set({ action: { ...piece.value.action, [key]: value } })
 }
@@ -272,6 +275,14 @@ function dropName(kind: 'counters' | 'lists', name: string) {
         <label v-if="piece.action?.do === 'open'" class="wle__field">{{ t('widgets.pieces.path') }}
           <NInput :value="piece.action.path || ''" size="small" :maxlength="120" placeholder="/hermes/chat" @update:value="value => setActionField('path', value)" />
         </label>
+        <template v-if="piece.action?.do === 'link'">
+          <label class="wle__field">{{ t('widgets.pieces.link') }}
+            <NSelect size="small" :value="piece.action.link" :options="linkOptions" data-testid="widgets-piece-link" @update:value="value => setActionField('link', value)" />
+          </label>
+          <label class="wle__field">{{ t('widgets.pieces.linkPath') }}
+            <NInput :value="piece.action.path || ''" size="small" :maxlength="120" placeholder="/calendar" @update:value="value => setActionField('path', value || undefined)" />
+          </label>
+        </template>
         <label v-if="piece.action?.do === 'chat'" class="wle__field">{{ t('widgets.pieces.chatText') }}
           <NInput :value="piece.action.text || ''" size="small" :maxlength="200" @update:value="value => setActionField('text', value)" />
         </label>

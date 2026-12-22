@@ -70,6 +70,10 @@ object Widgets {
         val input: String = "",
         val open: String = "",
         val chat: String = "",
+        /** link: a website to open (http or https). */
+        val link: String = "",
+        /** link: an app to open first, when it is on the phone. */
+        val app: String = "",
         val children: List<Node> = emptyList(),
     )
 
@@ -198,8 +202,35 @@ object Widgets {
             input = line(json.optString("input"), 60),
             open = open,
             chat = line(json.optString("chat"), 400),
+            link = webLink(json.optString("link")),
+            app = json.optString("app").takeIf { appId.matches(it) }.orEmpty(),
             children = children,
         )
+    }
+
+    private val appId = Regex("^[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)+$")
+
+    /** A website Studio could have sent: http(s), a host, no user or password, one line; else "". */
+    fun webLink(raw: String): String {
+        if (raw.length > 400 || raw.any { it.isWhitespace() || it == '"' || it == '<' || it == '>' }) return ""
+        val uri = try { java.net.URI(raw) } catch (e: Exception) { return "" }
+        val scheme = uri.scheme?.lowercase()
+        if ((scheme != "http" && scheme != "https") || uri.host.isNullOrEmpty() || uri.rawUserInfo != null) return ""
+        return raw
+    }
+
+    /** One way to open a link tap: the app at the website's address, the app itself, or the website in the browser. */
+    data class LinkTry(val how: String, val url: String, val app: String)
+
+    /** The order a link tap tries: the app (at the address, then plain), then the browser. Only what Studio could have sent. */
+    fun linkTries(url: String, app: String): List<LinkTry> {
+        val web = webLink(url)
+        val pkg = app.takeIf { appId.matches(it) }.orEmpty()
+        return buildList {
+            if (pkg.isNotEmpty() && web.isNotEmpty()) add(LinkTry("app-link", web, pkg))
+            if (pkg.isNotEmpty()) add(LinkTry("app", "", pkg))
+            if (web.isNotEmpty()) add(LinkTry("web", web, ""))
+        }
     }
 
     /** The link that opens a Studio page in the app; null for a path Studio could not have sent. */

@@ -13,7 +13,7 @@ const makeWidget = vi.fn(async (_text: string, start?: any) => ({ widget: { ...s
 vi.mock('@/api/studio/widgets', async () => {
   const { WIDGET_TEMPLATES } = await import('../../packages/shared/widgets')
   return {
-    fetchWidgets: vi.fn(async () => ({ widgets: [], templates: WIDGET_TEMPLATES, modelReady: true, house: { feeds: [], haEntities: false, haActions: [] } })),
+    fetchWidgets: vi.fn(async () => ({ widgets: [], templates: WIDGET_TEMPLATES, modelReady: true, house: { feeds: [], haEntities: false, haActions: [], links: [] } })),
     previewWidgets: vi.fn(async () => ({ widgets: [] })),
     makeWidget: (...args: any[]) => makeWidget(...(args as [string, any])),
     createWidget: vi.fn(), updateWidget: vi.fn(), deleteWidget: vi.fn(),

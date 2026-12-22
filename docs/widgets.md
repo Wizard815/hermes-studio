@@ -132,6 +132,31 @@ A layout reads `{{ha.sensor.outside.state}}` or an attribute. A button may
 call a listed service on an entity of the same domain only
 (`scene.turn_on` on `scene.movie`, never on `lock.front_door`).
 
+### Links: open an app or a website
+
+A button (or any piece) can open another app or a website:
+`{"do":"link","link":"plex","path":"/web"}`. It names a link from a list,
+never an address. The tap opens the app when it is on the phone, else the
+website in the browser. `path` adds a page on the website.
+
+The list starts with the house apps: `faith` (FAITH), `dash` (D.A.S.H),
+`orb` (Pondering Orb) and `home-assistant`. Add websites, and more apps, in
+`STUDIO_WIDGET_LINKS`:
+
+```json
+[{"name":"faith","url":"https://faith.example.com"},
+ {"name":"plex","url":"https://plex.example.com/web","about":"Plex, movies and shows"},
+ {"name":"vikunja","url":"https://tasks.example.com","app":"io.vikunja.app"}]
+```
+
+An entry with a house app's name adds its website; `"app": ""` there leaves
+the app out. The widget model sees only the names and `about`, never the
+addresses. A site with a JSON API can also be a feed (`STUDIO_WIDGET_FEEDS`),
+so the widget shows its data and a button opens it.
+
+Widgets live in Studio Own by default. FAITH and D.A.S.H also have their own
+widgets in their own apps (their docs/widgets.md and docs/app/README.md).
+
 ## The widget model
 
 | Variable | What |
@@ -175,6 +200,10 @@ One retry, then a plain error ("try other words, or pick a template").
 - **A tap sends a place, not an action.** The phone sends the piece's place in
   the tree (`0.2.1`); Studio looks up what that piece does in the saved layout
   and checks it again. `open` goes only to pages on your Studio server.
+  `link` goes only to a link on the list, looked up when the widget is
+  drawn, so taking one off the list stops its taps. The phone checks the
+  website is plain http(s) and the app is a package name, and never runs
+  `intent:` or `javascript:` links.
 - **The phone's key stays narrow.** Besides approvals, a paired phone's key
   may only `GET /api/studio/widgets/device` and
   `POST /api/studio/widgets/device/<id>/act` with one of `add`, `undo`,
@@ -231,5 +260,12 @@ One retry, then a plain error ("try other words, or pick a template").
   first drawn and fill at one reading a minute; a Studio restart clears them.
 - **Bars are white on Android 11 and older**: Android before 12 can't colour a
   widget's progress bar from code.
+- **A link button does nothing, and the line under the widget says "not on
+  the link list"**: its name was taken off `STUDIO_WIDGET_LINKS`. Add it back
+  or pick another link.
+- **"That app is not on this phone"**: the link has only an app, and it is
+  not installed. Install it, or give the link a `url` so the website opens.
+- **A link opens the website, not the app**: the app is not installed, or
+  its package name is wrong in `STUDIO_WIDGET_LINKS`.
 - **Widgets update late**: Android refreshes at most every 15 minutes. A tap,
   opening the app, or an approval change refreshes at once.

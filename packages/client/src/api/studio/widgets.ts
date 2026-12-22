@@ -4,7 +4,7 @@ import type { PhoneWidget, WidgetDraft, WidgetSpec, WidgetTemplate } from '../..
 /** Home screen widgets for Studio Own (docs/widgets.md). */
 const base = '/api/studio/widgets'
 
-export interface WidgetsHouse { feeds: string[]; haEntities: boolean; haActions: string[] }
+export interface WidgetsHouse { feeds: string[]; haEntities: boolean; haActions: string[]; links: Array<{ name: string; about: string }> }
 export interface WidgetsStatus { widgets: WidgetSpec[]; templates: WidgetTemplate[]; modelReady: boolean; house?: WidgetsHouse }
 
 export const fetchWidgets = () => request<WidgetsStatus>(base)

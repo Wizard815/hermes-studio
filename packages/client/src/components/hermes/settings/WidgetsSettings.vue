@@ -27,7 +27,7 @@ const widgets = ref<WidgetSpec[]>([])
 const templates = ref<WidgetTemplate[]>([])
 const previews = ref<Record<string, PhoneWidget>>({})
 const modelReady = ref(false)
-const house = ref({ feeds: [] as string[], haEntities: false, haActions: [] as string[] })
+const house = ref({ feeds: [] as string[], haEntities: false, haActions: [] as string[], links: [] as Array<{ name: string; about: string }> })
 /** Custom layouts: edit by hand (pieces) or as JSON; the picked piece. */
 const layoutMode = ref<'visual' | 'json'>('visual')
 const picked = ref('0')
@@ -359,6 +359,7 @@ function headline(shown: PhoneWidget | undefined): string {
             :feeds="house.feeds"
             :ha="house.haEntities"
             :ha-actions="house.haActions"
+            :links="house.links"
             @update:model-value="onHandEdit"
             @update:selected="id => picked = id"
           />

@@ -175,6 +175,13 @@ export async function renderCustom(custom: CustomLayout, ctx: CustomContext): Pr
       // Opening a page or a new chat happens on the phone; Studio checked the path and text when it was saved.
       if (action.do === 'open') out.open = action.path
       if (action.do === 'chat') out.chat = action.text
+      // A link goes only to a listed website or app, looked up now (the list may have changed since it was saved).
+      if (action.do === 'link') {
+        const to = ctx.house.link(String(action.link), action.path)
+        if (to?.url) out.link = to.url
+        if (to?.app) out.app = to.app
+        if (!to) { out.tap = false; errors.push(`${action.link} is not on the link list (STUDIO_WIDGET_LINKS).`) }
+      }
     }
     // A pill whose value came out empty is left out rather than drawn blank.
     if (node.children) out.children = (await Promise.all(node.children.map((kid, i) => render(kid, `${id}.${i}`)))).filter(kid => !(kid.type === 'chip' && !kid.text?.trim()))
@@ -253,7 +260,7 @@ export async function tapCustom(custom: CustomLayout, ctx: CustomContext, input:
       return state
     case 'refresh':
       return state
-    case 'open': case 'chat':
+    case 'open': case 'chat': case 'link':
       // The phone handles these itself.
       return state
   }

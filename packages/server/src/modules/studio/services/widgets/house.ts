@@ -5,6 +5,7 @@
  * a minute; Home Assistant actions are only the services on the list.
  */
 
+import { cleanApp, cleanUrl, LINK_NAME } from '../../../../../../shared/widget-layout'
 import { presetFor, shapeOf, SOURCE_PRESETS, type SourceInfo } from '../../../../../../shared/widget-sources'
 
 export interface HouseFeed { name: string; url: string; token: string; about: string; preset?: string }
@@ -42,6 +43,42 @@ export function feedsFromEnv(env: NodeJS.ProcessEnv = process.env): HouseFeed[] 
     out.push({ name, url, token: /^[A-Z][A-Z0-9_]{0,63}$/.test(tokenEnv) ? String(env[tokenEnv] || '') : '', about, preset })
   }
   return out
+}
+
+export interface HouseLink { name: string; url: string; app: string; about: string }
+
+/** The house's own apps, so "open FAITH" works with no setup. STUDIO_WIDGET_LINKS adds their websites (same name) and more. */
+export const HOUSE_APPS: HouseLink[] = [
+  { name: 'faith', url: '', app: 'family.faith.app', about: "FAITH, the family's assistant" },
+  { name: 'dash', url: '', app: 'dash.app', about: 'D.A.S.H, the truck and home handheld' },
+  { name: 'orb', url: '', app: 'com.ponderingorb.app', about: 'Pondering Orb, the dashboard' },
+  { name: 'home-assistant', url: '', app: 'io.homeassistant.companion.android', about: 'Home Assistant' },
+]
+
+/**
+ * `STUDIO_WIDGET_LINKS`: a JSON list of `{"name","url","app","about"}`, the
+ * only websites and apps a widget button may open. A tap opens the app when it
+ * is on the phone, else the website. An entry named like a house app adds to
+ * it; `"app": ""` there leaves the app out. Bad entries are skipped.
+ */
+export function linksFromEnv(env: NodeJS.ProcessEnv = process.env): HouseLink[] {
+  const out = HOUSE_APPS.map(link => ({ ...link }))
+  let raw: unknown
+  try { raw = JSON.parse(String(env.STUDIO_WIDGET_LINKS || '[]')) } catch { raw = [] }
+  for (const item of Array.isArray(raw) ? raw.slice(0, 24) : []) {
+    const name = String(item?.name ?? '').trim().toLowerCase()
+    if (!LINK_NAME.test(name)) continue
+    const url = cleanUrl(item?.url)
+    const app = typeof item?.app === 'string' ? cleanApp(item.app) : undefined
+    const about = String(item?.about ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 120)
+    const known = out.find(l => l.name === name)
+    if (known) {
+      if (url) known.url = url
+      if (app !== undefined) known.app = app
+      if (about) known.about = about
+    } else if (url || app) out.push({ name, url, app: app || '', about: about || name })
+  }
+  return out.filter(l => l.url || l.app)
 }
 
 export interface HaConfig { url: string; token: string; actions: string[] }
@@ -93,6 +130,15 @@ export class House {
 
   feedNames(): string[] { return feedsFromEnv(this.env).map(f => f.name) }
   ha(): HaConfig | null { return haFromEnv(this.env) }
+  links(): HouseLink[] { return linksFromEnv(this.env) }
+  /** Where a link tap goes: the app and/or the website (with `path` added), or null when the name is not listed. */
+  link(name: string, path?: string): { url: string; app: string } | null {
+    const link = this.links().find(l => l.name === name)
+    if (!link) return null
+    let url = link.url
+    if (url && path) { const u = new URL(url); u.pathname = (u.pathname.replace(/\/+$/, '') + path.split('?')[0]).replace(/\/{2,}/g, '/'); if (path.includes('?')) u.search = path.slice(path.indexOf('?')); url = u.toString() }
+    return { url, app: link.app }
+  }
 
   private async cached(key: string, load: () => Promise<unknown>): Promise<unknown> {
     const hit = this.cache.get(key)

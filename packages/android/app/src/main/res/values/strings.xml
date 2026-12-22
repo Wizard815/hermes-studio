@@ -67,6 +67,8 @@
     <string name="widget_label">Studio widget</string>
     <string name="widget_description">A widget you made in Studio: Settings → Android app → Widgets.</string>
     <string name="widget_pick">Pick a widget to show</string>
+    <string name="widget_link_no_app">That app is not on this phone, and the widget has no website for it.</string>
+    <string name="widget_link_failed">Nothing on this phone can open that website.</string>
     <string name="widget_none">No widgets yet. Make one in Studio: Settings → Android app → Widgets.</string>
     <string name="widget_loading">Loading…</string>
     <string name="widget_pair_first">Pair this phone in Studio first: Settings → Android app.</string>

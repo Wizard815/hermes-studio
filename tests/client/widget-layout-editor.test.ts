@@ -55,4 +55,14 @@ describe('widget hand editor', () => {
     expect(next.layout.children![0]).toMatchObject({ source: 'feed.argos_schedule.models', item: '{{item.id}} · {{item.busy}} busy' })
     expect(editor('0.0').find('[data-testid="widgets-piece-item"]').exists()).toBe(false)
   })
+
+  it('shows the link picker for a link tap, and offers links only when there are some', async () => {
+    const custom = sanitizeCustom({ layout: { type: 'column', children: [{ type: 'button', text: 'Plex', action: { do: 'link', link: 'plex' } }] } })!
+    const wrapper = mount(WidgetLayoutEditor, { props: { modelValue: custom, selected: '0.0', links: [{ name: 'plex', about: 'Plex' }] } })
+    expect(wrapper.find('[data-testid="widgets-piece-link"]').exists()).toBe(true)
+    const actions = (wrapper.vm as any).actionOptions.map((o: any) => o.value)
+    expect(actions).toContain('link')
+    const none = mount(WidgetLayoutEditor, { props: { modelValue: layout(), selected: '0.1' } })
+    expect((none.vm as any).actionOptions.map((o: any) => o.value)).not.toContain('link')
+  })
 })

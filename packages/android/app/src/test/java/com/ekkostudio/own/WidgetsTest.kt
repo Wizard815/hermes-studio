@@ -154,4 +154,25 @@ class WidgetsTest {
         assertEquals(listOf(1f, 0.5f, 0f), Widgets.sparkline(listOf(0f, 5f, 10f)))
         assertEquals(listOf(0.5f, 0.5f), Widgets.sparkline(listOf(3f, 3f)))
     }
+
+    @Test
+    fun linkTapsTryTheAppThenTheWebsiteAndOnlyWhatStudioCouldSend() {
+        assertEquals(
+            listOf(
+                Widgets.LinkTry("app-link", "https://faith.example/board", "family.faith.app"),
+                Widgets.LinkTry("app", "", "family.faith.app"),
+                Widgets.LinkTry("web", "https://faith.example/board", ""),
+            ),
+            Widgets.linkTries("https://faith.example/board", "family.faith.app"),
+        )
+        assertEquals(listOf(Widgets.LinkTry("app", "", "dash.app")), Widgets.linkTries("", "dash.app"))
+        assertEquals(listOf(Widgets.LinkTry("web", "http://10.0.0.5:8097/", "")), Widgets.linkTries("http://10.0.0.5:8097/", "not a package"))
+        assertEquals("", Widgets.webLink("javascript:alert(1)"))
+        assertEquals("", Widgets.webLink("intent://x#Intent;end"))
+        assertEquals("", Widgets.webLink("https://user:pw@site.example/"))
+        assertEquals("", Widgets.webLink("https://site.example/a b"))
+        val node = Widgets.parseNode(JSONObject("""{"id":"0","type":"button","text":"Go","tap":true,"link":"file:///sdcard/x","app":"family.faith.app"}"""), 0, intArrayOf(60))
+        assertEquals("", node?.link)
+        assertEquals("family.faith.app", node?.app)
+    }
 }

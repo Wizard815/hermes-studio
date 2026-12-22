@@ -479,6 +479,12 @@ class Drawer(private val context: Context, private val appWidgetId: Int, private
             else -> null
         }
         val pending = when {
+            node.link.isNotEmpty() || node.app.isNotEmpty() -> activity(
+                Intent(context, WidgetLinkActivity::class.java).setData(key(node.id, null))
+                    .putExtra(WidgetLinkActivity.EXTRA_URL, node.link)
+                    .putExtra(WidgetLinkActivity.EXTRA_APP, node.app)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY),
+            )
             link != null -> activity(Intent(Intent.ACTION_VIEW, Uri.parse(link)).setClass(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             node.open.isNotEmpty() || node.chat.isNotEmpty() -> return
             node.confirm.isNotEmpty() || node.input.isNotEmpty() -> activity(
