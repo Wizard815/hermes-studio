@@ -37,9 +37,17 @@ class DebugSwitchActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private val redraw = object : Runnable {
         // Android can change the settings under us (it turns Wi-Fi debugging off when Wi-Fi drops).
-        override fun run() { drawIfChanged(); handler.postDelayed(this, 1_000) }
+        override fun run() {
+            val granted = DebugSwitch.granted(this@DebugSwitchActivity)
+            // The computer's command just ran: whatever is on gets its time limit now.
+            if (granted && !wasGranted) DebugSwitch.refresh(this@DebugSwitchActivity)
+            wasGranted = granted
+            drawIfChanged()
+            handler.postDelayed(this, 1_000)
+        }
     }
     private var drawn = ""
+    private var wasGranted = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,6 +57,7 @@ class DebugSwitchActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         DebugSwitch.refresh(this)
+        wasGranted = DebugSwitch.granted(this)
         drawn = ""
         handler.post(redraw)
     }

@@ -70,3 +70,10 @@ when the device is locked.
 - **After a restart, debugging is on until you first unlock.** Android starts
   the app only then.
 - **No Wi-Fi switch.** Wi-Fi debugging needs Android 11 or newer.
+
+## Testing it
+
+`packages/android/scripts/debug-switch-check.sh <apk> <output folder>` runs the
+whole thing on a throwaway emulator with root adb (a `google_apis` or `default`
+image): the grant, PIN, time limit, restart, Wi-Fi, tiles and widget. Without KVM
+use `SLOW=3`. The Android APK workflow runs it on Android 14.
