@@ -117,7 +117,9 @@ const en = {
     "editHint": "Click a piece in the sketch or the list, then change it. The ↑ and ↓ buttons move it.",
     "cannotEdit": "This widget fails a check it must pass, so it can't be edited by hand. Ask the chat to fix it.",
     "editNote": "Edited by hand",
-    "discard": "Undo my edits"
+    "discard": "Undo my edits",
+    "codeNewer": "The chat made version {n} while you were editing. Save puts your code on top of it.",
+    "unsaved": "Unsaved edits"
   }
 }
 
@@ -243,7 +245,9 @@ const entries: Record<string, Entry> = {
       "editHint": "在草图或列表中点击一个部件，然后修改。↑ 和 ↓ 可移动它。",
       "cannotEdit": "这个小部件没有通过必过检查，不能手动编辑。请让对话修复。",
       "editNote": "手动编辑",
-      "discard": "撤销我的编辑"
+      "discard": "撤销我的编辑",
+      "codeNewer": "你编辑时，聊天做出了版本 {n}。保存会把你的代码作为更新的版本。",
+      "unsaved": "未保存的编辑"
     }
   },
   "zh-TW": {
@@ -364,7 +368,9 @@ const entries: Record<string, Entry> = {
       "editHint": "在草圖或清單中點擊一個部件，然後修改。↑ 和 ↓ 可移動它。",
       "cannotEdit": "這個小工具沒有通過必過檢查，不能手動編輯。請讓對話修復。",
       "editNote": "手動編輯",
-      "discard": "復原我的編輯"
+      "discard": "復原我的編輯",
+      "codeNewer": "你編輯時，聊天做出了版本 {n}。儲存會把你的程式碼作為更新的版本。",
+      "unsaved": "未儲存的編輯"
     }
   },
   "ja": {
@@ -485,7 +491,9 @@ const entries: Record<string, Entry> = {
       "editHint": "スケッチかリストで部品をクリックして変更します。↑ と ↓ で移動します。",
       "cannotEdit": "このウィジェットは必須チェックに通らないため手で編集できません。チャットに直してもらってください。",
       "editNote": "手で編集",
-      "discard": "自分の編集を取り消す"
+      "discard": "自分の編集を取り消す",
+      "codeNewer": "編集中にチャットがバージョン {n} を作りました。保存すると、あなたのコードがその上に入ります。",
+      "unsaved": "未保存の編集"
     }
   },
   "ko": {
@@ -606,7 +614,9 @@ const entries: Record<string, Entry> = {
       "editHint": "스케치나 목록에서 부분을 클릭해 바꾸세요. ↑ 와 ↓ 로 옮깁니다.",
       "cannotEdit": "이 위젯은 필수 검사를 통과하지 못해 직접 편집할 수 없습니다. 채팅에 고쳐 달라고 하세요.",
       "editNote": "직접 편집",
-      "discard": "내 편집 취소"
+      "discard": "내 편집 취소",
+      "codeNewer": "편집하는 동안 채팅이 버전 {n}을(를) 만들었습니다. 저장하면 내 코드가 그 위에 올라갑니다.",
+      "unsaved": "저장하지 않은 편집"
     }
   },
   "de": {
@@ -727,7 +737,9 @@ const entries: Record<string, Entry> = {
       "editHint": "Klicke ein Teil in der Skizze oder der Liste an und ändere es. ↑ und ↓ verschieben es.",
       "cannotEdit": "Dieses Widget besteht eine Pflichtprüfung nicht und kann nicht von Hand bearbeitet werden. Bitte den Chat, es zu reparieren.",
       "editNote": "Von Hand bearbeitet",
-      "discard": "Meine Änderungen verwerfen"
+      "discard": "Meine Änderungen verwerfen",
+      "codeNewer": "Der Chat hat Version {n} gemacht, während du bearbeitet hast. Speichern legt deinen Code darüber.",
+      "unsaved": "Nicht gespeicherte Änderungen"
     }
   },
   "es": {
@@ -848,7 +860,9 @@ const entries: Record<string, Entry> = {
       "editHint": "Haz clic en una pieza del boceto o de la lista y cámbiala. ↑ y ↓ la mueven.",
       "cannotEdit": "Este widget no pasa una comprobación obligatoria y no se puede editar a mano. Pide al chat que lo arregle.",
       "editNote": "Editado a mano",
-      "discard": "Deshacer mis cambios"
+      "discard": "Deshacer mis cambios",
+      "codeNewer": "El chat hizo la versión {n} mientras editabas. Al guardar, tu código queda encima.",
+      "unsaved": "Cambios sin guardar"
     }
   },
   "fr": {
@@ -969,7 +983,9 @@ const entries: Record<string, Entry> = {
       "editHint": "Cliquez un élément dans le croquis ou la liste, puis changez-le. ↑ et ↓ le déplacent.",
       "cannotEdit": "Ce widget échoue à une vérification obligatoire et ne peut pas être modifié à la main. Demandez au chat de le corriger.",
       "editNote": "Modifié à la main",
-      "discard": "Annuler mes modifications"
+      "discard": "Annuler mes modifications",
+      "codeNewer": "Le chat a fait la version {n} pendant vos modifications. Enregistrer place votre code par-dessus.",
+      "unsaved": "Modifications non enregistrées"
     }
   },
   "pt": {
@@ -1090,7 +1106,9 @@ const entries: Record<string, Entry> = {
       "editHint": "Clique numa peça no esboço ou na lista e mude-a. ↑ e ↓ a movem.",
       "cannotEdit": "Este widget falha numa verificação obrigatória e não pode ser editado à mão. Peça ao chat para corrigir.",
       "editNote": "Editado à mão",
-      "discard": "Desfazer minhas edições"
+      "discard": "Desfazer minhas edições",
+      "codeNewer": "O chat fez a versão {n} enquanto você editava. Ao salvar, seu código fica por cima.",
+      "unsaved": "Edições não salvas"
     }
   },
   "ru": {
@@ -1211,7 +1229,9 @@ const entries: Record<string, Entry> = {
       "editHint": "Нажмите на часть в эскизе или списке и измените её. ↑ и ↓ двигают её.",
       "cannotEdit": "Этот виджет не проходит обязательную проверку, его нельзя править вручную. Попросите чат исправить.",
       "editNote": "Изменено вручную",
-      "discard": "Отменить мои правки"
+      "discard": "Отменить мои правки",
+      "codeNewer": "Пока вы правили, чат сделал версию {n}. При сохранении ваш код станет новее неё.",
+      "unsaved": "Несохранённые правки"
     }
   },
   "tr": {
@@ -1332,7 +1352,9 @@ const entries: Record<string, Entry> = {
       "editHint": "Taslakta veya listede bir parçaya tıklayın ve değiştirin. ↑ ve ↓ onu taşır.",
       "cannotEdit": "Bu widget zorunlu bir kontrolden geçmiyor, elle düzenlenemez. Sohbetten düzeltmesini isteyin.",
       "editNote": "Elle düzenlendi",
-      "discard": "Düzenlemelerimi geri al"
+      "discard": "Düzenlemelerimi geri al",
+      "codeNewer": "Siz düzenlerken sohbet {n}. sürümü yaptı. Kaydetmek kodunuzu onun üstüne koyar.",
+      "unsaved": "Kaydedilmemiş düzenlemeler"
     }
   },
   "ar": {
@@ -1453,7 +1475,9 @@ const entries: Record<string, Entry> = {
       "editHint": "انقر على جزء في الرسم أو القائمة ثم غيّره. ↑ و↓ يحركانه.",
       "cannotEdit": "هذه الأداة لا تجتاز فحصًا لازمًا فلا يمكن تحريرها يدويًا. اطلب من المحادثة إصلاحها.",
       "editNote": "حُررت يدويًا",
-      "discard": "تراجع عن تعديلاتي"
+      "discard": "تراجع عن تعديلاتي",
+      "codeNewer": "أنشأت المحادثة الإصدار {n} أثناء تحريرك. الحفظ يضع شيفرتك فوقه.",
+      "unsaved": "تعديلات غير محفوظة"
     }
   },
 }

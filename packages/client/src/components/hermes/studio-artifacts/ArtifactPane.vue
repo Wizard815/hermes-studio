@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NInput, NSpin, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
@@ -9,12 +9,15 @@ import type { Artifact } from '../../../../../shared/artifacts'
 import type { CustomLayout } from '../../../../../shared/widget-layout'
 import ArtifactFrame from './ArtifactFrame.vue'
 import WidgetLayoutEditor from '../settings/WidgetLayoutEditor.vue'
+import { codeDrafts } from './code-drafts'
+
+const CodeEditor = defineAsyncComponent(() => import('./CodeEditor.vue'))
 
 /**
  * The artifact beside the chat (docs/artifacts.md), like Claude's: it opens
  * when the chat makes or changes one. Comment: click spots or pieces and
  * write notes; Send puts them in this chat as your next message, and the chat
- * changes the artifact. Code shows the source; widgets can be edited by hand.
+ * changes the artifact. Code edits the source; widgets can also be edited by piece.
  */
 const props = defineProps<{ id: string; rev: number; busy?: boolean }>()
 const emit = defineEmits<{ close: []; send: [text: string] }>()
@@ -26,6 +29,7 @@ const artifact = ref<Artifact | null>(null)
 const preview = ref<ArtifactPreview | null>(null)
 const loadError = ref('')
 const mode = ref<'preview' | 'code' | 'edit'>('preview')
+const saving = ref(false)
 const isWidget = computed(() => preview.value?.stack === 'widget')
 
 async function load() {
@@ -98,11 +102,50 @@ function send() {
   commenting.value = false
 }
 
+// --- Code: edit the source, save it as a new version ---------------------------------------
+
+const codeError = ref('')
+/** Your unsaved text, kept when the panel closes or the chat makes a newer version. */
+const codeDraft = computed(() => codeDrafts.get(props.id))
+const code = computed({
+  get: () => codeDraft.value?.text ?? artifact.value?.content ?? '',
+  set: text => {
+    if (!artifact.value) return
+    if (text === artifact.value.content) codeDrafts.delete(props.id)
+    else codeDrafts.set(props.id, { text, from: codeDraft.value?.from ?? artifact.value.content })
+  },
+})
+const newerThanDraft = computed(() => !!codeDraft.value && !!artifact.value && codeDraft.value.from !== artifact.value.content)
+
+function discardCode() {
+  codeDrafts.delete(props.id)
+  codeError.value = ''
+}
+
+async function saveCode() {
+  const draft = codeDraft.value
+  if (!artifact.value || !draft || saving.value) return
+  const id = artifact.value.id
+  saving.value = true
+  codeError.value = ''
+  try {
+    await updateArtifact(id, { content: draft.text, note: t('artifacts.pane.editNote') })
+    codeDrafts.delete(id)
+    if (id !== props.id) return
+    handLayout.value = null
+    mode.value = 'preview'
+    await load()
+    toast.success(t('artifacts.saved'))
+  } catch (error) {
+    // The failed checks say what to fix, so they stay beside the code.
+    codeError.value = error instanceof Error ? error.message : t('artifacts.actionFailed')
+  } finally { saving.value = false }
+}
+
 // --- Edit by hand (widgets) ------------------------------------------------------------
 
 const handLayout = ref<CustomLayout | null>(null)
 const picked = ref('0')
-const saving = ref(false)
 const handDraft = computed(() => {
   if (!preview.value?.compiled || !isWidget.value) return null
   try { return JSON.parse(preview.value.compiled) as Record<string, unknown> & { custom?: CustomLayout } } catch { return null }
@@ -134,7 +177,7 @@ async function saveHand() {
 
 // A new artifact starts clean; a new version of the same one keeps your unsent notes.
 watch(() => [props.id, props.rev], (next, before) => {
-  if (!before || next[0] !== before[0]) { pins.value = []; pending.value = null; commenting.value = false; mode.value = 'preview'; handLayout.value = null }
+  if (!before || next[0] !== before[0]) { pins.value = []; pending.value = null; commenting.value = false; mode.value = 'preview'; handLayout.value = null; codeError.value = '' }
   load()
 }, { immediate: true })
 
@@ -184,7 +227,23 @@ const openPage = () => router.push({ name: 'artifacts', query: { open: props.id 
         />
       </template>
 
-      <pre v-else-if="mode === 'code'" class="artifact-pane__code" tabindex="0" data-testid="artifact-pane-source">{{ artifact.content }}</pre>
+      <template v-else-if="mode === 'code'">
+        <p v-if="newerThanDraft" class="artifact-pane__muted" role="status">{{ t('artifacts.pane.codeNewer', { n: artifact.versions.length }) }}</p>
+        <CodeEditor
+          :key="artifact.id"
+          v-model="code"
+          :language="isWidget ? 'json' : 'javascript'"
+          :label="isWidget ? t('artifacts.widgetJson') : t('artifacts.code')"
+          data-testid="artifact-pane-source"
+          @save="saveCode"
+        />
+        <p v-if="codeError" class="artifact-pane__error" role="alert" data-testid="artifact-code-error">{{ codeError }}</p>
+        <div class="artifact-pane__row">
+          <NButton type="primary" size="small" :loading="saving" :disabled="!codeDraft" data-testid="artifact-save-code" @click="saveCode">{{ t('artifacts.saveVersion') }}</NButton>
+          <NButton size="small" :disabled="!codeDraft || saving" data-testid="artifact-discard-code" @click="discardCode">{{ t('artifacts.pane.discard') }}</NButton>
+          <span v-if="codeDraft" class="artifact-pane__muted">{{ t('artifacts.pane.unsaved') }}</span>
+        </div>
+      </template>
 
       <template v-else>
         <p class="artifact-pane__muted">{{ t('artifacts.pane.editHint') }}</p>
@@ -326,19 +385,13 @@ const openPage = () => router.push({ name: 'artifacts', query: { open: props.id 
   overflow: auto;
 }
 
-.artifact-pane__code {
-  flex: 1;
+.artifact-pane__error {
+  max-height: 120px;
   margin: 0;
-  padding: 10px;
   overflow: auto;
-  border: var(--border-width, 1px) solid $border-light;
-  border-radius: var(--radius-component, 8px);
-  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
-  white-space: pre;
-
-  &:focus-visible {
-    outline: 2px solid var(--accent-primary);
-  }
+  color: var(--error);
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .artifact-pane__edit {

@@ -276,3 +276,37 @@ describe('Artifacts: pin mode inside the sealed frame', () => {
     expect(posted).toEqual([{ type: 'studio-artifact-preview', kind: 'pin', nonce: 'n3', x: 25, y: 60, target: 'button "Add a cup"' }])
   })
 })
+
+describe('Artifacts: hand edits survive the chat', () => {
+  const app = (text: string) => `export default function App() { return <p>${text}</p> }`
+
+  it('refuses a chat\'s update from memory after a hand edit, hands it that version, and takes the next one', async () => {
+    const { service } = await setup()
+    const { artifact } = service.create(7, { type: 'react', title: 'A', content: app('one') }, 'agent', 'c')
+    service.update(7, artifact.id, { content: app('mine') }, 'person')
+    await expect(service.run('update', { id: artifact.id, content: app('two') }, 7, 'c')).rejects.toThrow(/changed this by hand \(version 2\)[\s\S]*mine/)
+    expect(service.get(7, artifact.id).content).toContain('mine')
+    await service.run('update', { id: artifact.id, content: app('mine and two') }, 7, 'c')
+    expect(service.get(7, artifact.id).content).toContain('mine and two')
+  })
+
+  it('a chat that read the hand edit first may change it; another chat may not yet; a new title needs no reading', async () => {
+    const { service } = await setup()
+    const { artifact } = service.create(7, { type: 'react', title: 'A', content: app('one') }, 'agent', 'c')
+    service.update(7, artifact.id, { content: app('mine') }, 'person')
+    await service.run('get', { id: artifact.id }, 7, 'c')
+    await service.run('update', { id: artifact.id, title: 'B' }, 7, 'other')
+    service.update(7, artifact.id, { content: app('mine again') }, 'person')
+    await expect(service.run('update', { id: artifact.id, content: app('x') }, 7, 'other')).rejects.toThrow(/by hand/)
+    await expect(service.run('update', { id: artifact.id, content: app('x') }, 7, 'c')).rejects.toThrow(/by hand/)
+  })
+
+  it('a chat that read the newest hand edit is not refused', async () => {
+    const { service } = await setup()
+    const { artifact } = service.create(7, { type: 'react', title: 'A', content: app('one') }, 'agent', 'c')
+    service.update(7, artifact.id, { content: app('mine') }, 'person')
+    await service.run('get', { id: artifact.id }, 7, 'c')
+    await service.run('update', { id: artifact.id, content: app('mine, bigger') }, 7, 'c')
+    expect(service.get(7, artifact.id).content).toContain('mine, bigger')
+  })
+})

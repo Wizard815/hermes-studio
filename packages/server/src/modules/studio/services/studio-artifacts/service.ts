@@ -130,6 +130,21 @@ export class ArtifactsService {
     return { artifact, report: report(artifact, outcome.results) }
   }
 
+  /** The newest version each chat has read, as "chat artifact" -> its time. */
+  private readonly readByChat = new Map<string, number>()
+
+  /**
+   * A chat sends the whole content from memory, so it would undo what the person
+   * changed by hand. The first try is refused with the person's version to start from.
+   */
+  private keepHandEdits(current: Artifact, chat: string) {
+    const newest = current.versions.at(-1)
+    const key = `${chat} ${current.id}`
+    if (newest?.by !== 'person' || this.readByChat.get(key) === newest.at) return
+    this.readByChat.set(key, newest.at)
+    throw new ArtifactsError(`Not saved: your person changed this by hand (version ${current.versions.length}). Start from their version below, keep their changes, and send update again with the whole content.\n\n${current.content}`, 409)
+  }
+
   /** Brings back an earlier version as the newest one. */
   revert(userId: number, id: string, version: unknown) {
     const current = this.get(userId, id)
@@ -193,10 +208,12 @@ export class ArtifactsService {
       case 'update': {
         const id = oneLine(input.id ?? input.artifact, 60)
         if (!id) throw new ArtifactsError('Give the artifact\'s id (from create or list).')
+        if (input.content !== undefined) this.keepHandEdits(this.get(owner, id), chat)
         return this.update(owner, id, input, 'agent').report
       }
       case 'get': {
         const artifact = this.get(owner, oneLine(input.id ?? input.artifact, 60))
+        this.readByChat.set(`${chat} ${artifact.id}`, artifact.versions.at(-1)?.at ?? 0)
         return { ...report(artifact, artifact.checks), content: artifact.content, data: artifact.data || '(the type\'s sample)', feed: artifact.feed || undefined }
       }
       case 'list': {

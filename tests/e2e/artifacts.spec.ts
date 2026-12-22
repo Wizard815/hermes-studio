@@ -43,6 +43,7 @@ async function open(page: Page, fixture = 'artifacts') {
     if (one && request.method() === 'GET') return route.fulfill({ json: { artifact: artifacts.find(a => a.id === one[1]) } })
     if (one && request.method() === 'PUT') {
       const found = artifacts.find(a => a.id === one[1])!
+      if (body.content?.includes('from "fs"')) return route.fulfill({ status: 422, json: { error: 'Not saved: it fails a check it must pass. imports: only "react" can be imported.' } })
       const next = { ...found, ...body, updatedAt: found.updatedAt + 10, versions: [...found.versions, { content: body.content ?? found.content, data: '', at: 5, by: 'person', note: body.note || '' }] }
       next.checks = checkArtifact(next.content, builtInType(next.type)!).results
       artifacts = artifacts.map(a => a.id === next.id ? next : a)
@@ -138,7 +139,25 @@ test('artifacts in the chat: the card opens the artifact beside the chat, and Co
   expect(sent[0]).toMatch(/2\. On box "Models loaded" in "House at a glance" .*: Use green here/)
   await expect(page.getByTestId('artifact-note')).toHaveCount(0)
   await page.getByTestId('artifact-pane-code').click()
-  await expect(page.getByTestId('artifact-pane-source')).toContainText('export default function App')
+  // Code: edit it, keep the draft when the panel closes, see why a save failed, then save.
+  const source = page.getByTestId('artifact-pane-source')
+  const save = page.getByTestId('artifact-save-code')
+  await expect(source).toContainText('import React', { timeout: 20_000 })
+  await expect(save).toBeDisabled()
+  const write = async (text: string) => { await source.locator('.view-lines').click(); await page.keyboard.press('ControlOrMeta+A'); await page.keyboard.insertText(text) }
+  await write('import fs from "fs"\nexport default function App() { return <h1>Mine</h1> }')
+  await page.getByTestId('artifact-pane-close').click()
+  await page.getByTestId('artifact-card').click()
+  await page.getByTestId('artifact-pane-code').click()
+  await expect(source).toContainText('Mine')
+  await expect(pane).toContainText('Unsaved edits')
+  await save.click()
+  await expect(page.getByTestId('artifact-code-error')).toContainText('Not saved')
+  await write('import React from "react"\nexport default function App() { return <h1>Written by me</h1> }')
+  await save.click()
+  await expect(frame.getByRole('heading', { name: 'Written by me' })).toBeVisible()
+  await expect(pane).toContainText('Version 2')
+  expect(requests.filter(r => r.method === 'PUT').at(-1)?.body).toMatchObject({ note: 'Edited by hand' })
   await page.getByTestId('artifact-pane-close').click()
   await expect(pane).toHaveCount(0)
   expect(errors).toEqual([])

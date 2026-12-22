@@ -92,7 +92,11 @@ calls into a group. The panel has:
   a glance" (18% across, 120 px down)`). The chat then changes the artifact,
   which opens again with the new version. While Comment is on, clicks go to
   Studio, not to the artifact. Send waits while the chat is still answering.
-- **Code**: the source, read only.
+- **Code**: the source, in an editor. Change it and press **Save as a new
+  version** (or Ctrl/Cmd+S). If a must check fails, nothing is saved and the
+  reason shows under the code. Unsaved edits stay when you close the panel,
+  until the page reloads. The chat can't undo your edits by accident: its next
+  change is refused once and it gets your version to start from.
 - **Edit by hand** (widgets): the Studio Own layout editor from
   docs/widgets.md. Click a piece in the sketch, change its text, colour, size
   or tap action, move it with ↑ and ↓, and save a new version. Pieces can't be
