@@ -21,11 +21,15 @@ export interface ArtifactsDeps {
   feeds?: () => string[]
   /** One feed's data, read live for a preview. */
   feed?: (name: string) => Promise<unknown>
+  /** Apps and websites a widget button may open, by name (STUDIO_WIDGET_LINKS and the house apps). */
+  links?: () => WidgetLink[]
   /** What each house source holds (names and field shapes), for the model. */
   catalog?: () => Promise<SourceInfo[]>
   /** Makes a Studio Own widget from a checked widget draft. */
   addWidget?: (userId: number, draft: unknown) => { id: string; title: string }
 }
+
+export interface WidgetLink { name: string; about: string }
 
 export interface Caller { id?: string | number | null; role?: string | null }
 
@@ -53,6 +57,8 @@ export class ArtifactsService {
   constructor(private readonly deps: ArtifactsDeps) {}
 
   feeds(): string[] { return this.deps.feeds?.() ?? [] }
+  links(): WidgetLink[] { return this.deps.links?.() ?? [] }
+  private checkExtras() { return { feeds: this.feeds(), links: this.links().map(link => link.name) } }
 
   // --- Types -------------------------------------------------------------------
 
@@ -95,7 +101,7 @@ export class ArtifactsService {
 
   /** Runs the checks; a failed must check stops the save with every reason in words. */
   private check(content: string, type: ArtifactType) {
-    const outcome = checkArtifact(content, type, { feeds: this.feeds() })
+    const outcome = checkArtifact(content, type, this.checkExtras())
     if (!outcome.passed) {
       const failed = outcome.results.filter(r => !r.ok && r.level === 'must').map(r => `${r.id}: ${r.detail}`)
       throw new ArtifactsError(`Not saved: it fails ${failed.length === 1 ? 'a check' : `${failed.length} checks`} it must pass. ${failed.join(' ')} Fix it and send the whole thing again.`, 422)
@@ -164,7 +170,7 @@ export class ArtifactsService {
   async preview(userId: number, id: string) {
     const artifact = this.get(userId, id)
     const type = this.type(artifact.type)
-    const outcome = checkArtifact(artifact.content, type, { feeds: this.feeds() })
+    const outcome = checkArtifact(artifact.content, type, this.checkExtras())
     let data = artifact.data || type.sample
     let dataError = ''
     if (artifact.feed && this.deps.feed) {
@@ -173,7 +179,7 @@ export class ArtifactsService {
       }
     }
     const parsed = parseJson(data)
-    return { stack: type.stack, compiled: outcome.compiled, passed: outcome.passed, checks: outcome.results, data: parsed.ok ? parsed.value : {}, dataError }
+    return { stack: type.stack, compiled: outcome.compiled, passed: outcome.passed, checks: outcome.results, data: parsed.ok ? parsed.value : {}, dataError, ...(type.stack === 'widget' ? { links: this.links() } : {}) }
   }
 
   /** The page tells Studio whether the artifact drew, so the chat's model can read it back. */
@@ -201,7 +207,7 @@ export class ArtifactsService {
       case 'type': {
         const type = this.type(oneLine(input.type ?? input.id, 32) || DEFAULT_TYPE)
         const sources = type.stack === 'widget' || type.checks.includes('uses-data') ? await this.deps.catalog?.().catch(() => []) ?? [] : []
-        return { ...typeBrief(type, { layoutGuide: LAYOUT_GUIDE, feeds: this.feeds() }), ...(sources.length ? { sources } : {}) }
+        return { ...typeBrief(type, { layoutGuide: LAYOUT_GUIDE, feeds: this.feeds() }), ...(type.stack === 'widget' ? { links: this.links() } : {}), ...(sources.length ? { sources } : {}) }
       }
       case 'create':
         return this.create(owner, input, 'agent', chat).report

@@ -12,7 +12,7 @@ import { ArtifactsService } from '../../packages/server/src/modules/studio/servi
 const dirs: string[] = []
 afterEach(async () => { await Promise.all(dirs.splice(0).map(dir => rm(dir, { recursive: true, force: true }))) })
 
-async function setup(opts: { feeds?: string[]; feed?: (name: string) => Promise<unknown> } = {}) {
+async function setup(opts: { feeds?: string[]; links?: Array<{ name: string; about: string }>; feed?: (name: string) => Promise<unknown> } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'artifacts-'))
   dirs.push(dir)
   const path = join(dir, 'artifacts.json')
@@ -21,6 +21,7 @@ async function setup(opts: { feeds?: string[]; feed?: (name: string) => Promise<
     file: new ArtifactsFile(path),
     feeds: () => opts.feeds ?? [],
     feed: opts.feed,
+    links: () => opts.links ?? [],
     addWidget: (userId, draft) => { phone.push({ userId, draft }); return { id: 'w_123456', title: String((draft as any).title) } },
   })
   return { service, path, phone }
@@ -274,6 +275,21 @@ describe('Artifacts: pin mode inside the sealed frame', () => {
     fire('click', click(el('button', '  +   Cup ', { 'aria-label': 'Add a cup' })))
     expect(stopped).toBe(1)
     expect(posted).toEqual([{ type: 'studio-artifact-preview', kind: 'pin', nonce: 'n3', x: 25, y: 60, target: 'button "Add a cup"' }])
+  })
+})
+
+describe('Artifacts: widget links', () => {
+  const widget = (link: string) => JSON.stringify({ title: 'Go', custom: { layout: { type: 'column', children: [{ type: 'button', text: 'Open', action: { do: 'link', link } }] } } })
+
+  it('tells the model and the editor which links exist, and warns about one that does not', async () => {
+    const { service } = await setup({ links: [{ name: 'argos', about: 'Models and GPUs' }] })
+    expect((await service.run('type', { type: 'widget' }, 7, 'c') as any).links).toEqual([{ name: 'argos', about: 'Models and GPUs' }])
+    expect((await service.run('type', { type: 'dashboard' }, 7, 'c') as any).links).toBeUndefined()
+    const good = service.create(7, { type: 'widget', title: 'Go', content: widget('argos') }, 'agent', 'c').artifact
+    expect(good.checks.every(c => c.ok)).toBe(true)
+    expect((await service.preview(7, good.id) as any).links).toHaveLength(1)
+    const bad = service.create(7, { type: 'widget', title: 'Go', content: widget('plex') }, 'agent', 'c').artifact
+    expect(bad.checks.find(c => !c.ok)?.detail).toContain('there is no link "plex" (links: argos)')
   })
 })
 

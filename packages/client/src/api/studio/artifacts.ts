@@ -6,7 +6,7 @@ const base = '/api/studio/artifacts'
 const one = (id: string) => `${base}/${encodeURIComponent(id)}`
 
 export interface ArtifactsStatus { artifacts: Artifact[]; types: ArtifactType[]; feeds: string[]; canEditTypes: boolean }
-export interface ArtifactPreview { stack: ArtifactStack; compiled: string; passed: boolean; checks: CheckResult[]; data: unknown; dataError: string }
+export interface ArtifactPreview { stack: ArtifactStack; compiled: string; passed: boolean; checks: CheckResult[]; data: unknown; dataError: string; links?: Array<{ name: string; about: string }> }
 export interface ArtifactFields { type?: string; title?: string; content?: string; data?: string; feed?: string; note?: string }
 
 export const fetchArtifacts = () => request<ArtifactsStatus>(base)

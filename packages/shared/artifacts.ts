@@ -47,7 +47,7 @@ export const ARTIFACT_CHECKS: CheckInfo[] = [
   { id: 'local-files', stack: 'react', level: 'should', about: 'No pictures or fonts from the internet (they would not load): draw with CSS or SVG.' },
   { id: 'widget-valid', stack: 'widget', level: 'must', about: 'It is a widget layout the phone can draw, with at least one piece.' },
   { id: 'widget-kept', stack: 'widget', level: 'should', about: 'Nothing was dropped by the check (unknown piece types, colours or actions).' },
-  { id: 'widget-bindings', stack: 'widget', level: 'should', about: 'Every {{binding}} starts with a known name, and every feed it reads exists.' },
+  { id: 'widget-bindings', stack: 'widget', level: 'should', about: 'Every {{binding}} starts with a known name, and every feed it reads and link it opens exists.' },
 ]
 
 export const checkInfo = (id: string) => ARTIFACT_CHECKS.find(check => check.id === id)

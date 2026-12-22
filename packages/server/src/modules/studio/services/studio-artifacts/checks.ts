@@ -20,7 +20,7 @@ export interface CheckOutcome {
   passed: boolean
 }
 
-export interface CheckExtras { feeds?: string[] }
+export interface CheckExtras { feeds?: string[]; links?: string[] }
 
 const result = (id: string, ok: boolean, detail = ''): CheckResult => ({ id, level: checkInfo(id)?.level ?? 'should', ok, detail })
 
@@ -99,7 +99,7 @@ function rawLayout(value: unknown): unknown {
 }
 
 /** Read from what the model wrote, not the checked copy: the check already took unknown bindings out. */
-function bindingProblems(layout: unknown, feeds: string[]): string[] {
+function bindingProblems(layout: unknown, feeds: string[], links: string[]): string[] {
   const problems = new Set<string>()
   const walk = (n: Record<string, unknown>) => {
     for (const raw of [n.text, n.value, n.max, n.values, n.to, n.item, n.source]) {
@@ -114,6 +114,10 @@ function bindingProblems(layout: unknown, feeds: string[]): string[] {
       for (const m of text.matchAll(/\b(?:feed|history)\.([a-z][a-z0-9_]*)/g)) {
         if (!feeds.includes(m[1])) problems.add(`there is no house feed "${m[1]}"${feeds.length ? ` (feeds: ${feeds.join(', ')})` : ' (no feeds are set up)'}`)
       }
+    }
+    const action = n.action as { do?: unknown; link?: unknown } | undefined
+    if (action?.do === 'link' && !links.includes(String(action.link ?? '').trim().toLowerCase())) {
+      problems.add(`there is no link "${String(action.link ?? '').slice(0, 40)}"${links.length ? ` (links: ${links.join(', ')})` : ' (no links are set up)'}`)
     }
     if (Array.isArray(n.children)) n.children.forEach(kid => kid && typeof kid === 'object' && walk(kid as Record<string, unknown>))
   }
@@ -142,7 +146,7 @@ function widgetChecks(content: string, type: ArtifactType, extras: CheckExtras):
       const after = countNodes(custom.layout)
       results.push(result(id, before <= after, before > after ? `${before - after} of ${before} pieces were dropped (unknown types, sources or actions). Use only the listed ones.` : ''))
     } else if (id === 'widget-bindings') {
-      const problems = bindingProblems(rawLayout(parsed.value), extras.feeds || [])
+      const problems = bindingProblems(rawLayout(parsed.value), extras.feeds || [], extras.links || [])
       results.push(result(id, !problems.length, problems.join('; ')))
     }
   }

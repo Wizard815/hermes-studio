@@ -15,6 +15,7 @@ export function startArtifacts(): { close: () => void } {
     file: new ArtifactsFile(join(getWebUiHome(), 'artifacts.json')),
     feeds: () => house.feedNames(),
     feed: name => house.feed(name),
+    links: () => house.links().map(link => ({ name: link.name, about: link.about })),
     catalog: () => house.catalog(),
     addWidget: (userId, draft) => getWidgets().create(userId, draft),
   })

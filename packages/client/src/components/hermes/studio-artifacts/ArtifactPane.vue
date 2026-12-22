@@ -250,7 +250,7 @@ const openPage = () => router.push({ name: 'artifacts', query: { open: props.id 
         <ArtifactFrame v-if="handPreview" :preview="handPreview" :title="artifact.title" pickable :selected="picked" @select="id => picked = id" />
         <p v-else class="artifact-pane__muted" role="status">{{ t('artifacts.pane.cannotEdit') }}</p>
         <div v-if="handLayout" class="artifact-pane__edit" data-testid="artifact-hand-edit">
-          <WidgetLayoutEditor v-model="handLayout" v-model:selected="picked" />
+          <WidgetLayoutEditor v-model="handLayout" v-model:selected="picked" :links="preview.links" />
           <div class="artifact-pane__row">
             <NButton type="primary" size="small" :loading="saving" :disabled="!handChanged" data-testid="artifact-save-hand" @click="saveHand">{{ t('artifacts.saveVersion') }}</NButton>
             <NButton size="small" :disabled="!handChanged" @click="handLayout = JSON.parse(JSON.stringify(handDraft?.custom))">{{ t('artifacts.pane.discard') }}</NButton>
