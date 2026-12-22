@@ -126,7 +126,40 @@ func (a *Agent) shelf() ([]getmytools.Tool, map[string]*tools.Tool) {
 			byName[tt.Def.Name] = tt
 		}
 	}
-	return all, byName
+	return getmytools.Tag(all, a.gmtTagRules()), byName
+}
+
+// gmtTagRules are the person's tags from config and the skills that list
+// house tools in allowed-tools (read once per session).
+func (a *Agent) gmtTagRules() getmytools.TagRules {
+	r := getmytools.TagRules{Tags: map[string][]string{}}
+	for glob, tags := range a.Cfg.GetMyTools.Tags {
+		for _, t := range strings.Split(tags, ",") {
+			if t = strings.TrimSpace(t); t != "" {
+				r.Tags[glob] = append(r.Tags[glob], t)
+			}
+		}
+	}
+	a.gmtMu.Lock()
+	defer a.gmtMu.Unlock()
+	if a.gmtSkl == nil {
+		a.gmtSkl = map[string][]string{}
+		for _, sk := range FindSkills(a.Cfg.Home, a.Env.Cwd()) {
+			for _, g := range sk.Tools {
+				if strings.HasPrefix(g, "mcp__") {
+					a.gmtSkl[sk.Name] = append(a.gmtSkl[sk.Name], g)
+				}
+			}
+		}
+	}
+	r.Skills = a.gmtSkl
+	return r
+}
+
+// GetMyToolsShelf is the picker's shelf, tagged, for /getmytools tools.
+func (a *Agent) GetMyToolsShelf() []getmytools.Tool {
+	all, _ := a.shelf()
+	return all
 }
 
 func (a *Agent) gmtPicker() *getmytools.Picker {
@@ -179,7 +212,9 @@ func (a *Agent) gmtPicker() *getmytools.Picker {
 func (a *Agent) heldTools() []*tools.Tool {
 	_, byName := a.shelf()
 	var out []*tools.Tool
-	for _, n := range a.gmt.held {
+	held := append([]string(nil), a.gmt.held...)
+	sort.Strings(held) // grouped by app, and the same order every time
+	for _, n := range held {
 		if t := byName[n]; t != nil {
 			out = append(out, t)
 		}
@@ -199,14 +234,17 @@ func (a *Agent) gmtUse(name string) {
 
 func (a *Agent) getToolTool() *tools.Tool {
 	type in struct {
-		Want string `json:"want"`
-		Max  int    `json:"max"`
+		Want  string `json:"want"`
+		Max   int    `json:"max"`
+		App   string `json:"app"`
+		Tag   string `json:"tag"`
+		Skill string `json:"skill"`
 	}
 	return &tools.Tool{
 		Kind: tools.KindRead,
 		Def: llm.ToolDef{Name: "get_tool",
-			Description: "Ask for the house tools a job needs (MCP servers' tools are not in your list until handed). Say what you want to do and on what, in plain words: \"turn off the kitchen lights\", \"GPU temperatures on Argos\". You get one to three tools with their arguments; they join your list, and use_tool runs them too.",
-			Schema:      json.RawMessage(`{"type":"object","properties":{"want":{"type":"string","description":"what you want to do, and on what"},"max":{"type":"integer","description":"at most this many tools (default 3)"}},"required":["want"]}`)},
+			Description: "Ask for the house tools a job needs (MCP servers' tools are not in your list until handed). Say what you want to do and on what, in plain words: \"turn off the kitchen lights\", \"GPU temperatures on Argos\". You get one to three tools with their arguments; they join your list, and use_tool runs them too. If you know which app it is, or the kind of tool, add app or tag to pick only from those.",
+			Schema:      json.RawMessage(`{"type":"object","properties":{"want":{"type":"string","description":"what you want to do, and on what"},"max":{"type":"integer","description":"at most this many tools (default 3)"},"app":{"type":"string","description":"optional: only this app's tools (the MCP server name)"},"tag":{"type":"string","description":"optional: only tools with this tag: reads, does, or a topic like containers, lights, logs"},"skill":{"type":"string","description":"optional: only the tools this skill lists"}},"required":["want"]}`)},
 		Summary: func(args json.RawMessage) string {
 			var x in
 			_ = json.Unmarshal(args, &x)
@@ -219,6 +257,14 @@ func (a *Agent) getToolTool() *tools.Tool {
 				return tools.Errorf("say what you want to do in want")
 			}
 			all, byName := a.shelf()
+			f := getmytools.Filter{App: x.App, Tag: x.Tag, Skill: x.Skill}
+			if !f.Empty() {
+				narrow := getmytools.Narrow(all, f)
+				if len(narrow) == 0 {
+					return tools.Result{Text: "No tool matches " + filterText(f) + ". Apps: " + strings.Join(gmtApps(all), ", ") + ". Ask without app, tag or skill to pick from every tool."}
+				}
+				all = narrow
+			}
 			p := a.gmtPicker().Choose(ctx, x.Want, all, a.gmt.held, x.Max)
 			if len(p.Tools) == 0 {
 				msg := "No tool handed: " + p.Note + "."
@@ -236,13 +282,31 @@ func (a *Agent) getToolTool() *tools.Tool {
 				fmt.Fprintf(&b, ": %s", p.Note)
 			}
 			b.WriteString("). Call them by name, or with use_tool {tool, arguments}:\n")
+			tagged := map[string]getmytools.Tool{}
+			for _, t := range all {
+				tagged[t.Name] = t
+			}
 			for _, n := range p.Tools {
 				if !holds(a.gmt.held, n) {
 					a.gmt.held = append(a.gmt.held, n)
 				}
 				a.gmt.why[n] = x.Want
-				t := byName[n]
-				fmt.Fprintf(&b, "- %s: %s\n  arguments: %s\n", n, tools.Clip(strings.Join(strings.Fields(t.Def.Description), " "), 500), tools.Clip(string(t.Def.Schema), 1500))
+			}
+			// Grouped by app, so the model sees which app each tool belongs to.
+			var handed []getmytools.Tool
+			for _, n := range p.Tools {
+				handed = append(handed, tagged[n])
+			}
+			for _, g := range getmytools.Groups(handed) {
+				fmt.Fprintf(&b, "%s:\n", g.App)
+				for _, gt := range g.Tools {
+					t := byName[gt.Name]
+					tags := ""
+					if len(gt.Tags) > 0 {
+						tags = " [" + strings.Join(gt.Tags, ", ") + "]"
+					}
+					fmt.Fprintf(&b, "- %s%s: %s\n  arguments: %s\n", gt.Name, tags, tools.Clip(strings.Join(strings.Fields(t.Def.Description), " "), 500), tools.Clip(string(t.Def.Schema), 1500))
+				}
 			}
 			a.buildTools()
 			return tools.Result{Text: b.String()}
@@ -290,20 +354,37 @@ func (a *Agent) useToolTool() *tools.Tool {
 func (a *Agent) putBackTool() *tools.Tool {
 	type in struct {
 		Tools []string `json:"tools"`
+		App   string   `json:"app"`
+		Tag   string   `json:"tag"`
 	}
 	return &tools.Tool{
 		Kind: tools.KindRead,
 		Def: llm.ToolDef{Name: "put_back",
-			Description: "Give back handed tools you are done with, so your list stays short.",
-			Schema:      json.RawMessage(`{"type":"object","properties":{"tools":{"type":"array","items":{"type":"string"}}},"required":["tools"]}`)},
+			Description: "Give back handed tools you are done with, so your list stays short: name them, or give app (or tag) to put back every held tool of that app.",
+			Schema:      json.RawMessage(`{"type":"object","properties":{"tools":{"type":"array","items":{"type":"string"}},"app":{"type":"string","description":"put back every held tool of this app"},"tag":{"type":"string","description":"put back every held tool with this tag"}}}`)},
 		Summary: func(args json.RawMessage) string {
 			var x in
 			_ = json.Unmarshal(args, &x)
-			return strings.Join(x.Tools, ", ")
+			s := strings.Join(x.Tools, ", ")
+			if x.App != "" {
+				s = strings.TrimSpace(s + " app " + x.App)
+			}
+			if x.Tag != "" {
+				s = strings.TrimSpace(s + " tag " + x.Tag)
+			}
+			return s
 		},
 		Run: func(ctx context.Context, args json.RawMessage) tools.Result {
 			var x in
 			_ = json.Unmarshal(args, &x)
+			if x.App != "" || x.Tag != "" {
+				all, _ := a.shelf()
+				for _, t := range getmytools.Narrow(all, getmytools.Filter{App: x.App, Tag: x.Tag}) {
+					if holds(a.gmt.held, t.Name) && !holds(x.Tools, t.Name) {
+						x.Tools = append(x.Tools, t.Name)
+					}
+				}
+			}
 			var kept, back []string
 			for _, n := range a.gmt.held {
 				if holds(x.Tools, n) {
@@ -323,6 +404,28 @@ func (a *Agent) putBackTool() *tools.Tool {
 			return tools.Result{Text: "Put back: " + strings.Join(back, ", ") + "."}
 		},
 	}
+}
+
+func filterText(f getmytools.Filter) string {
+	var p []string
+	if f.App != "" {
+		p = append(p, "app "+f.App)
+	}
+	if f.Tag != "" {
+		p = append(p, "tag "+f.Tag)
+	}
+	if f.Skill != "" {
+		p = append(p, "skill "+f.Skill)
+	}
+	return strings.Join(p, " and ")
+}
+
+func gmtApps(all []getmytools.Tool) []string {
+	var out []string
+	for _, g := range getmytools.Groups(all) {
+		out = append(out, g.App)
+	}
+	return out
 }
 
 func holds(xs []string, x string) bool {

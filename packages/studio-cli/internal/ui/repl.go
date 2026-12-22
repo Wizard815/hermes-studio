@@ -24,6 +24,7 @@ import (
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/agent"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/getmytools"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 )
@@ -1474,8 +1475,39 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 			return
 		}
 		say("getmytools forgot what it learned.")
+	case "tools":
+		// The shelf by app: tool counts and top tags; with a word, that app's or tag's tools.
+		all := a.GetMyToolsShelf()
+		if len(all) == 0 {
+			say("No house tools: no MCP server is connected.")
+			return
+		}
+		if arg == "" {
+			for _, g := range getmytools.Groups(all) {
+				say("%-12s %3d tools  %s", g.App, len(g.Tools), strings.Join(g.TopTags(6), ", "))
+			}
+			say("%s", r.dim("/getmytools tools APP or TAG lists them; set your own tags in getmytools.tags (tool glob -> tags)."))
+			return
+		}
+		list := getmytools.Narrow(all, getmytools.Filter{App: arg})
+		if len(list) == 0 {
+			list = getmytools.Narrow(all, getmytools.Filter{Tag: arg})
+		}
+		if len(list) == 0 {
+			list = getmytools.Narrow(all, getmytools.Filter{Skill: arg})
+		}
+		if len(list) == 0 {
+			say("%s", r.red("No app, tag or skill called "+arg+"."))
+			return
+		}
+		for _, g := range getmytools.Groups(list) {
+			say("%s", g.App)
+			for _, t := range g.Tools {
+				say("  %-34s %s", t.Orig, strings.Join(t.Tags, ", "))
+			}
+		}
 	default:
-		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, full, lite NAME, ranker NAME, ranker-url URL, check NAME, embed NAME, shortlist N, max N, model NAME, memory on|off."))
+		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, tools [APP|TAG], full, lite NAME, ranker NAME, ranker-url URL, check NAME, embed NAME, shortlist N, max N, model NAME, memory on|off."))
 	}
 }
 

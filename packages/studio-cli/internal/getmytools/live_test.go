@@ -126,6 +126,9 @@ func TestPicker_Live(t *testing.T) {
 		set = "holdout2"
 	}
 	all, about, asks := liveHouse(t, set)
+	if os.Getenv("GMT_LIVE_TAGS") != "" { // code-made tags in what the ranker and the embedding read
+		Tag(all, TagRules{})
+	}
 	pickers := strings.Split(os.Getenv("GMT_LIVE_PICKERS"), ",")
 	var mu sync.Mutex
 	for _, spec := range pickers {

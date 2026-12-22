@@ -51,6 +51,7 @@ func (r LiteRules) withDefaults() LiteRules {
 
 // RankDoc is the text a ranker reads for one tool.
 func RankDoc(t Tool) string {
+	// Tags stay out: tested 2026-12-22, they cost the 0.6B ranker 2-3 asks in 64.
 	s := t.Server + " / " + t.Orig + ": " + firstLine(t.About, 300)
 	if len(t.Args) > 0 {
 		s += " (takes " + strings.Join(t.Args, ", ") + ")"

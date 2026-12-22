@@ -112,7 +112,8 @@ type Agent struct {
 
 	gmt     gmtState // getmytools: tools handed to this chat
 	gmtMu   sync.Mutex
-	gmtVecs map[string]*getmytools.Vectors // kept tool vectors per embedding model
+	gmtVecs map[string]*getmytools.Vectors
+	gmtSkl  map[string][]string // skill -> allowed-tools globs, read once // kept tool vectors per embedding model
 	// GetMyToolsFrom says where the getmytools setting came from: "" (this machine) or "Studio (<profile>)".
 	GetMyToolsFrom string
 }

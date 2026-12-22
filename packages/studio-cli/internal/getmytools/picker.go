@@ -24,6 +24,8 @@ type Tool struct {
 	Orig   string // the tool's own name on its server
 	About  string // its description
 	Args   []string
+	Tags   []string // kind (reads/does), topics, the person's tags (Tag fills them in)
+	Skills []string // skills whose allowed-tools name it
 }
 
 // Pick is the answer to one ask.

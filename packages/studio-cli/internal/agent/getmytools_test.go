@@ -209,7 +209,7 @@ func TestAgent_GetMyToolsLiteAsksTheRankerNotAChatModel(t *testing.T) {
 		var res []map[string]any
 		for i, d := range body.Documents {
 			s := 0.001 + float64(i%3)*0.0001
-			if strings.Contains(d, "/ post:") {
+			if strings.Contains(d, "/ post:") || strings.Contains(d, "/ post [") {
 				s = 0.07 // a Nemotron-sized best score
 			}
 			res = append(res, map[string]any{"index": i, "relevance_score": s})
@@ -276,7 +276,7 @@ func TestAgent_GetMyToolsLiteShortlistsWithEmbeddingsAndKeepsThem(t *testing.T) 
 			var res []map[string]any
 			for i, d := range body.Documents {
 				s := 0.01
-				if strings.Contains(d, "/ post:") {
+				if strings.Contains(d, "/ post:") || strings.Contains(d, "/ post [") {
 					s = 0.9
 				}
 				res = append(res, map[string]any{"index": i, "relevance_score": s})
@@ -312,5 +312,69 @@ func TestAgent_GetMyToolsLiteShortlistsWithEmbeddingsAndKeepsThem(t *testing.T) 
 	}
 	if _, err := os.Stat(filepath.Join(a.Cfg.Home, "getmytools", "vectors-embed_small.json")); err != nil {
 		t.Fatalf("tool vectors should be kept on disk: %v", err)
+	}
+}
+
+func TestAgent_GetMyToolsNarrowsByAppAndTagAndPutsBackAnApp(t *testing.T) {
+	model := fakes.NewModel()
+	defer model.Close()
+	var picked []string
+	step := 0
+	model.Pick = func(req map[string]any) *fakes.Reply {
+		msgs := req["messages"].([]any)
+		if sys, _ := msgs[0].(map[string]any)["content"].(string); strings.Contains(sys, "You are the tool helper") {
+			picked = append(picked, sys)
+			if strings.Contains(sys, "mcp__wiki__") {
+				t.Errorf("app radio: the picker should not see the wiki's tools")
+			}
+			return &fakes.Reply{Text: `{"tools": ["mcp__radio__post", "mcp__radio__read"]}`}
+		}
+		step++
+		switch step {
+		case 1:
+			return &fakes.Reply{Calls: []fakes.Call{{Name: "get_tool", Args: `{"want":"post and read the office room","app":"radio"}`}}}
+		case 2:
+			return &fakes.Reply{Calls: []fakes.Call{{Name: "get_tool", Args: `{"want":"anything","app":"nope"}`}}}
+		case 3:
+			return &fakes.Reply{Calls: []fakes.Call{{Name: "put_back", Args: `{"app":"radio"}`}}}
+		}
+		return &fakes.Reply{Text: "done"}
+	}
+	radio, wiki := fakes.NewMCP(), fakes.NewMCP()
+	t.Cleanup(radio.Close)
+	t.Cleanup(wiki.Close)
+	cfg := testConfig(t, model.URL)
+	t.Setenv("STUDIO_CLI_GETMYTOOLS", "")
+	cfg.MCP["radio"] = config.MCPServer{URL: radio.URL}
+	cfg.MCP["wiki"] = config.MCPServer{URL: wiki.URL}
+	cfg.Mode = ModeFull
+	cfg.GetMyTools.On = true
+	cfg.GetMyTools.Tags = map[string]string{"radio__post": "office, news"}
+	a, _ := newAgent(t, cfg, Hooks{})
+	if _, err := a.Run(context.Background(), llm.Message{Role: "user", Content: "go"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(picked) != 1 {
+		t.Fatalf("one pick (the unknown app asks nobody): %d", len(picked))
+	}
+	var handed, missing, back string
+	for _, m := range a.Messages {
+		switch {
+		case strings.HasPrefix(m.Content, "Handed"):
+			handed = m.Content
+		case strings.HasPrefix(m.Content, "No tool matches"):
+			missing = m.Content
+		case strings.HasPrefix(m.Content, "Put back"):
+			back = m.Content
+		}
+	}
+	if !strings.Contains(handed, "radio:\n- mcp__radio__post [does, messages, news, office]") || !strings.Contains(handed, "- mcp__radio__read [reads, messages]") {
+		t.Fatalf("handed tools should be grouped by app with their tags:\n%s", handed)
+	}
+	if !strings.Contains(missing, "app nope") || !strings.Contains(missing, "radio, wiki") {
+		t.Fatalf("an unknown app should list the apps: %q", missing)
+	}
+	if !strings.Contains(back, "mcp__radio__post") || !strings.Contains(back, "mcp__radio__read") || len(a.GetMyToolsHeld()) != 0 {
+		t.Fatalf("put_back app radio: %q, held %v", back, a.GetMyToolsHeld())
 	}
 }

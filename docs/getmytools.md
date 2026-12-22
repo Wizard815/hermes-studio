@@ -29,6 +29,37 @@ or extra container. One switch per Studio-cli and one per Hermes profile.
 - `use_tool` runs only tools handed to this chat. A new chat starts with none.
   Code: `packages/studio-cli/internal/getmytools`, `internal/agent/getmytools.go`.
 
+### Apps, tags and skills
+
+Every tool on the shelf has a parent and tags (`internal/getmytools/tags.go`):
+
+- **App:** the MCP server it came from (`unraid`, `faith`, `radio`...).
+- **Kind:** `does` (its name changes something: action, set, start, send...)
+  or `reads` (get, list, search, logs...). Some names say neither.
+- **Topics,** made by code from the name and description: containers, vms,
+  disks, gpus, hardware, logs, alerts, home (lights, switches, locks),
+  cameras, calendar, tasks, notes, messages, email, photos, media, memory,
+  docs, jobs, network, food, inventory, agents, updates, backups.
+- **Your tags:** `getmytools.tags` in `config.json`, a tool name glob to a
+  comma list, for example `{"mcp__unraid__container_*": "restart, docker"}`.
+- **Skills:** a SKILL.md whose `allowed-tools` lists `mcp__...` names or
+  globs is a parent of those tools.
+
+Where they show up:
+
+- `get_tool` takes optional `app`, `tag` and `skill`. They only narrow what
+  the picker chooses from; an unknown one hands nothing and lists the apps.
+- Handed tools come back grouped by app, each with its tags, and sit in the
+  list in name order (grouped by app, same order every time).
+- `put_back` takes `app` or `tag` to give back every held tool of it.
+- `/getmytools tools` lists the shelf by app with tool counts and top tags;
+  `/getmytools tools unraid` (or a tag or skill) lists those tools.
+- The ranker and the embedding do not read the tags. Tested 2026-12-22 with
+  Qwen3-Reranker-0.6B on a CPU: tags in the ranker's text took holdout2 from
+  91% to 88% and holdout from 87% to 85%, and made it slower. Many tools
+  share a tag, so the look-alikes looked even more alike.
+- Tags add no powers: the caller still holds only handed tools.
+
 ## Full or Lite
 
 The picker comes in two kinds. `/getmytools full` or `/getmytools lite NAME`

@@ -759,8 +759,8 @@ func (b *bar) options(name string) []item {
 		return list(nil, "on", "off")
 	case "getmytools", "gmt":
 		return list(map[string]string{"on": "house tools behind get_tool", "off": "house tools in the list", "status": "on or off, what was handed",
-			"settings": "full or lite, models, tools per ask, memory", "studio": "follow the linked Studio's Settings → Tools", "forget": "wipe what it learned",
-			"full": "a chat model reads the whole toolbox and picks", "lite": "a ranker scores the tools, code picks"}, "on", "off", "status", "settings", "full", "lite", "studio", "forget")
+			"settings": "full or lite, models, tools per ask, memory", "studio": "follow the linked Studio's Settings → Tools", "forget": "wipe what it learned", "tools": "the house tools by app and tag",
+			"full": "a chat model reads the whole toolbox and picks", "lite": "a ranker scores the tools, code picks"}, "on", "off", "status", "settings", "full", "lite", "studio", "tools", "forget")
 	case "theme":
 		return list(nil, ThemeNames()...)
 	case "compact":

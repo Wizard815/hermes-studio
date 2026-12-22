@@ -24,6 +24,9 @@ import (
 // Skill is one SKILL.md the model can read when a task fits it.
 type Skill struct {
 	Name, Description, Path, Pack, License string
+	// Tools are the allowed-tools names and globs (Claude Code's field), so a
+	// skill can be a parent for the tools it uses (getmytools groups them).
+	Tools []string
 }
 
 // Skipped is a SKILL.md that could not be listed, and why.
@@ -181,7 +184,7 @@ func Parse(raw []byte) (Skill, error) {
 		return Skill{}, fmt.Errorf("its front matter never ends: add a --- line after description:")
 	}
 	fields := frontMatter(lines[1:end])
-	s := Skill{Name: fields["name"], License: clean(fields["license"], 200)}
+	s := Skill{Name: fields["name"], License: clean(fields["license"], 200), Tools: toolList(fields["allowed-tools"])}
 	s.Description = clean(fields["description"], maxDescription)
 	if s.Description == "" {
 		return s, fmt.Errorf("it has no description: add description: to its front matter, saying when to use the skill")
@@ -217,6 +220,9 @@ func frontMatter(lines []string) map[string]string {
 		more := lines[i+1 : k2]
 		i = j - 1
 		out[key] = value(v, more)
+		if key == "allowed-tools" { // a list is fine here: toolList reads the raw text
+			out[key] = strings.TrimSpace(v + " " + strings.Join(more, " "))
+		}
 	}
 	return out
 }
@@ -556,4 +562,28 @@ func short(path string) string {
 		}
 	}
 	return path
+}
+
+// toolList reads allowed-tools: "a, b c", "[a, b]" or a YAML list of "- a"
+// lines. Bash(git:*)-style rules keep only the tool name.
+func toolList(raw string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, f := range strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '\n' || r == ' ' || r == '\t' || r == '[' || r == ']'
+	}) {
+		f = strings.Trim(strings.TrimPrefix(f, "-"), `"'`)
+		if i := strings.IndexByte(f, '('); i >= 0 {
+			f = f[:i]
+		}
+		if f == "" || len(f) > 200 || seen[f] {
+			continue
+		}
+		seen[f] = true
+		out = append(out, f)
+		if len(out) == 200 {
+			break
+		}
+	}
+	return out
 }

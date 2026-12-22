@@ -533,6 +533,10 @@ type GetMyTools struct {
 	EmbedModel string `json:"embed_model,omitempty"`
 	EmbedURL   string `json:"embed_url,omitempty"` // empty = the ranker's address
 	Shortlist  int    `json:"shortlist,omitempty"` // tools after the embedding step (default 12)
+	// Tags are the person's own tags: a tool name glob ("mcp__unraid__container_*",
+	// "faith__home_*") -> comma-separated tags. They join the code-made ones
+	// (reads/does and topics) for get_tool's tag filter, groups and the ranker.
+	Tags map[string]string `json:"tags,omitempty"`
 	// NoMemory: true = it learns nothing across chats.
 	NoMemory bool `json:"no_memory,omitempty"`
 	// Local: true = set here (/getmytools or /settings). False with a linked
