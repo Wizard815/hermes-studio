@@ -37,6 +37,7 @@ and keep this file small enough to fit into every task context.
 - `docs/agent-limits.md` - run limits: cost, tokens, time and loop detector per run, for every chat type.
 - `docs/watcher.md` - the Watcher: one alert feed and bell for Studio's guards, trust rules, Settings → Watcher and Clean rooms.
 - `docs/approval-alerts.md` - where approvals reach you: Mattermost, the Studio Own Android app (paired phone key, live stream, notifications with Approve / Reject), both or off.
+- `docs/debug-switch.md` - the debugging switch in the Studio Own Android app: USB and Wi-Fi debugging on or off with a time limit, widget, tiles, one-time adb grant.
 - `docs/hermes-tool-load.md` - too many tools for a small model: the chat notice, the tool search switch per profile.
 - `docs/studio-cli.md` - Studio-cli (`packages/studio-cli`, Go): the bash-first terminal agent on Argos or Studio's Model API; permission modes, MCP to the house, ACP mode, and the built-in plugin that lists it as a chat agent in Studio (`plugins/builtin/studio-cli`); `go test ./...` in that folder.
 - `docs/bash-help.md` - shell batching help: a prompt block for every harness, the `studio-batch` script, Hermes's terminal line, switch per profile, A/B results.

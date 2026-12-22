@@ -5,7 +5,7 @@ import { NButton, NInput, NRadioButton, NRadioGroup, useDialog, useMessage } fro
 import { useI18n } from 'vue-i18n'
 import QRCode from 'qrcode'
 import {
-  fetchApprovalAlerts, pairingLink, removePhone, sendTestAlert, startPhonePairing, studioOwnAlerts,
+  fetchApprovalAlerts, pairingLink, removePhone, sendTestAlert, startPhonePairing, studioOwnAlerts, studioOwnDebugSwitch,
   STUDIO_OWN_ALERTS_EVENT, type ApprovalAlertsStatus, type PairingCode, type StudioOwnAlertsState,
 } from '@/api/studio/approval-alerts'
 import { routeIncludes, type ApprovalDevice } from '../../../../../shared/approval-alerts'
@@ -25,6 +25,7 @@ const now = ref(Date.now())
 const busy = ref(false)
 const testResult = ref('')
 const bridge = studioOwnAlerts()
+const openDebugSwitch = studioOwnDebugSwitch()
 const phone = ref<StudioOwnAlertsState | null>(null)
 const phoneMessage = ref('')
 const typedCode = ref('')
@@ -185,6 +186,13 @@ function when(at: number) {
           <NButton size="small" :disabled="!typedCode.trim()" @click="pairWithCode">{{ t('androidApp.enterCode') }}</NButton>
         </div>
       </template>
+    </div>
+
+    <!-- Inside Studio Own: the page only opens the app's screen; it can't turn debugging on. -->
+    <div v-if="openDebugSwitch" class="android-app__card" data-theme-surface="card" data-testid="android-app-debug">
+      <h4 class="sub-title">{{ t('androidApp.debugTitle') }}</h4>
+      <p class="section-hint">{{ t('androidApp.debugHint') }}</p>
+      <NButton size="small" data-testid="android-app-debug-open" @click="openDebugSwitch()">{{ t('androidApp.debugOpen') }}</NButton>
     </div>
 
     <h4 class="sub-title">{{ t('androidApp.pairTitle') }}</h4>

@@ -24,6 +24,10 @@ origin rules); see [docs/android-devices.md](../../docs/android-devices.md).
   your own server (no Firebase). Live or Battery saver; see
   [docs/approval-alerts.md](../../docs/approval-alerts.md).
 
+- **Debugging switch:** turn Android's USB and Wi-Fi debugging on or off from a
+  widget, Quick Settings tile or the app, with a time limit. Needs one adb command
+  first; see [docs/debug-switch.md](../../docs/debug-switch.md).
+
 ## Omi
 
 The app works with the Omi app on the same

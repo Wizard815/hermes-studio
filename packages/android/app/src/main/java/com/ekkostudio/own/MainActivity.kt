@@ -242,6 +242,7 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // Termux may have been installed or removed while Studio was in the background.
         webView?.let { installBridgeScript(it) }
+        DebugSwitch.refresh(this)
         // Notification or battery settings may have changed in Android's settings.
         sendAlertsState()
     }
@@ -329,6 +330,7 @@ class MainActivity : AppCompatActivity() {
                 StudioBridge.Request.AlertsUnpair -> { alertsReply = reply; ApprovalAlertControl.unpaired(this); sendAlertsState() }
                 StudioBridge.Request.AlertsBattery -> openBatterySettings()
                 StudioBridge.Request.OmiPanel -> showOmiPanel()
+                StudioBridge.Request.DebugPanel -> startActivity(Intent(this, DebugSwitchActivity::class.java))
                 null -> Unit
             }
         }
