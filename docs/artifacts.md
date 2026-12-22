@@ -77,37 +77,31 @@ house feed from `STUDIO_WIDGET_FEEDS` (the same feeds widgets read). A feed
 is read live by Studio for each preview; if it fails, the preview says so and
 uses the sample.
 
-## Working on it with the chat
+## In the chat
 
-There are five ways to change an artifact:
+Artifacts live in the chat, like Claude's. When a chat makes or changes one
+(`create` or `update`), it opens in the chat's side panel, and the
+conversation shows a card that opens it again. The panel has:
 
-1. **Pins.** On Preview, press **Comment** and click a spot (a React page) or
-   a piece (a widget, such as its "+ Cup" button). Write the note and press
-   Add note. A numbered pin shows on that spot. While Comment is on, clicks
-   go to Studio, not to the artifact.
-2. **Ask for a change.** The box on the right is a note on the whole thing.
-   Send to chat sends it at once, with any pins not sent yet.
-3. **Send N notes to the chat.** Every new note goes to the chat that made
-   the artifact, in one message (`📌 2 notes on "Water"`). Each note says
-   where it points: `button "+ Cup" (40% across, 120 px down)`. The chat reads
-   the artifact, makes one update, and answers each note with the `answer`
-   action. A note shows Not sent, Sent, waiting, Answered or Done. You reply
-   on a note (it goes with the next send) or mark it Done. Undo the last
-   change brings back the version before.
-4. **Edit by hand** (widgets). The Studio Own layout editor from
-   docs/widgets.md: click a piece in the sketch or the outline, change its
-   text, colour, size or tap action, move it with ↑ and ↓, then save a new
-   version. Pieces can't be dragged: the phone draws rows and columns, so
-   order is what moves them.
-5. **Code and Data** tabs, and **Versions** to bring any version back.
+- **Preview**, drawn the same sealed way as on the Artifacts page.
+- **Comment**: click a spot (a React page) or a piece (a widget, such as its
+  "+ Cup" button) and write what should change. Numbered pins mark the
+  spots. **Send N notes to the chat** puts them in this chat as your next
+  message, with where each points in words (`box "Models loaded" in "House at
+  a glance" (18% across, 120 px down)`). The chat then changes the artifact,
+  which opens again with the new version. While Comment is on, clicks go to
+  Studio, not to the artifact. Send waits while the chat is still answering.
+- **Code**: the source, read only.
+- **Edit by hand** (widgets): the Studio Own layout editor from
+  docs/widgets.md. Click a piece in the sketch, change its text, colour, size
+  or tap action, move it with ↑ and ↓, and save a new version. Pieces can't be
+  dragged: the phone draws rows and columns, so order is what moves them.
+- ↗ opens the Artifacts page, the list of everything your chats made. Its
+  **Open the chat** button opens the chat with the artifact beside it.
 
-An artifact made on this page has no chat. Sending its notes asks you to pick
-one of your own chats; that chat keeps it from then on.
-
-Notes are data: the frame only reports where a click was and what was under
-it, in words. An artifact's own code could fake a pin report, but nothing
-happens until you write a note and press Add note. Max 30 notes an artifact
-(done ones go first), 1000 characters a note, 10 replies a note.
+The frame only reports where a click was and what was under it. An
+artifact's own code could fake that report, but nothing is sent until you
+write a note and press Send.
 
 ## What goes wrong
 
@@ -120,9 +114,6 @@ happens until you write a note and press Add note. Max 30 notes an artifact
 - Pictures from the internet don't show: the frame has no network. Use SVG,
   CSS or a `data:` URL.
 - "There is no house feed": add it to `STUDIO_WIDGET_FEEDS`.
-- "That chat is answering something now": wait until it is done, then send.
-- A note stays "Sent, waiting": the chat's turn failed or it did not call
-  `answer`. Open the chat to see why; reply on the note to send it again.
 - Add to phone needs a super admin and widgets set up (docs/widgets.md).
 
 ## Limits and storage
@@ -137,10 +128,5 @@ only their own artifacts; only super admins change types.
 - `POST /api/studio/artifacts`, `GET|PUT|DELETE /api/studio/artifacts/:id`,
   `GET .../:id/preview`, `POST .../:id/seen`, `POST .../:id/revert`,
   `POST .../:id/phone` (super admin).
-- Notes: `POST .../:id/notes` (`text`, and `x`, `y`, `target`, or
-  `spot: false`), `POST .../:id/notes/send` (`chat` to pick one of yours),
-  `POST .../:id/notes/:cid/reply`, `POST .../:id/notes/:cid/done` (`done`),
-  `DELETE .../:id/notes/:cid`.
 - `PUT|DELETE /api/studio/artifacts/types/:type` (super admin).
-- `POST /api/studio/artifacts/tool/:action` with `sessionId`: the chats' tool (types, type, create, update, get, list,
-  notes, answer).
+- `POST /api/studio/artifacts/tool/:action` with `sessionId`: the chats' tool.

@@ -10,10 +10,10 @@ const WIDGET = builtInType('widget')!
 const artifact = (id: string, type: string, title: string, content: string, extra: Record<string, unknown> = {}) => ({
   id, type, title, content, data: '', feed: '', chat: 'chat-1', by: 'agent', preview: null,
   checks: checkArtifact(content, builtInType(type)!).results,
-  versions: [{ content, data: '', at: 1, by: 'agent', note: '' }], comments: [] as any[], createdAt: 1, updatedAt: 2, ...extra,
+  versions: [{ content, data: '', at: 1, by: 'agent', note: '' }], createdAt: 1, updatedAt: 2, ...extra,
 })
 
-async function open(page: Page) {
+async function open(page: Page, fixture = 'artifacts') {
   const requests: Array<{ method: string; path: string; body: any }> = []
   const errors: string[] = []
   let artifacts = [
@@ -38,15 +38,6 @@ async function open(page: Page) {
       return route.fulfill({ json: { stack: type.stack, compiled: outcome.compiled, passed: outcome.passed, checks: outcome.results, data: JSON.parse(type.sample), dataError: '' } })
     }
     if (/\/seen$/.test(url.pathname)) return route.fulfill({ json: { artifact: { ...artifacts[0], preview: { ok: body.ok, error: body.error, at: 3 } } } })
-    const notes = /^\/api\/studio\/artifacts\/(a_\w+)\/notes(\/send)?$/.exec(url.pathname)
-    if (notes) {
-      const found = artifacts.find(a => a.id === notes[1])!
-      const next = notes[2]
-        ? { ...found, comments: found.comments.map((c: any) => c.status === 'new' ? { ...c, status: 'sent' } : c) }
-        : { ...found, comments: [...found.comments, { id: `c_${found.comments.length}aaaa`, x: body.x ?? 0, y: body.y ?? 0, target: body.target ?? '', text: body.text, version: 1, status: 'new', replies: [], spot: body.spot !== false, at: 4 }] }
-      artifacts = artifacts.map(a => a.id === next.id ? next : a)
-      return route.fulfill({ json: { artifact: next, note: next.comments.at(-1), sent: 1, chat: 'chat-1' } })
-    }
     if (/\/phone$/.test(url.pathname)) return route.fulfill({ json: { widget: { id: 'w_1', title: 'Water' } } })
     const one = /^\/api\/studio\/artifacts\/(a_\w+)$/.exec(url.pathname)
     if (one && request.method() === 'GET') return route.fulfill({ json: { artifact: artifacts.find(a => a.id === one[1]) } })
@@ -61,7 +52,7 @@ async function open(page: Page) {
     if (type) return route.fulfill({ json: { type: { ...builtInType(type[1])!, ...body.type, edited: true } } })
     return route.fulfill({ json: {} })
   })
-  const entry = '/@fs/' + resolve('tests/e2e/fixtures/artifacts.ts').replaceAll('\\', '/').replace(/^\//, '')
+  const entry = '/@fs/' + resolve(`tests/e2e/fixtures/${fixture}.ts`).replaceAll('\\', '/').replace(/^\//, '')
   await page.route('**/__artifacts__*', route => route.fulfill({ contentType: 'text/html', body: `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><div id="app"></div><script type="module" src="${entry}"></script></body></html>` }))
   await page.goto('/__artifacts__')
   return { requests, errors }
@@ -118,46 +109,35 @@ test('artifacts: types list widget, dashboard, website design and React app, and
   await page.screenshot({ path: test.info().outputPath('artifacts-types.png'), fullPage: true })
 })
 
-test('artifacts: Comment mode pins a spot in the sealed page, and the notes go to the chat that made it', async ({ page }) => {
-  const { requests, errors } = await open(page)
+test('artifacts in the chat: the card opens the artifact beside the chat, and Comment notes go to the chat as a message', async ({ page }) => {
+  const { requests, errors } = await open(page, 'artifact-chat-pane')
+  await page.getByTestId('artifact-card').click()
+  const pane = page.getByTestId('artifact-pane')
+  await expect(pane).toContainText('House GPUs')
   const frame = page.frameLocator('[data-testid="artifact-iframe"]')
-  await expect(page.getByTestId('artifact-draw-status')).toHaveText('Drew without errors.')
+  await expect(frame.getByRole('heading', { name: 'House at a glance' })).toBeVisible()
+  await expect.poll(() => requests.find(r => r.path.endsWith('/seen'))?.body).toEqual({ ok: true, error: '' })
   await page.getByTestId('artifact-comment-mode').click()
-  await expect(page.getByTestId('artifact-comment-mode')).toHaveAttribute('aria-pressed', 'true')
   await frame.getByRole('heading', { name: 'House at a glance' }).click()
-  await expect(page.getByTestId('artifact-pin-form')).toContainText('Note on: heading "House at a glance"')
+  await expect(page.getByTestId('artifact-pin-form')).toContainText('Note 1 on heading "House at a glance"')
   await page.getByTestId('artifact-pin-text').locator('textarea').fill('Make the title smaller')
   await page.getByTestId('artifact-pin-add').click()
-  await expect.poll(() => requests.find(r => r.path.endsWith('/notes'))?.body).toMatchObject({ text: 'Make the title smaller', target: 'heading "House at a glance"' })
-  await expect(page.getByTestId('artifact-note')).toHaveCount(1)
-  await expect(page.getByTestId('artifact-note-status')).toHaveText('Not sent')
-  await expect(frame.locator('.studio-pin')).toHaveText('1')
-  await page.screenshot({ path: test.info().outputPath('artifacts-pins.png'), fullPage: true })
+  await frame.getByText('Models loaded').click()
+  await page.getByTestId('artifact-pin-text').locator('textarea').fill('Use green here')
+  await page.getByTestId('artifact-pin-text').locator('textarea').press('Enter')
+  await expect(page.getByTestId('artifact-note')).toHaveCount(2)
+  await expect(frame.locator('.studio-pin')).toHaveText(['1', '2'])
+  await page.screenshot({ path: test.info().outputPath('artifacts-chat-pane.png') })
   await page.getByTestId('artifact-notes-send').click()
-  await expect.poll(() => requests.some(r => r.path === '/api/studio/artifacts/a_dash000001/notes/send')).toBe(true)
-  await expect(page.getByTestId('artifact-note-status')).toHaveText('Sent, waiting')
-  await expect(page.getByTestId('artifact-notes-status')).toContainText('The chat is working on 1 note')
+  const sent: string[] = await page.evaluate(() => (window as any).artifactPaneFixture.sent)
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toContain('Notes on the artifact "House GPUs" (id a_dash000001, version 1):')
+  expect(sent[0]).toMatch(/1\. On heading "House at a glance" \(\d+% across, \d+ px down\): Make the title smaller/)
+  expect(sent[0]).toMatch(/2\. On box "Models loaded" in "House at a glance" .*: Use green here/)
+  await expect(page.getByTestId('artifact-note')).toHaveCount(0)
+  await page.getByTestId('artifact-pane-code').click()
+  await expect(page.getByTestId('artifact-pane-source')).toContainText('export default function App')
+  await page.getByTestId('artifact-pane-close').click()
+  await expect(pane).toHaveCount(0)
   expect(errors).toEqual([])
-})
-
-test('artifacts: a widget piece gets a pin, an ask goes to the chat, and Edit by hand moves the + Cup button', async ({ page }) => {
-  const { requests } = await open(page)
-  await page.getByTestId('artifact-item').nth(1).click()
-  await page.getByTestId('artifact-comment-mode').click()
-  await page.getByTestId('artifact-widget').getByText('+ Cup').click()
-  await expect(page.getByTestId('artifact-pin-form')).toContainText('button "+ Cup" (piece 0.3.0)')
-  await page.getByTestId('artifact-pin-cancel').click()
-  await page.getByTestId('artifact-ask-text').locator('textarea').fill('Put the buttons at the top')
-  await page.getByTestId('artifact-ask-send').click()
-  await expect.poll(() => requests.filter(r => r.path.includes('/notes')).map(r => r.path.split('/').pop())).toEqual(['notes', 'send'])
-  expect(requests.find(r => r.path.endsWith('/notes'))?.body).toEqual({ text: 'Put the buttons at the top', spot: false })
-  await page.getByTestId('artifact-view-edit').click()
-  await page.getByTestId('artifact-widget').getByText('+ Cup').click()
-  await page.getByTestId('artifact-hand-edit').getByRole('button', { name: 'Move down' }).click()
-  await page.screenshot({ path: test.info().outputPath('artifacts-hand-edit.png'), fullPage: true })
-  await page.getByTestId('artifact-save-hand').click()
-  await expect.poll(() => {
-    const put = requests.find(r => r.method === 'PUT')
-    return put ? JSON.parse(put.body.content).custom.layout.children[3].children.map((c: any) => c.text) : null
-  }).toEqual(['Undo', '+ Cup'])
 })

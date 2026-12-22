@@ -146,10 +146,8 @@ describe('Studio MCP: arguments are checked before Studio is called', () => {
     const out = await mcp.call('ekko_studio_use_artifacts', { action: 'create', arguments: { type: 'dashboard', title: 'GPUs', content: 'export default function App() { return null }' } })
     expect(out.error).toBe('')
     expect(out.hits).toEqual(['POST /api/studio/artifacts/tool/create {"type":"dashboard","title":"GPUs","content":"export default function App() { return null }","sessionId":""}'])
-    expect((await mcp.call('ekko_studio_use_artifacts', { action: 'answer', arguments: { id: 'a_1', comment: 'c_1', text: 'Bigger now', done: true } })).hits)
-      .toEqual(['POST /api/studio/artifacts/tool/answer {"id":"a_1","comment":"c_1","text":"Bigger now","done":true,"sessionId":""}'])
     const bad = await mcp.call('ekko_studio_use_artifacts', { action: 'publish' })
-    expect(bad.error).toMatch(/action must be one of: types, type, create, update, get, list, notes, answer/)
+    expect(bad.error).toMatch(/action must be one of: types, type, create, update, get, list/)
     expect(bad.hits).toEqual([])
   })
 

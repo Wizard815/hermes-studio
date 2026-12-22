@@ -22,10 +22,6 @@ export const ARTIFACT_LIMITS = {
   title: 80,
   note: 200,
   versions: 20,
-  comments: 30,
-  commentText: 1_000,
-  target: 200,
-  replies: 10,
   types: 40,
   perUser: 200,
 } as const
@@ -81,34 +77,6 @@ export interface ArtifactType {
 
 export interface CheckResult { id: string; level: CheckLevel; ok: boolean; detail: string }
 
-/**
- * A note pinned to a spot in the preview (Claude-style comments). `new`: not
- * sent yet; `sent`: the chat has it; `answered`: the chat replied; `done`:
- * the chat (or you) closed it. A reply from you makes it `new` again.
- */
-export const COMMENT_STATUSES = ['new', 'sent', 'answered', 'done'] as const
-export type CommentStatus = typeof COMMENT_STATUSES[number]
-
-export interface CommentReply { by: 'agent' | 'person'; text: string; at: number }
-
-export interface ArtifactComment {
-  id: string
-  /** Across the page, 0-100 % of its width. */
-  x: number
-  /** Down the page in px from the top (the page scrolls), or % of the widget's height. */
-  y: number
-  /** What was under the click, in words: `heading "House at a glance"`, `chip "{{counter.cups}}"`. */
-  target: string
-  text: string
-  /** The version it was left on (1 = first). */
-  version: number
-  status: CommentStatus
-  replies: CommentReply[]
-  /** False for a note on the whole artifact (the Change it box): x, y and target are unused. */
-  spot: boolean
-  at: number
-}
-
 export interface ArtifactVersion { content: string; data: string; at: number; by: 'agent' | 'person'; note: string }
 
 export interface Artifact {
@@ -129,8 +97,6 @@ export interface Artifact {
   preview: { ok: boolean; error: string; at: number } | null
   /** Earlier versions, newest last. */
   versions: ArtifactVersion[]
-  /** Notes pinned on the preview, oldest first. */
-  comments: ArtifactComment[]
   createdAt: number
   updatedAt: number
 }

@@ -41,20 +41,6 @@ export const preview = (ctx: Context) => respond(ctx, () => getArtifacts().previ
 export const seen = (ctx: Context) => respond(ctx, () => ({ artifact: getArtifacts().reportPreview(userId(ctx), id(ctx), body(ctx)) }))
 export const toPhone = (ctx: Context) => respond(ctx, () => ({ widget: getArtifacts().addToPhone(userId(ctx), id(ctx)) }))
 
-// --- Notes: pins on the preview and asks on the whole artifact -----------------
-
-const caller = (ctx: Context) => ({ id: ctx.state.user?.id, role: ctx.state.user?.role })
-const cid = (ctx: Context) => String(ctx.params.cid || '').slice(0, 40)
-
-export const addNote = (ctx: Context) => respond(ctx, () => {
-  ctx.status = 201
-  return getArtifacts().addNote(userId(ctx), id(ctx), body(ctx))
-})
-export const replyNote = (ctx: Context) => respond(ctx, () => ({ artifact: getArtifacts().replyNote(userId(ctx), id(ctx), cid(ctx), body(ctx).text) }))
-export const markNote = (ctx: Context) => respond(ctx, () => ({ artifact: getArtifacts().markNote(userId(ctx), id(ctx), cid(ctx), body(ctx).done === true) }))
-export const removeNote = (ctx: Context) => respond(ctx, () => ({ artifact: getArtifacts().removeNote(userId(ctx), id(ctx), cid(ctx)) }))
-export const sendNotes = (ctx: Context) => respond(ctx, () => getArtifacts().sendNotes(userId(ctx), id(ctx), body(ctx), caller(ctx)))
-
 export const saveType = (ctx: Context) => respond(ctx, () => ({ type: getArtifacts().saveType(body(ctx).type ?? body(ctx), ctx.params.type ? String(ctx.params.type) : undefined) }))
 export const removeType = (ctx: Context) => respond(ctx, () => ({ type: getArtifacts().removeType(String(ctx.params.type || '')) }))
 

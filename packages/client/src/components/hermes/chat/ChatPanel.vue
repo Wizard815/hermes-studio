@@ -43,6 +43,8 @@ import { useAppStore } from "@/stores/hermes/app";
 import { useProfilesStore } from "@/stores/hermes/profiles";
 import { useFilesStore } from "@/stores/hermes/files";
 import { useToolPanelStore } from "@/stores/hermes/tool-panel";
+import ArtifactPane from "@/components/hermes/studio-artifacts/ArtifactPane.vue";
+import { artifactFromTool } from "@/utils/artifact-tool";
 import { useSessionBrowserPrefsStore } from "@/stores/hermes/session-browser-prefs";
 import {
   NSpin,
@@ -644,6 +646,7 @@ function closeToolPanelOverlay(): boolean {
   workspacePreviewRequestPending = false;
   filesStore.closePreview();
   toolPanelStore.closeWorkspaceDiff();
+  toolPanelStore.closeArtifact();
   selectedSubagent.value = null;
   previewOnlyFileOpen.value = false;
   showToolPanel.value = false;
@@ -799,6 +802,7 @@ function handleWorkspaceFilePreviewRequest(event: Event) {
     : startLine;
   filesStore.closePreview();
   toolPanelStore.closeWorkspaceDiff();
+  toolPanelStore.closeArtifact();
   selectedSubagent.value = null;
   const previewOnly = customEvent.detail?.previewOnly === true;
   previewOnlyFileOpen.value = previewOnly;
@@ -835,6 +839,7 @@ function handleOpenSubagentStreamRequest(event: Event) {
   workspacePreviewRequestPending = false;
   filesStore.closePreview();
   toolPanelStore.closeWorkspaceDiff();
+  toolPanelStore.closeArtifact();
   previewOnlyFileOpen.value = false;
   selectedSubagent.value = detail;
   showToolPanel.value = true;
@@ -851,6 +856,7 @@ function handleOpenDesktopBrowserPanelRequest() {
   workspacePreviewRequestPending = false;
   filesStore.closePreview();
   toolPanelStore.closeWorkspaceDiff();
+  toolPanelStore.closeArtifact();
   previewOnlyFileOpen.value = false;
   selectedSubagent.value = null;
   activeToolPanel.value = "browser";
@@ -881,7 +887,7 @@ watch(
   async (sessionId, previousSessionId) => {
     if (sessionId === previousSessionId || !previousSessionId) return;
 
-    if (filesStore.previewFile || toolPanelStore.workspaceDiff || selectedSubagent.value || previewOnlyFileOpen.value) {
+    if (filesStore.previewFile || toolPanelStore.workspaceDiff || toolPanelStore.artifact || selectedSubagent.value || previewOnlyFileOpen.value) {
       closeToolPanelOverlay();
     } else {
       workspacePreviewRequestSeq += 1;
@@ -915,7 +921,49 @@ onUnmounted(() => {
   workspacePreviewRequestPending = false;
   previewOnlyFileOpen.value = false;
   toolPanelStore.closeWorkspaceDiff();
+  toolPanelStore.closeArtifact();
 });
+// An artifact the chat makes or changes opens beside it (docs/artifacts.md), like Claude's.
+watch(
+  () => toolPanelStore.artifact?.id,
+  (id) => {
+    if (!id) return;
+    workspacePreviewRequestSeq += 1;
+    workspacePreviewRequestPending = false;
+    if (!filesStore.previewFile?.floating) filesStore.closePreview();
+    if (toolPanelStore.workspaceDiff && !filesStore.hasUnsavedChanges) toolPanelStore.closeWorkspaceDiff();
+    selectedSubagent.value = null;
+    previewOnlyFileOpen.value = false;
+    showToolPanel.value = true;
+  },
+);
+
+/** Tool messages already in the chat when it opened: only new ones open the panel. */
+const seenArtifactMessages = new Set<string>();
+let seenForSession = "";
+watch(
+  () => [chatStore.activeSessionId, chatStore.messages.length, chatStore.messages.at(-1)?.toolStatus] as const,
+  () => {
+    const sessionId = chatStore.activeSessionId || "";
+    const fresh = seenForSession !== sessionId;
+    if (fresh) { seenArtifactMessages.clear(); seenForSession = sessionId; }
+    for (const item of chatStore.messages.slice(-30)) {
+      if (item.role !== "tool" || item.toolStatus !== "done" || seenArtifactMessages.has(item.id)) continue;
+      seenArtifactMessages.add(item.id);
+      if (fresh || !chatStore.isStreaming) continue;
+      const found = artifactFromTool(item.toolName, item.toolArgs, item.toolResult);
+      if (found) toolPanelStore.openArtifact(found.id);
+    }
+    if (fresh) for (const item of chatStore.messages) seenArtifactMessages.add(item.id);
+  },
+  { immediate: true },
+);
+
+/** Notes from the artifact panel go into this chat as your next message. */
+async function sendArtifactNotes(text: string) {
+  await chatStore.sendMessage(text);
+}
+
 watch(showToolPanel, async (visible) => {
   if (!visible || isMobile.value) return;
   await nextTick();
@@ -926,6 +974,7 @@ watch(
   () => toolPanelStore.workspaceDiff,
   (workspaceDiff) => {
     if (workspaceDiff) {
+      toolPanelStore.closeArtifact();
       workspacePreviewRequestSeq += 1;
       workspacePreviewRequestPending = false;
       filesStore.closePreview();
@@ -941,6 +990,7 @@ watch(
   (previewFile) => {
     // The herdr page's Files tab previews in its own floating window.
     if (previewFile && !previewFile.floating) {
+      toolPanelStore.closeArtifact();
       selectedSubagent.value = null;
       activeToolPanel.value = "files";
       showToolPanel.value = true;
@@ -4148,8 +4198,16 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
                 @pointerdown="startToolResize"
               />
               <div class="chat-tool-panel-inner">
+                <ArtifactPane
+                  v-if="toolPanelStore.artifact"
+                  :id="toolPanelStore.artifact.id"
+                  :rev="toolPanelStore.artifact.rev"
+                  :busy="chatStore.isStreaming"
+                  @close="closeToolPanelOverlay"
+                  @send="sendArtifactNotes"
+                />
                 <WorkspaceDiffPreview
-                  v-if="toolPanelStore.workspaceDiff"
+                  v-else-if="toolPanelStore.workspaceDiff"
                   :custom-close="closeToolPanelOverlay"
                 />
                 <SubagentStreamPanel

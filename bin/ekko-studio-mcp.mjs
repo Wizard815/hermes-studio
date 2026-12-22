@@ -1629,11 +1629,11 @@ const tools = [
   {
     name: 'ekko_studio_use_artifacts',
     toolset: 'use',
-    description: 'Artifacts: things you make for your person to look at and keep in Studio (like Claude\'s artifacts): a phone home screen widget, a dashboard, a website design, or any small React app (the default). Each type is a template with rules, sample data, a starter and checks your answer must pass. Make one when your person asks for something to see or use rather than a text answer. Steps: types (the list), type (type: its id; gives rules, sample, starter, checks and house feeds), create (type, title, content: the whole React component or widget JSON; data: optional JSON for it; feed: optional house feed name read live; note: what changed), then update (id, content and/or data, title, note) as your person asks for changes, always sending the whole content. get (id: its content, checks and whether its preview drew or the error it hit), list (this chat\'s; {"all": true} for all). Your person leaves notes on an artifact (pinned on a spot, or on the whole thing) and sends them to you: notes (id: the open ones; {"all": true} for every one), then after your update answer each one with answer (id, comment: the note\'s id, text: what you changed or your question, done: true when handled). Studio checks every answer in code: a failed MUST check means nothing was saved and says why; should checks only warn. Give your person the link it returns. React runs sealed: import only react, no network or storage.',
+    description: 'Artifacts: things you make for your person to look at and keep in Studio (like Claude\'s artifacts): a phone home screen widget, a dashboard, a website design, or any small React app (the default). Each type is a template with rules, sample data, a starter and checks your answer must pass. Make one when your person asks for something to see or use rather than a text answer. Steps: types (the list), type (type: its id; gives rules, sample, starter, checks and house feeds), create (type, title, content: the whole React component or widget JSON; data: optional JSON for it; feed: optional house feed name read live; note: what changed), then update (id, content and/or data, title, note) as your person asks for changes, always sending the whole content. get (id: its content, checks and whether its preview drew or the error it hit), list (this chat\'s; {"all": true} for all). Studio checks every answer in code: a failed MUST check means nothing was saved and says why; should checks only warn. Give your person the link it returns. React runs sealed: import only react, no network or storage.',
     inputSchema: inputSchema({
         action: {
           type: 'string',
-          enum: ['types', 'type', 'create', 'update', 'get', 'list', 'notes', 'answer'],
+          enum: ['types', 'type', 'create', 'update', 'get', 'list'],
           description: 'What to do.',
         },
         arguments: {
@@ -2717,7 +2717,7 @@ async function callToolInner(name, args = {}, signal) {
     case 'ekko_studio_use_artifacts': {
       // Studio checks the chat is the caller's, runs the type's checks and keeps versions.
       const action = String(args.action || '')
-      if (!['types', 'type', 'create', 'update', 'get', 'list', 'notes', 'answer'].includes(action)) throw new Error(`Unknown artifacts action: ${args.action}`)
+      if (!['types', 'type', 'create', 'update', 'get', 'list'].includes(action)) throw new Error(`Unknown artifacts action: ${args.action}`)
       const fields = args.arguments && typeof args.arguments === 'object' ? args.arguments : {}
       return jsonText(await request(`/api/studio/artifacts/tool/${action}`, withAuthArgs(args, {
         method: 'POST',

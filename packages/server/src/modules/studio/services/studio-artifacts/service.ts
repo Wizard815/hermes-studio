@@ -1,8 +1,7 @@
 import {
   ARTIFACT_LIMITS, DEFAULT_TYPE, block, oneLine, parseJson, typeBrief,
-  type Artifact, type ArtifactComment, type ArtifactType, type CheckResult,
+  type Artifact, type ArtifactType, type CheckResult,
 } from '../../../../../../shared/artifacts'
-import { randomUUID } from 'node:crypto'
 import { LAYOUT_GUIDE } from '../../../../../../shared/widget-layout'
 import type { SourceInfo } from '../../../../../../shared/widget-sources'
 import { checkArtifact } from './checks'
@@ -26,45 +25,13 @@ export interface ArtifactsDeps {
   catalog?: () => Promise<SourceInfo[]>
   /** Makes a Studio Own widget from a checked widget draft. */
   addWidget?: (userId: number, draft: unknown) => { id: string; title: string }
-  /** Starts a turn in a chat with this message (it does not wait for the answer). */
-  sendToChat?: (input: { chat: string; text: string; display: string; caller: Caller | null }) => Promise<void>
-  /** Whether the chat is running a turn now. */
-  chatBusy?: (chat: string) => boolean
-  /** Whether the chat is the caller's own (for picking a chat on the page). */
-  ownsChat?: (chat: string, caller: Caller | null) => boolean
 }
 
 export interface Caller { id?: string | number | null; role?: string | null }
 
 export interface MakeInput { type?: unknown; title?: unknown; content?: unknown; data?: unknown; feed?: unknown; note?: unknown }
 
-export const TOOL_ACTIONS = ['types', 'type', 'create', 'update', 'get', 'list', 'notes', 'answer'] as const
-
-export interface NoteInput { x?: unknown; y?: unknown; target?: unknown; text?: unknown; spot?: unknown }
-
-const OPEN = new Set(['new', 'sent'])
-const noteId = () => `c_${randomUUID().replace(/-/g, '').slice(0, 10)}`
-
-/** Where a note points, in words for the model. */
-function place(note: ArtifactComment, stack: string): string {
-  if (!note.spot) return 'the whole artifact'
-  const at = stack === 'widget' ? `${Math.round(note.x)}% across, ${Math.round(note.y)}% down` : `${Math.round(note.x)}% across, ${Math.round(note.y)} px down`
-  return `${note.target || 'a spot'} (${at})`
-}
-
-/** The notes as the model reads them: open ones in full, with their threads. */
-function notesForModel(artifact: Artifact, stack: string, only?: Set<string>) {
-  return artifact.comments
-    .filter(c => (only ? only.has(c.id) : OPEN.has(c.status)))
-    .map(c => ({
-      comment: c.id,
-      on: place(c, stack),
-      note: c.text,
-      leftOnVersion: c.version,
-      status: c.status,
-      ...(c.replies.length ? { thread: c.replies.map(r => `${r.by === 'agent' ? 'you' : 'person'}: ${r.text}`) } : {}),
-    }))
-}
+export const TOOL_ACTIONS = ['types', 'type', 'create', 'update', 'get', 'list'] as const
 
 const linkTo = (id: string) => `/artifacts?open=${encodeURIComponent(id)}`
 
@@ -210,125 +177,6 @@ export class ArtifactsService {
     return this.deps.addWidget(userId, { ...draft, title: draft.title || artifact.title })
   }
 
-  // --- Notes (pins and asks) -------------------------------------------------------
-
-  private cleanText(value: unknown): string {
-    const text = block(value, ARTIFACT_LIMITS.commentText).trim()
-    if (!text) throw new ArtifactsError('Write the note first: what should change?')
-    return text
-  }
-
-  private findNote(artifact: Artifact, commentId: string): ArtifactComment {
-    const found = artifact.comments.find(c => c.id === commentId)
-    if (!found) throw new ArtifactsError(`There is no note ${commentId} on this artifact.`, 404)
-    return found
-  }
-
-  /** A note on a spot (a pin) or, with spot false, on the whole artifact. Not sent yet. */
-  addNote(userId: number, id: string, input: NoteInput): { artifact: Artifact; note: ArtifactComment } {
-    const text = this.cleanText(input.text)
-    const current = this.get(userId, id)
-    if (current.comments.filter(c => c.status !== 'done').length >= ARTIFACT_LIMITS.comments) throw new ArtifactsError(`This artifact has ${ARTIFACT_LIMITS.comments} open notes. Mark some Done or remove them first.`, 409)
-    const spot = input.spot !== false
-    const note: ArtifactComment = {
-      id: noteId(),
-      x: spot ? Math.max(0, Math.min(100, Number(input.x) || 0)) : 0,
-      y: spot ? Math.max(0, Math.min(100_000, Number(input.y) || 0)) : 0,
-      target: spot ? oneLine(input.target, ARTIFACT_LIMITS.target) : '',
-      text,
-      version: Math.max(1, current.versions.length),
-      status: 'new',
-      replies: [],
-      spot,
-      at: Date.now(),
-    }
-    // Done notes go first when the list is full, so open ones are never dropped.
-    const artifact = this.deps.file.setComments(userId, id, list => {
-      const next = [...list, note]
-      while (next.length > ARTIFACT_LIMITS.comments) {
-        const done = next.findIndex(c => c.status === 'done')
-        next.splice(done >= 0 ? done : 0, 1)
-      }
-      return next
-    })
-    return { artifact, note }
-  }
-
-  /** The person answers on a note: it is open again and goes with the next send. */
-  replyNote(userId: number, id: string, commentId: string, text: unknown): Artifact {
-    const words = this.cleanText(text)
-    this.findNote(this.get(userId, id), commentId)
-    return this.deps.file.setComments(userId, id, list => list.map(c => c.id !== commentId ? c : {
-      ...c, status: 'new', replies: [...c.replies, { by: 'person' as const, text: words, at: Date.now() }].slice(-ARTIFACT_LIMITS.replies),
-    }))
-  }
-
-  /** Done (handled) or open again. */
-  markNote(userId: number, id: string, commentId: string, done: boolean): Artifact {
-    this.findNote(this.get(userId, id), commentId)
-    return this.deps.file.setComments(userId, id, list => list.map(c => c.id !== commentId ? c : {
-      ...c, status: done ? 'done' : (c.replies.at(-1)?.by === 'agent' ? 'answered' : 'new'),
-    }))
-  }
-
-  removeNote(userId: number, id: string, commentId: string): Artifact {
-    this.findNote(this.get(userId, id), commentId)
-    return this.deps.file.setComments(userId, id, list => list.filter(c => c.id !== commentId))
-  }
-
-  /**
-   * Sends every note not sent yet to the chat that made the artifact (or the
-   * chat the person picks), as one message. The chat changes the artifact
-   * and answers on each note with the answer action. It does not wait.
-   */
-  async sendNotes(userId: number, id: string, input: { chat?: unknown }, caller: Caller | null) {
-    let artifact = this.get(userId, id)
-    if (!this.deps.sendToChat) throw new ArtifactsError('Chats are not ready on this Studio yet. Try again in a minute.', 503)
-    const picked = oneLine(input.chat, 120)
-    let chat = artifact.chat
-    if (picked && picked !== chat) {
-      if (!this.deps.ownsChat?.(picked, caller)) throw new ArtifactsError('That chat is not yours, or it is gone. Pick another one.', 403)
-      chat = picked
-    }
-    if (!chat) throw new ArtifactsError('This artifact was made on this page, so no chat made it. Pick a chat to send the notes to.', 400)
-    const fresh = artifact.comments.filter(c => c.status === 'new')
-    if (!fresh.length) throw new ArtifactsError('There are no new notes to send. Add a note or reply on one first.')
-    if (this.deps.chatBusy?.(chat)) throw new ArtifactsError('That chat is answering something now. Send the notes when it is done.', 409)
-    const type = this.type(artifact.type)
-    const ids = new Set(fresh.map(c => c.id))
-    const notes = notesForModel(artifact, type.stack, ids)
-    const lines = notes.map((n, i) => {
-      const thread = n.thread ? `\n   Earlier on this note: ${n.thread.join(' | ')}` : ''
-      return `${i + 1}. [${n.comment}] On ${n.on}: ${n.note}${thread}`
-    })
-    const text = [
-      `The person left ${notes.length === 1 ? 'a note' : `${notes.length} notes`} on the artifact "${artifact.title}" (id ${artifact.id}, type ${type.id}, version ${artifact.versions.length}, ${linkTo(artifact.id)}).`,
-      '',
-      ...lines,
-      '',
-      `Do this: call ekko_studio_use_artifacts with action "get" and {"id": "${artifact.id}"} for the current content. Make the changes and save them with action "update" ({"id", "content": the whole thing, "note": what changed}); one update for all the notes is best.`,
-      `Then answer every note with action "answer": {"id": "${artifact.id}", "comment": "<note id>", "text": "what you changed, or why not, or your question", "done": true when it is handled}. If a note is unclear, answer with a question and done false instead of guessing.`,
-    ].join('\n')
-    const display = `📌 ${notes.length === 1 ? '1 note' : `${notes.length} notes`} on "${artifact.title}"`
-    if (chat !== artifact.chat) artifact = this.deps.file.update(userId, id, { chat })
-    artifact = this.deps.file.setComments(userId, id, list => list.map(c => ids.has(c.id) ? { ...c, status: 'sent' } : c))
-    await this.deps.sendToChat({ chat, text, display, caller })
-    return { artifact, sent: notes.length, chat }
-  }
-
-  /** The chat answers on a note (the answer tool action). */
-  answerNote(userId: number, id: string, input: Record<string, any>): Artifact {
-    const commentId = oneLine(input.comment ?? input.note, 40)
-    if (!commentId) throw new ArtifactsError('Give the note\'s id as "comment" (like c_ab12cd34ef, from the message or the notes action).')
-    const text = this.cleanText(input.text)
-    this.findNote(this.get(userId, id), commentId)
-    return this.deps.file.setComments(userId, id, list => list.map(c => c.id !== commentId ? c : {
-      ...c,
-      status: input.done === true ? 'done' : 'answered',
-      replies: [...c.replies, { by: 'agent' as const, text, at: Date.now() }].slice(-ARTIFACT_LIMITS.replies),
-    }))
-  }
-
   // --- The chats' tool -------------------------------------------------------------
 
   async run(action: string, input: Record<string, any>, owner: number, chat: string) {
@@ -349,29 +197,13 @@ export class ArtifactsService {
       }
       case 'get': {
         const artifact = this.get(owner, oneLine(input.id ?? input.artifact, 60))
-        const notes = notesForModel(artifact, this.type(artifact.type).stack)
-        return { ...report(artifact, artifact.checks), content: artifact.content, data: artifact.data || '(the type\'s sample)', feed: artifact.feed || undefined, ...(notes.length ? { notes } : {}) }
-      }
-      case 'notes': {
-        const artifact = this.get(owner, oneLine(input.id ?? input.artifact, 60))
-        const all = input.all === true
-        const notes = all
-          ? notesForModel(artifact, this.type(artifact.type).stack, new Set(artifact.comments.map(c => c.id)))
-          : notesForModel(artifact, this.type(artifact.type).stack)
-        return { id: artifact.id, notes, ...(notes.length ? {} : { hint: all ? 'No notes on this artifact.' : 'No open notes. Give {"all": true} for answered and done ones too.' }) }
-      }
-      case 'answer': {
-        const id = oneLine(input.id ?? input.artifact, 60)
-        if (!id) throw new ArtifactsError('Give the artifact\'s id.')
-        const artifact = this.answerNote(owner, id, input)
-        const open = artifact.comments.filter(c => OPEN.has(c.status)).length
-        return { ok: true, open, ...(open ? { hint: `${open} note${open === 1 ? '' : 's'} still waiting for an answer.` } : {}) }
+        return { ...report(artifact, artifact.checks), content: artifact.content, data: artifact.data || '(the type\'s sample)', feed: artifact.feed || undefined }
       }
       case 'list': {
         const all = input.all === true
         return { artifacts: this.list(owner, all ? undefined : chat).slice(0, 40).map(a => ({ id: a.id, type: a.type, title: a.title, versions: a.versions.length, link: linkTo(a.id), updatedAt: a.updatedAt })), ...(all ? {} : { hint: 'Only this chat\'s; give {"all": true} for every one of your person\'s.' }) }
       }
     }
-    throw new ArtifactsError(`Unknown artifacts action "${action}". Use one of: ${TOOL_ACTIONS.join(', ')}.`)
+    throw new ArtifactsError(`Unknown artifacts action "${action}". Use one of: types, type, create, update, get, list.`)
   }
 }
