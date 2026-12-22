@@ -861,6 +861,7 @@ export async function bootstrap() {
     close: stopLanDiscoveryResponder,
   })
   refreshConfiguredProviderModelCatalogsInBackground('bootstrap')
+  setInterval(() => refreshConfiguredProviderModelCatalogsInBackground('daily'), 24 * 60 * 60_000).unref()
 
   if (isDesktopRuntime()) {
     await startRuntimeServicesAfterListen(hermesAgentAvailable)
