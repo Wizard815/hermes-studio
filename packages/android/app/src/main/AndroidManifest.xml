@@ -116,6 +116,13 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".WidgetLinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity
             android:name=".WidgetAddActivity"
             android:excludeFromRecents="true"
             android:exported="false"

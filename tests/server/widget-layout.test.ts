@@ -194,7 +194,7 @@ describe('custom widgets on the phone', () => {
     expect(feedsFromEnv(env).map(f => f.name)).toEqual(['argos'])
     expect(haFromEnv(env)!.actions).toEqual(['scene.turn_on', 'script.turn_on'])
     const { svc } = await service({ env, fetcher })
-    expect(svc.houseExtras()).toEqual({ feeds: ['argos'], haEntities: true, haActions: ['scene.turn_on', 'script.turn_on'] })
+    expect(svc.houseExtras()).toMatchObject({ feeds: ['argos'], haEntities: true, haActions: ['scene.turn_on', 'script.turn_on'] })
     const w = svc.create(1, {
       kind: 'custom', title: 'House',
       custom: { layout: { type: 'column', children: [

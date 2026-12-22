@@ -67,7 +67,7 @@ export class WidgetsService {
   /** What custom layouts can bind beyond the built-in data, by name only. */
   houseExtras() {
     const ha = this.house.ha()
-    return { feeds: this.house.feedNames(), haEntities: !!ha, haActions: ha?.actions || [] }
+    return { feeds: this.house.feedNames(), haEntities: !!ha, haActions: ha?.actions || [], links: this.house.links().map(l => ({ name: l.name, about: l.about })) }
   }
 
   templates(): WidgetTemplate[] { return WIDGET_TEMPLATES.map(t => ({ ...t, draft: { ...t.draft } })) }

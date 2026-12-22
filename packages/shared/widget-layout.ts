@@ -31,7 +31,7 @@ export const ALIGNS = ['start', 'center', 'end'] as const
 export type Align = typeof ALIGNS[number]
 
 /** What a tap may do. Every one is checked again by Studio when it is tapped. */
-export const LAYOUT_ACTIONS = ['counter.add', 'counter.undo', 'counter.reset', 'list.add', 'list.clear', 'open', 'chat', 'ha', 'refresh'] as const
+export const LAYOUT_ACTIONS = ['counter.add', 'counter.undo', 'counter.reset', 'list.add', 'list.clear', 'open', 'link', 'chat', 'ha', 'refresh'] as const
 export type LayoutActionKind = typeof LAYOUT_ACTIONS[number]
 
 export interface LayoutAction {
@@ -42,6 +42,8 @@ export interface LayoutAction {
   list?: string
   /** open: a Studio page, a path starting with `/`. */
   path?: string
+  /** link: a name from the link list (STUDIO_WIDGET_LINKS and the house apps); `path` may add a page on its website. */
+  link?: string
   /** chat: the text a new Studio chat starts with (you press Send). */
   text?: string
   /** ha: `scene.turn_on` and friends, only those in STUDIO_WIDGET_HA_ACTIONS. */
@@ -127,6 +129,26 @@ export function cleanPath(value: unknown): string {
   return /^\/(?!\/)[A-Za-z0-9/_\-?=&.%]{0,200}$/.test(path) && !path.includes('..') ? path : ''
 }
 
+/** A website for a link: http(s), no user or password in it, plain characters, one line. */
+export function cleanUrl(value: unknown): string {
+  const raw = String(value ?? '').trim()
+  if (raw.length > 300 || !/^https?:\/\/[^\s"'<>\\]+$/i.test(raw)) return ''
+  try {
+    const url = new URL(raw)
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password || !url.hostname) return ''
+    return url.toString()
+  } catch { return '' }
+}
+
+/** An Android package name: two or more dotted parts of letters, digits and `_`. */
+export function cleanApp(value: unknown): string {
+  const app = String(value ?? '').trim()
+  return app.length <= 100 && /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(app) ? app : ''
+}
+
+/** A link list name: lower case letters, digits, `-` and `_`. */
+export const LINK_NAME = /^[a-z0-9][a-z0-9_-]{0,31}$/
+
 export function cleanAction(raw: unknown, names: { counters: Set<string>; lists: Set<string> }): LayoutAction | undefined {
   if (!raw || typeof raw !== 'object') return undefined
   const input = raw as Record<string, unknown>
@@ -141,6 +163,12 @@ export function cleanAction(raw: unknown, names: { counters: Set<string>; lists:
     return names.lists.has(list) ? { do: kind, list } : undefined
   }
   if (kind === 'open') { const path = cleanPath(input.path); return path ? { do: kind, path } : undefined }
+  if (kind === 'link') {
+    const link = String(input.link ?? '').trim().toLowerCase()
+    if (!LINK_NAME.test(link)) return undefined
+    const path = cleanPath(input.path)
+    return path ? { do: kind, link, path } : { do: kind, link }
+  }
   if (kind === 'chat') { const text = oneLine(input.text, LAYOUT_LIMITS.text); return text ? { do: kind, text } : undefined }
   if (kind === 'ha') {
     const service = String(input.service ?? '').trim().toLowerCase()
@@ -380,6 +408,10 @@ export interface RenderedNode {
   open?: string
   /** chat: the phone starts a new Studio chat with this text (you press Send). */
   chat?: string
+  /** link: the website the phone opens (its host was on the link list). */
+  link?: string
+  /** link: the app the phone opens first, when it is installed (it was on the app list). */
+  app?: string
   children?: RenderedNode[]
 }
 
@@ -397,7 +429,7 @@ export const LAYOUT_GUIDE = [
   '- button: {"type":"button","text":"+ Cup","action":<action>}   timer: {"type":"timer","to":"next.at","text":"In"}   spacer, divider',
   'The widget is already a card in its colour and a custom layout gets no title bar: never wrap everything in a box (no bg on the outermost piece), make the first line a short header, and spend the room on data. Give a row or column a bg only to set a small group apart.',
   `Colors: ${Object.keys(NODE_COLORS).join(', ')}.`,
-  'Actions: {"do":"counter.add|counter.undo|counter.reset","counter":"name"}, {"do":"list.add|list.clear","list":"name"}, {"do":"open","path":"/hermes/chat"}, {"do":"chat","text":"..."}, {"do":"ha","service":"scene.turn_on","entity":"scene.movie"}, {"do":"refresh"}.',
+  'Actions: {"do":"counter.add|counter.undo|counter.reset","counter":"name"}, {"do":"list.add|list.clear","list":"name"}, {"do":"open","path":"/hermes/chat"}, {"do":"link","link":"<a name from links>","path":"/optional/page"}, {"do":"chat","text":"..."}, {"do":"ha","service":"scene.turn_on","entity":"scene.movie"}, {"do":"refresh"}.',
   'Text may use bindings: {{counter.NAME}} {{goal.NAME}} {{next.title}} {{next.at|time}} {{next.at|in}} {{next.notes}} {{today.count}} {{tasks.open}} {{approvals.count}} {{list.NAME.left}} {{ha.DOMAIN.OBJECT.state}} {{ha.DOMAIN.OBJECT.attributes.ATTR}} {{feed.NAME.path.to.value}} {{feed.NAME.some.list.length}} {{now.at|time}} {{now.at|date}}. history.NAME.path is the last readings of a number in a feed (for spark).',
   `Filters: |${BINDING_FILTERS.join(' |')}. Keep it under ${LAYOUT_LIMITS.nodes} nodes.`,
   'A binding is one plain path and at most one filter: no math, no brackets. |gb turns MB into GB, |pct adds %, |in says how long until a time, |yesno turns true/on into Yes. Home Assistant values always start with ha. ({{ha.sensor.outside.state}}).',
