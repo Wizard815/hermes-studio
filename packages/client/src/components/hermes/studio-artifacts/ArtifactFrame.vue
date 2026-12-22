@@ -174,7 +174,6 @@ const widgetStyle = computed(() => widget.value ? { '--widget-card': WIDGET_COLO
   display: flex;
   flex-direction: column;
   gap: 6px;
-  min-height: 0;
   flex: 1;
 }
 

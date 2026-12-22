@@ -22,6 +22,7 @@ import { chatSessionAgentAvatar, personAvatarAnimation, personAvatarStyle, type 
 import TaskPlanCard from './TaskPlanCard.vue';
 import ToolChangeCard from "./ToolChangeCard.vue";
 import { artifactFromTool } from "@/utils/artifact-tool";
+import ArtifactCard from "./ArtifactCard.vue";
 import {
   copyTextToClipboard,
   extractUnifiedDiffPayload,
@@ -62,6 +63,8 @@ const props = withDefaults(defineProps<{
   userProfileName?: string
   userProfileAvatar?: ProfileAvatarData | null
   readOnly?: boolean
+  /** The folded tool group shows the artifact card itself. */
+  hideArtifact?: boolean
 }>(), {
   userProfileName: "default",
   userProfileAvatar: null,
@@ -604,9 +607,6 @@ const toolArgsPayload = computed(() => formatToolPayload(props.message.toolArgs)
 const madeArtifact = computed(() => props.message.role === "tool" && props.message.toolStatus === "done"
   ? artifactFromTool(props.message.toolName, props.message.toolArgs, props.message.toolResult)
   : null);
-function openMadeArtifact() {
-  if (madeArtifact.value) toolPanelStore.openArtifact(madeArtifact.value.id);
-}
 
 const toolResultPayload = computed(() => formatToolPayload(props.message.toolResult, true));
 const workspaceChanges = computed(() => props.message.workspaceChanges || []);
@@ -984,21 +984,7 @@ onBeforeUnmount(() => {
           />
         </svg>
       </div>
-      <button
-        v-if="madeArtifact"
-        type="button"
-        class="artifact-card"
-        :aria-label="t('artifacts.pane.openLabel', { name: madeArtifact.title || t('artifacts.title') })"
-        data-testid="artifact-card"
-        @click="openMadeArtifact"
-      >
-        <span class="artifact-card-icon" aria-hidden="true">◧</span>
-        <span class="artifact-card-text">
-          <strong>{{ madeArtifact.title || t('artifacts.title') }}</strong>
-          <span>{{ madeArtifact.versions > 1 ? t('artifacts.versionN', { n: madeArtifact.versions }) : t('artifacts.pane.made') }}</span>
-        </span>
-        <span class="artifact-card-open">{{ t('artifacts.pane.open') }}</span>
-      </button>
+      <ArtifactCard v-if="madeArtifact && !hideArtifact" :artifact="madeArtifact" />
       <Transition name="tool-detail-expand">
         <div
           v-if="!isSubagentTool && toolExpanded && hasToolDetails"
@@ -1363,59 +1349,6 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 @use "@/styles/variables" as *;
 @use "@/styles/person-avatar" as *;
-
-.artifact-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: min(420px, 100%);
-  min-height: 44px;
-  margin: 6px 0 2px;
-  padding: 8px 12px;
-  border: var(--border-width, 1px) solid var(--border-light, currentColor);
-  border-radius: var(--radius-component, 8px);
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-
-  &:hover {
-    border-color: var(--accent-primary);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--accent-primary);
-    outline-offset: 2px;
-  }
-}
-
-.artifact-card-icon {
-  font-size: 18px;
-  color: var(--accent-primary);
-}
-
-.artifact-card-text {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-direction: column;
-
-  strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  span {
-    font-size: 12px;
-    opacity: 0.75;
-  }
-}
-
-.artifact-card-open {
-  font-size: 12px;
-  color: var(--accent-primary);
-}
 
 .message {
   display: flex;

@@ -1,6 +1,8 @@
 import type { Context } from 'koa'
 import { getArtifacts } from '../services/studio-artifacts'
 import { chatNotes } from '../services/chat-notes/service'
+import { phoneToolChat } from '../services/android/phone-chat'
+import { getChatRunServer } from '../public/chat-run'
 
 /** Artifacts (docs/artifacts.md): the page's routes and the chats' tool. */
 
@@ -46,10 +48,19 @@ export const removeType = (ctx: Context) => respond(ctx, () => ({ type: getArtif
 
 // --- The chats' tool (ekko_studio_use_artifacts) ---------------------------------
 
-/** The calling chat is `sessionId`; it must be the caller's. Artifacts belong to the chat's person. */
+/**
+ * The calling chat: the run credential's, else the live turn's (`contextId`, Hermes agents), else
+ * `sessionId`. It must be the caller's. Artifacts belong to the chat's person.
+ */
 export const tool = (ctx: Context) => respond(ctx, async () => {
-  const input = body(ctx)
-  const chat = chatNotes().chat(input.sessionId, ctx.state.user)
+  const { contextId, ...input } = body(ctx)
+  const profile = String(ctx.state.profile?.name || 'default').trim() || 'default'
+  const chat = chatNotes().chat(phoneToolChat({
+    runSessionId: ctx.state.runBinding?.sessionId,
+    contextId: typeof contextId === 'string' ? contextId : '',
+    claimedSessionId: String(input.sessionId ?? ''),
+    chatForContext: id => getChatRunServer()?.chatForTurnContext(id, profile) || '',
+  }), ctx.state.user)
   const owner = Number(chat.studio_user_id ?? chat.user_id ?? ctx.state.user?.id)
   if (!Number.isFinite(owner)) ctx.throw(403, 'That chat has no Studio person to keep artifacts for')
   return getArtifacts().run(String(ctx.params.action || ''), input, owner, chat.id)

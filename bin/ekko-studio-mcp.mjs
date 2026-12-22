@@ -1640,6 +1640,7 @@ const tools = [
           type: 'object',
           description: 'The fields for that action, e.g. {"type": "dashboard"} for type, {"type": "dashboard", "title": "GPUs", "content": "import React from \\"react\\";\\nexport default function App({ data }) { ... }"} for create, or {"id": "a_1b2c3d4e5f6a", "content": "...", "note": "Bigger numbers"} for update.',
         },
+        context_id: { type: 'string', maxLength: 200, description: "The current turn's interaction context_id from Studio's instructions, when they give one, so Studio knows which chat this is." },
       }, ['action']),
   },
   {
@@ -2237,8 +2238,8 @@ const CATEGORY_TOOLSETS = {
   },
   use: {
     name: 'ekko_studio_use_toolset',
-    coverage: 'Explicit user-requested Studio chat/coding runs; one-time confirmed mobile location, calendar and reminder operations; session list/count/detail/messages/context/rename/delete; usage statistics; profiles and available models; provider add/delete; worker status; workflow CRUD and workflow run list/start/stop/rerun/delete; Pondering Orb tasks/plans, projects, logs, chores, ideas and upkeep (read, add tasks and logs, complete tasks, move projects); Orb idea boards (lay plans out, add/move/connect/mark cards, cards to tasks and back); Android phones opened to agents (screen as text or picture, tap, swipe, type, keys, apps, links, notifications, shell, files); agent work on Vikunja tasks (report status, ask for approval); Studio projects (list threads, start a thread in herdr, message, read and resolve threads).',
-    description: 'Discover and invoke high-level Ekko Studio operations without loading every Studio-use tool schema into the model context. Covers explicit user-requested chat or coding runs, one-time confirmed mobile location, calendar/reminder operations, session management and clean context, usage statistics, profiles/models/providers, worker status, workflow CRUD, workflow run lifecycle, and the connected Pondering Orb dashboard (tasks and plans, projects, ideas and idea boards, upkeep). Never use chat/session or mobile-device operations as an internal delegation mechanism. Use action=list for the compact operation catalog, action=describe for one full input schema, then action=call with that exact tool name and arguments.',
+    coverage: 'Explicit user-requested Studio chat/coding runs; one-time confirmed mobile location, calendar and reminder operations; session list/count/detail/messages/context/rename/delete; usage statistics; profiles and available models; provider add/delete; worker status; workflow CRUD and workflow run list/start/stop/rerun/delete; Pondering Orb tasks/plans, projects, logs, chores, ideas and upkeep (read, add tasks and logs, complete tasks, move projects); Orb idea boards (lay plans out, add/move/connect/mark cards, cards to tasks and back); Android phones opened to agents (screen as text or picture, tap, swipe, type, keys, apps, links, notifications, shell, files); agent work on Vikunja tasks (report status, ask for approval); Studio projects (list threads, start a thread in herdr, message, read and resolve threads); artifacts (make or change a widget, dashboard, website design or React app your person sees beside the chat).',
+    description: 'Discover and invoke high-level Ekko Studio operations without loading every Studio-use tool schema into the model context. Covers explicit user-requested chat or coding runs, one-time confirmed mobile location, calendar/reminder operations, session management and clean context, usage statistics, profiles/models/providers, worker status, workflow CRUD, workflow run lifecycle, the connected Pondering Orb dashboard (tasks and plans, projects, ideas and idea boards, upkeep), and artifacts: a widget, dashboard, website design or React app your person sees beside the chat (ekko_studio_use_artifacts). Never use chat/session or mobile-device operations as an internal delegation mechanism. Use action=list for the compact operation catalog, action=describe for one full input schema, then action=call with that exact tool name and arguments.',
   },
 }
 
@@ -2356,12 +2357,16 @@ const pluginTools = createPluginTools(request, process.env.HERMES_MCP_SERVER_NAM
 async function visibleTools() {
   if (ACTIVE_TOOLSET === 'plugins') return pluginTools.list()
   const categoryToolset = categoryToolsetDefinition(ACTIVE_TOOLSET)
-  if (categoryToolset) return [categoryToolset]
-  const visible = activeToolsetTools()
-  return visible.map(({ toolset, ...tool }) => {
+  // Artifacts are listed beside the lazy toolset: they carry a whole page of code, and
+  // small models lose `tool` when that is nested one level deeper (docs/artifacts.md).
+  const visible = categoryToolset
+    ? activeToolsetTools().filter(tool => tool.name === 'ekko_studio_use_artifacts')
+    : activeToolsetTools()
+  const listed = visible.map(({ toolset, ...tool }) => {
     const annotations = annotationsFor(tool.name)
     return annotations ? { ...tool, annotations } : tool
   })
+  return categoryToolset ? [categoryToolset, ...listed] : listed
 }
 
 function isToolCallable(name) {
@@ -2371,7 +2376,35 @@ function isToolCallable(name) {
   return activeToolsetTools().some(tool => tool.name === resolved)
 }
 
-async function callCategoryToolset(args = {}, signal) {
+/**
+ * Smaller models often put `tool` inside `arguments`. Only the artifacts tool is read
+ * that way: it deletes nothing, and approval checks elsewhere look at `tool`.
+ */
+function liftNestedArtifactTool(args) {
+  if (args.action !== 'call' || args.tool || !isRecord(args.arguments)) return args
+  const { tool, ...rest } = args.arguments
+  return tool === 'ekko_studio_use_artifacts' ? { ...args, tool, arguments: rest } : args
+}
+
+/**
+ * Artifacts fields given beside `arguments` count as inside it, and a missing action is
+ * read from the fields: content with an id is an update, content without one a create.
+ */
+function repairArtifactCall(args) {
+  if (!isRecord(args)) return args
+  const { action, arguments: nested, profile, token, session_id, context_id, ...flat } = args
+  if (nested !== undefined && !isRecord(nested)) return args
+  const fields = { ...flat, ...nested }
+  const read = action || (fields.content ? (fields.id ? 'update' : 'create') : undefined)
+  return {
+    ...(read ? { action: read } : {}), arguments: fields,
+    ...(profile ? { profile } : {}), ...(token ? { token } : {}), ...(session_id ? { session_id } : {}),
+    ...(context_id ? { context_id } : {}),
+  }
+}
+
+async function callCategoryToolset(input = {}, signal) {
+  const args = liftNestedArtifactTool(input)
   const category = CATEGORY_TOOLSETS[ACTIVE_TOOLSET]
   if (!category) return errorText(`No compact category toolset is available for '${ACTIVE_TOOLSET}'.`)
   if (args.action === 'list') {
@@ -2385,7 +2418,7 @@ async function callCategoryToolset(args = {}, signal) {
     })
   }
   const target = categoryToolByName(args.tool)
-  if (!target) return errorText(`Unknown '${ACTIVE_TOOLSET}' tool: ${String(args.tool || '')}. Call ${category.name} with action=list first.`)
+  if (!target) return errorText(`Unknown '${ACTIVE_TOOLSET}' tool: ${String(args.tool || '')}. Nothing was done. Call ${category.name} with action=list first, then {"action": "call", "tool": "<exact name>", "arguments": {...}} with tool beside arguments, not inside it.`)
   if (args.action === 'describe') {
     return jsonText({
       toolset: ACTIVE_TOOLSET,
@@ -2402,7 +2435,8 @@ async function callCategoryToolset(args = {}, signal) {
   return errorText('Invalid category toolset action. Allowed: list, describe, call.')
 }
 
-async function callTool(name, args = {}, signal) {
+async function callTool(name, input = {}, signal) {
+  const args = name === 'ekko_studio_use_artifacts' ? repairArtifactCall(input) : input
   return browserCallContext.run({ ...(browserCallContext.getStore() || {}), ...(args.profile ? { profile: args.profile } : {}), ...(args.token ? { token: args.token } : {}) }, async () => {
     const activity = browserActivityFor(name, args)
     try {
@@ -2722,7 +2756,12 @@ async function callToolInner(name, args = {}, signal) {
       return jsonText(await request(`/api/studio/artifacts/tool/${action}`, withAuthArgs(args, {
         method: 'POST',
         signal,
-        body: { ...fields, sessionId: String(process.env.HERMES_STUDIO_SESSION_ID || args.session_id || '') },
+        body: {
+          ...fields,
+          sessionId: String(process.env.HERMES_STUDIO_SESSION_ID || args.session_id || ''),
+          // Studio resolves the chat from the run credential first, then this live turn's context id.
+          ...(typeof args.context_id === 'string' && args.context_id.trim() ? { contextId: args.context_id.trim() } : {}),
+        },
       })))
     }
     case 'ekko_studio_use_board': {

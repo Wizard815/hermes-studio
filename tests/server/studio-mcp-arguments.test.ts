@@ -70,6 +70,30 @@ describe('Studio MCP: arguments are checked before Studio is called', () => {
     expect(out.hits).toEqual([])
   })
 
+  it('lists the artifacts tool beside the lazy toolset, and nothing else', async () => {
+    const { result } = await mcp.rpc('tools/list')
+    expect(result.tools.map((tool: { name: string }) => tool.name)).toEqual(['ekko_studio_use_toolset', 'ekko_studio_use_artifacts'])
+    expect(result.tools[1].toolset).toBeUndefined()
+  })
+
+  it('an artifacts call with tool inside arguments still runs; any other tool nested like that is refused', async () => {
+    const nested = (tool: string, args: unknown) => mcp.call('ekko_studio_use_toolset', { action: 'call', arguments: { tool, arguments: args } })
+    const updated = await nested('ekko_studio_use_artifacts', { id: 'a_1b2c3d4e5f6a', content: 'x' })
+    expect(updated.error).toBe('')
+    expect(updated.hits[0]).toContain('POST /api/studio/artifacts/tool/update')
+    expect(updated.hits[0]).toContain('"id":"a_1b2c3d4e5f6a"')
+    expect((await nested('ekko_studio_use_artifacts', { title: 'GPUs', content: 'x' })).hits[0]).toContain('/artifacts/tool/create')
+    const usual = await mcp.call('ekko_studio_use_toolset', { action: 'call', tool: 'ekko_studio_use_artifacts', arguments: { action: 'get', arguments: { id: 'a_1b2c3d4e5f6a' } } })
+    expect(usual.hits[0]).toContain('/artifacts/tool/get')
+    const beside = await mcp.call('ekko_studio_use_artifacts', { action: 'update', type: 'dashboard', arguments: { id: 'a_1b2c3d4e5f6a', content: 'x' } })
+    expect(beside.error).toBe('')
+    expect(beside.hits[0]).toContain('/artifacts/tool/update')
+    expect(beside.hits[0]).toContain('"content":"x"')
+    const other = await nested('ekko_studio_use_session_delete', { session_id: 's1' })
+    expect(other.error).toContain('Nothing was done')
+    expect(other.hits).toEqual([])
+  })
+
   it('a toolset call with bad arguments gets the tool\'s schema in the error', async () => {
     const out = await mcp.call('ekko_studio_use_toolset', { action: 'call', tool: 'ekko_studio_use_orb_board', arguments: {} })
     expect(out.error).toContain('arguments.action is required')

@@ -370,6 +370,7 @@ function dropName(kind: 'counters' | 'lists', name: string) {
 
 .wle__tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
 

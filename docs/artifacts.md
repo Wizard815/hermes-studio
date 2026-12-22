@@ -81,7 +81,8 @@ uses the sample.
 
 Artifacts live in the chat, like Claude's. When a chat makes or changes one
 (`create` or `update`), it opens in the chat's side panel, and the
-conversation shows a card that opens it again. The panel has:
+conversation shows a card that opens it again, also when Studio folds the tool
+calls into a group. The panel has:
 
 - **Preview**, drawn the same sealed way as on the Artifacts page.
 - **Comment**: click a spot (a React page) or a piece (a widget, such as its
@@ -130,3 +131,12 @@ only their own artifacts; only super admins change types.
   `POST .../:id/phone` (super admin).
 - `PUT|DELETE /api/studio/artifacts/types/:type` (super admin).
 - `POST /api/studio/artifacts/tool/:action` with `sessionId`: the chats' tool.
+
+## How a model reaches the tool
+
+Studio lists `ekko_studio_use_artifacts` beside `ekko_studio_use_toolset`, which
+holds every other Studio tool. Gemma 4 26B lost the `tool` field when a whole page
+of code was nested inside the toolset call. Nothing was saved, and it still said
+"done". A call through the toolset with `tool` in the wrong place is repaired, for
+this tool only. If a model says it changed something, check the version number in
+the panel.

@@ -17,12 +17,13 @@ const message = {
 }
 // The same module URL MessageItem imports, so both use one store definition.
 const { useToolPanelStore } = await import(/* @vite-ignore */ '/src/stores/hermes/tool-panel.ts')
+// The aside is a flex row, like the chat's own side panel.
 const Shell = defineComponent(() => {
   const panel = useToolPanelStore()
   return () => h('main', { style: { height: '100vh', display: 'flex' } }, [
     h('section', { style: { flex: 1, padding: '16px' } }, [h(MessageItem, { message: message as any })]),
     panel.artifact
-      ? h('aside', { style: { width: '560px', borderLeft: '1px solid #ddd' } }, [h(ArtifactPane, {
+      ? h('aside', { style: { display: 'flex', width: '560px', borderLeft: '1px solid #ddd' } }, [h(ArtifactPane, {
           id: panel.artifact.id, rev: panel.artifact.rev,
           onClose: () => panel.closeArtifact(), onSend: (text: string) => { sent.push(text) },
         })])

@@ -241,9 +241,11 @@ const openPage = () => router.push({ name: 'artifacts', query: { open: props.id 
 
 .artifact-pane {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
   height: 100%;
+  min-width: 0;
   min-height: 0;
   padding: 10px 12px;
   color: $text-primary;
@@ -341,6 +343,7 @@ const openPage = () => router.push({ name: 'artifacts', query: { open: props.id 
 
 .artifact-pane__edit {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: 10px;
 }

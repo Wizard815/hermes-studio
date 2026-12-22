@@ -114,6 +114,8 @@ test('artifacts in the chat: the card opens the artifact beside the chat, and Co
   await page.getByTestId('artifact-card').click()
   const pane = page.getByTestId('artifact-pane')
   await expect(pane).toContainText('House GPUs')
+  // The pane fills the side panel, also when no hint or notes stretch it.
+  expect((await pane.boundingBox())!.width).toBeGreaterThan(550)
   const frame = page.frameLocator('[data-testid="artifact-iframe"]')
   await expect(frame.getByRole('heading', { name: 'House at a glance' })).toBeVisible()
   await expect.poll(() => requests.find(r => r.path.endsWith('/seen'))?.body).toEqual({ ok: true, error: '' })
