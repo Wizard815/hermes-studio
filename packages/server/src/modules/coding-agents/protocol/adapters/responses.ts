@@ -56,7 +56,7 @@ const HERMES_STUDIO_SPLIT_MCP_TOOLS = new Map<string, Array<{
   )]],
   ['mcp__ekko_studio_use', [categoryToolset(
     'ekko_studio_use_toolset',
-    'Discover and invoke high-level Ekko Studio operations for explicit user-requested runs, sessions, usage, profiles, models, providers, workers, and workflows.',
+    'Discover and invoke high-level Ekko Studio operations for explicit user-requested runs, sessions, usage, profiles, models, providers, workers, workflows, and artifacts (a widget, dashboard, website design or React app shown beside the chat).',
   )]],
 ])
 

@@ -28,6 +28,7 @@ import { omiMessages } from '../omi-messages'
 import { llmWikiMessages } from '../llm-wiki-messages'
 import { approvalAlertMessages } from '../approval-alerts-messages'
 import { widgetMessages } from '../widgets-messages'
+import { artifactMessages } from '../artifacts-messages'
 import { systemMessages } from '../system-messages'
 import { chatImportMessages } from '../chat-import-messages'
 import { testLabMessages } from '../test-lab-messages'
@@ -87,6 +88,7 @@ export default {
   ...llmWikiMessages['zh-TW'],
   ...approvalAlertMessages['zh-TW'],
   ...widgetMessages['zh-TW'],
+  ...artifactMessages['zh-TW'],
   ...systemMessages['zh-TW'],
   ...chatImportMessages['zh-TW'],
   ...testLabMessages['zh-TW'],

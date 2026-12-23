@@ -20,6 +20,8 @@ it('binds the plugin MCP to the actual Ekko run and revokes it with the run', as
   const lease = await leaseEkkoMcpServers(servers, { userId: 42, sessionId: 'session', profile: 'work', signal: controller.signal })
   expect(credentials.issue).toHaveBeenCalledWith(expect.objectContaining({ userId: 42, profile: 'work', sessionId: 'session', agentId: 'ekko-agent' }), { preserveOtherContexts: true })
   expect(lease.servers!['ekko-studio-plugins']).toMatchObject({ env: { HERMES_WEB_UI_RUN_TOKEN_FILE: '/test/run-auth.json', HERMES_WEB_UI_TOKEN: '', AUTH_TOKEN: '', HERMES_WEB_UI_PROFILE: 'work' } })
+  // The artifacts, board, notes and context tools need to know their chat.
+  expect(lease.servers!['ekko-studio-plugins']).toMatchObject({ env: { HERMES_STUDIO_SESSION_ID: 'session' } })
   expect(lease.servers!['greeting-tools']).toMatchObject({ env: { HERMES_WEB_UI_RUN_TOKEN_FILE: '/test/run-auth.json', HERMES_WEB_UI_TOKEN: '', AUTH_TOKEN: '', HERMES_WEB_UI_PROFILE: 'work' } })
   expect(servers['ekko-studio-plugins'].env.HERMES_WEB_UI_TOKEN).toBe('old')
   controller.abort()

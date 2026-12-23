@@ -21,6 +21,8 @@ import { useSettingsStore } from "@/stores/hermes/settings";
 import { chatSessionAgentAvatar, personAvatarAnimation, personAvatarStyle, type ChatAgentAvatar } from "@/utils/chat-agent-avatar";
 import TaskPlanCard from './TaskPlanCard.vue';
 import ToolChangeCard from "./ToolChangeCard.vue";
+import { artifactFromTool } from "@/utils/artifact-tool";
+import ArtifactCard from "./ArtifactCard.vue";
 import {
   copyTextToClipboard,
   extractUnifiedDiffPayload,
@@ -61,6 +63,8 @@ const props = withDefaults(defineProps<{
   userProfileName?: string
   userProfileAvatar?: ProfileAvatarData | null
   readOnly?: boolean
+  /** The folded tool group shows the artifact card itself. */
+  hideArtifact?: boolean
 }>(), {
   userProfileName: "default",
   userProfileAvatar: null,
@@ -599,6 +603,11 @@ const hasAttachments = computed(
 );
 
 const toolArgsPayload = computed(() => formatToolPayload(props.message.toolArgs));
+/** A tool call that made or changed an artifact shows a card that opens it beside the chat. */
+const madeArtifact = computed(() => props.message.role === "tool" && props.message.toolStatus === "done"
+  ? artifactFromTool(props.message.toolName, props.message.toolArgs, props.message.toolResult)
+  : null);
+
 const toolResultPayload = computed(() => formatToolPayload(props.message.toolResult, true));
 const workspaceChanges = computed(() => props.message.workspaceChanges || []);
 
@@ -975,6 +984,7 @@ onBeforeUnmount(() => {
           />
         </svg>
       </div>
+      <ArtifactCard v-if="madeArtifact && !hideArtifact" :artifact="madeArtifact" />
       <Transition name="tool-detail-expand">
         <div
           v-if="!isSubagentTool && toolExpanded && hasToolDetails"

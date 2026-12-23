@@ -58,6 +58,7 @@ import { uiSkillsRoutes } from '../modules/studio/routes/ui-skills'
 import { watcherRoutes } from '../modules/studio/routes/watcher'
 import { approvalAlertPublicRoutes, approvalAlertRoutes } from '../modules/studio/routes/approval-alerts'
 import { widgetRoutes } from '../modules/studio/routes/widgets'
+import { artifactRoutes } from '../modules/studio/routes/artifacts'
 import { vscodeRoutes } from '../modules/studio/routes/vscode'
 import { screenRoutes } from '../modules/studio/routes/screen'
 import { modelApiRoutes } from '../modules/studio/routes/model-api'
@@ -199,6 +200,7 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(watcherRoutes.routes())
   app.use(approvalAlertRoutes.routes())
   app.use(widgetRoutes.routes())
+  app.use(artifactRoutes.routes())         // docs/artifacts.md
   app.use(vscodeRoutes.routes())
   app.use(screenRoutes.routes())
   app.use(hermesApiRoutes.routes())
