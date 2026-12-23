@@ -117,3 +117,23 @@ it('serves plugins exclusively from the dedicated MCP toolset over the real stdi
     http.closeAllConnections(); await new Promise<void>(done => http.close(() => done()))
   }
 })
+it('keeps checking after a list fails without access, and says so once the plugins show up', async () => {
+  let allowed = false
+  const request = vi.fn(async () => {
+    if (!allowed) throw new Error('Unauthorized. Web UI token was not accepted.')
+    return { plugins: [{ status: 'active', manifest: { id: 'notes', name: 'Notes' }, tools: [{ name: 'save', description: 'Save', inputSchema: { type: 'object' } }] }] }
+  })
+  const onChange = vi.fn()
+  const adapter = createPluginTools(request, 'ekko-studio-plugins', { onChange, everyMs: 20 })
+  try {
+    vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    expect(await adapter.list()).toEqual([])
+    await new Promise(r => setTimeout(r, 60))
+    expect(onChange).not.toHaveBeenCalled()
+    allowed = true
+    await vi.waitFor(() => expect(onChange).toHaveBeenCalledTimes(1))
+    await new Promise(r => setTimeout(r, 60))
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect((await adapter.list()).map((t: any) => t.name)).toEqual(['notes__save'])
+  } finally { adapter.stop(); vi.restoreAllMocks() }
+})
