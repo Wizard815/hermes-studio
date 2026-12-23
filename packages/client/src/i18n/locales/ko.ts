@@ -19,6 +19,7 @@ import { herdrAppMessages } from '../herdr-app-messages'
 import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
 import { chatNotesMessages } from '../chat-notes-messages'
+import { chatToolsMessages } from '../chat-tools-messages'
 import { chatBoardMessages } from '../chat-board-messages'
 import { liteCoordinatorMessages } from '../lite-coordinators-messages'
 import { watcherMessages } from '../watcher-messages'
@@ -72,6 +73,7 @@ export default {
   ...commandCenterMessages['ko'],
   ...runLimitsMessages['ko'],
   ...chatNotesMessages['ko'],
+  ...chatToolsMessages['ko'],
   ...chatBoardMessages['ko'],
   ...liteCoordinatorMessages['ko'],
   ...watcherMessages['ko'],
