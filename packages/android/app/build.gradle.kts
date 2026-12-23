@@ -11,8 +11,8 @@ android {
         applicationId = "com.ekkostudio.own"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "0.5.0"
+        versionCode = 9
+        versionName = "0.7.2"
         // Links to this host open in the app (docs/android-devices.md). Build with
         // -PstudioOwnHost=studio.example.com; the default claims no real host.
         manifestPlaceholders["studioOwnHost"] = (project.findProperty("studioOwnHost") as String?) ?: "studio-own.invalid"

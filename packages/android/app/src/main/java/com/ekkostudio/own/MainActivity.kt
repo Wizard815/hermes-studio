@@ -244,6 +244,8 @@ class MainActivity : AppCompatActivity() {
         webView?.let { installBridgeScript(it) }
         // Notification or battery settings may have changed in Android's settings.
         sendAlertsState()
+        // Widgets may have changed in Studio (docs/widgets.md).
+        StudioWidgets.refreshAsync(this)
     }
 
     private fun showSetup() {
