@@ -43,9 +43,11 @@ import {
   windowsRuntimeNeedsRelocationRepair,
 } from './runtime-relocation'
 import { t } from './desktop-i18n'
+import { HOUSE_RELEASE_REPO, HOUSE_RUNTIME_URL_TEMPLATE } from './house-release'
 
-const DEFAULT_RUNTIME_BASE_URL = 'https://download.ekkolearnai.com'
-const DEFAULT_RUNTIME_GITHUB_REPO = 'EKKOLearnAI/ekko-studio'
+// Both download buttons fetch the fork's own runtime (house-release.ts).
+const DEFAULT_RUNTIME_BASE_URL = HOUSE_RUNTIME_URL_TEMPLATE
+const DEFAULT_RUNTIME_GITHUB_REPO = HOUSE_RELEASE_REPO
 const RUNTIME_MANIFEST_NAME = 'runtime-manifest.json'
 const PACKAGED_RUNTIME_RELEASE_NAME = 'runtime-release.json'
 const ACTIVE_RUNTIME_VERSION_NAME = 'active-version.json'
@@ -119,7 +121,8 @@ function runtimeDownloadSource(source?: RuntimeDownloadSource): RuntimeDownloadS
   if (source) return source
   const value = process.env.HERMES_DESKTOP_RUNTIME_SOURCE?.trim().toLowerCase()
   if (value === 'github' || value === 'cf') return value
-  return null
+  // Upstream asks which mirror to use; the fork has one source, so no question.
+  return 'github'
 }
 
 function requiredRuntimeFiles(root: string): string[] {

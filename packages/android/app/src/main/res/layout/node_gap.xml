@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The gap between pieces; StudioWidgets sets its size with padding. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/node_gap"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content" />

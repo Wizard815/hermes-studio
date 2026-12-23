@@ -35,6 +35,8 @@ import ImagePreviewOverlay from './ImagePreviewOverlay.vue'
 import { readDraft, writeDraft, reloadComposerDrafts, migratePendingDraft } from '@/composables/useComposerDraft'
 import ScreenshotButton from './ScreenshotButton.vue'
 import RepoPackButton from './RepoPackButton.vue'
+import ChatConnectorsModal from './ChatConnectorsModal.vue'
+import { fetchChatToolsOff } from '@/api/studio/chat-tools'
 import { isEmojiToggleCommand, replyStyle, setReplyStyle, toggleEmojiReplies } from '@/utils/reply-style'
 import { REPLY_STYLES, normalizeReplyStyle } from '../../../../../shared/reply-style'
 
@@ -611,6 +613,87 @@ function startResize(e: MouseEvent) {
   document.addEventListener('mouseup', onMouseUp)
 }
 
+// Composer settings → Connectors (docs/chat-tools.md): MCP servers and Hermes tools on or off for this chat.
+const showConnectors = ref(false)
+const connectorsOff = ref(0)
+const connectorsSessionId = computed(() => {
+  const session = composerSession.value
+  return session && isHermesSession(session) ? session.id : null
+})
+watch(connectorsSessionId, async (id) => {
+  connectorsOff.value = 0
+  if (!id) return
+  try {
+    const off = await fetchChatToolsOff(id)
+    if (connectorsSessionId.value === id) connectorsOff.value = off.toolsets.length + off.mcp.length
+  } catch {
+    // The count is a hint only; the box shows any error when opened.
+  }
+}, { immediate: true })
+
+// The + button opens one menu above the composer box (never over the text):
+// add files, add a repo, Connectors (Hermes chats), and the reply style.
+// docs/chat-tools.md. Keeps the bar itself down to a few buttons.
+const repoPackRef = ref<{ show: () => void } | null>(null)
+const inputWrapperRef = ref<HTMLElement | null>(null)
+const showPlusMenu = ref(false)
+const plusMenuX = ref(0)
+const plusMenuY = ref(0)
+const plusMenuOptions = computed<DropdownOption[]>(() => [
+  {
+    label: t('chat.attachFiles'),
+    key: 'attach',
+    icon: () => h('span', { class: 'plus-menu-icon', 'aria-hidden': 'true' }, '📎'),
+  },
+  ...(isStoredSuperAdmin() ? [{
+    label: t('repoPack.button'),
+    key: 'repo',
+    icon: () => h('span', { class: 'plus-menu-icon', 'aria-hidden': 'true' }, '⑂'),
+  }] : []),
+  ...(connectorsSessionId.value ? [{
+    label: connectorsOff.value ? t('chatTools.menuOff', { count: connectorsOff.value }) : t('chatTools.menu'),
+    key: 'connectors',
+    icon: () => h('span', { class: 'plus-menu-icon', 'aria-hidden': 'true' }, '⚇'),
+  }] : []),
+  // docs/reply-styles.md: the label is the style that is on; one of the three is always ticked.
+  { type: 'divider', key: 'replyStyleDivider' },
+  {
+    label: replyStyle.value === 'normal' ? t('replyStyle.styles.normal') : t(`replyStyle.chip.${replyStyle.value}`),
+    key: 'replyStyle',
+    icon: () => h('span', { class: 'plus-menu-icon', 'aria-hidden': 'true' }, '💬'),
+    children: REPLY_STYLES.map(style => ({
+      label: t(`replyStyle.styles.${style}`),
+      key: `replyStyle:${style}`,
+      icon: () => h('span', {
+        class: ['settings-check', { active: replyStyle.value === style }],
+        'aria-hidden': 'true',
+      }, replyStyle.value === style ? '✓' : ''),
+    })),
+  },
+])
+
+function togglePlusMenu() {
+  if (showPlusMenu.value) {
+    showPlusMenu.value = false
+    return
+  }
+  // Anchor at the box's top-left corner so the menu opens above it.
+  const box = inputWrapperRef.value?.getBoundingClientRect()
+  plusMenuX.value = box ? box.left : 0
+  plusMenuY.value = box ? box.top - 6 : 0
+  showPlusMenu.value = true
+}
+
+function handlePlusMenuSelect(key: string | number) {
+  showPlusMenu.value = false
+  if (key === 'connectors') showConnectors.value = true
+  else if (key === 'attach') handleAttachClick()
+  else if (key === 'repo') repoPackRef.value?.show()
+  else if (typeof key === 'string' && key.startsWith('replyStyle:')) {
+    setReplyStyle(normalizeReplyStyle(key.slice('replyStyle:'.length)))
+  }
+}
+
 const inputSettingsOptions = computed<DropdownOption[]>(() => [
   {
     label: t('realtimeVoice.mode'),
@@ -629,16 +712,6 @@ const inputSettingsOptions = computed<DropdownOption[]>(() => [
       'aria-hidden': 'true',
     }, toolTraceVisible.value ? '✓' : ''),
   },
-  // docs/reply-styles.md: cheaper answers. One of the three is always ticked.
-  { type: 'divider', key: 'replyStyleDivider' },
-  ...REPLY_STYLES.map(style => ({
-    label: t(`replyStyle.styles.${style}`),
-    key: `replyStyle:${style}`,
-    icon: () => h('span', {
-      class: ['settings-check', { active: replyStyle.value === style }],
-      'aria-hidden': 'true',
-    }, replyStyle.value === style ? '✓' : ''),
-  })),
 ])
 
 function loadDraftForActiveSession() {
@@ -705,9 +778,6 @@ function handleInputSettingsSelect(key: string | number) {
     return
   }
 
-  if (typeof key === 'string' && key.startsWith('replyStyle:')) {
-    setReplyStyle(normalizeReplyStyle(key.slice('replyStyle:'.length)))
-  }
 }
 
 watch(() => chatStore.activeSession?.id, (newId) => {
@@ -1368,6 +1438,7 @@ function openAttachmentPreview(attachment: Attachment) {
     <slot name="before-context-usage" />
 
     <div
+      ref="inputWrapperRef"
       class="input-wrapper"
       :class="{
         'drag-over': isDragging,
@@ -1508,16 +1579,32 @@ function openAttachmentPreview(attachment: Attachment) {
       <div class="input-toolbar">
         <!-- Bottom bar: attach + input settings + actions -->
         <div class="input-top-bar">
-          <NTooltip trigger="hover" :disabled="isMobileViewport">
-            <template #trigger>
-              <NButton quaternary size="tiny" @click="handleAttachClick" circle class="toolbar-icon-button" :aria-label="t('chat.attachFiles')">
-                <template #icon>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
-                </template>
-              </NButton>
+          <NButton
+            quaternary
+            size="tiny"
+            circle
+            class="toolbar-icon-button"
+            :aria-label="t('chatTools.plusMenu')"
+            aria-haspopup="menu"
+            :aria-expanded="showPlusMenu"
+            data-testid="composer-plus-menu"
+            @click.stop="togglePlusMenu"
+          >
+            <template #icon>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
             </template>
-            {{ t('chat.attachFiles') }}
-          </NTooltip>
+          </NButton>
+          <NDropdown
+            trigger="manual"
+            placement="top-start"
+            :show="showPlusMenu"
+            :x="plusMenuX"
+            :y="plusMenuY"
+            :options="plusMenuOptions"
+            @select="handlePlusMenuSelect"
+            @clickoutside="showPlusMenu = false"
+          />
+          <RepoPackButton v-if="isStoredSuperAdmin()" ref="repoPackRef" no-button @attach="file => addFiles([file])" />
 
           <slot name="after-attach" />
 
@@ -1595,15 +1682,6 @@ function openAttachmentPreview(attachment: Attachment) {
           </NPopover>
 
           <ScreenshotButton :key="chatStore.activeSessionId || 'new'" :mobile="isMobileViewport" @capture="file => addFiles([file])" />
-          <RepoPackButton v-if="isStoredSuperAdmin()" :mobile="isMobileViewport" @attach="file => addFiles([file])" />
-          <button
-            v-if="replyStyle !== 'normal'"
-            type="button"
-            class="reply-style-chip"
-            data-testid="reply-style-chip"
-            :aria-label="t('replyStyle.turnOff', { style: t(`replyStyle.styles.${replyStyle}`) })"
-            @click="setReplyStyle('normal')"
-          >{{ t(`replyStyle.chip.${replyStyle}`) }} <span aria-hidden="true">×</span></button>
 
           <NDropdown
             v-if="!hideSettings"
@@ -1617,7 +1695,7 @@ function openAttachmentPreview(attachment: Attachment) {
                 <NButton
                   quaternary
                   size="tiny"
-                  :circle="isMobileViewport"
+                  circle
                   class="input-settings-button"
                   :aria-label="t('sidebar.settings')"
                 >
@@ -1626,10 +1704,6 @@ function openAttachmentPreview(attachment: Attachment) {
                       <circle cx="12" cy="12" r="3"/>
                       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06A2 2 0 1 1 7.04 4.3l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.2.6.77 1 1.4 1H21a2 2 0 1 1 0 4h-.09c-.63 0-1.2.4-1.51 1Z"/>
                     </svg>
-                  </template>
-                  <template v-if="!isMobileViewport" #default>
-                    <span class="input-settings-label">{{ t('sidebar.settings') }}</span>
-                    <svg class="toolbar-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
                   </template>
                 </NButton>
               </template>
@@ -1969,17 +2043,16 @@ function openAttachmentPreview(attachment: Attachment) {
         </div>
       </template>
     </NModal>
+    <ChatConnectorsModal
+      v-model:show="showConnectors"
+      :session-id="connectorsSessionId"
+      @changed="count => (connectorsOff = count)"
+    />
   </div>
 </template>
 
 <style scoped lang="scss">
 @use '@/styles/variables' as *;
-.reply-style-chip {
-  display: inline-flex; align-items: center; gap: 4px; min-height: 24px; padding: 0 8px;
-  border: var(--border-width, 1px) solid $border-color; border-radius: 999px;
-  background: transparent; color: $text-secondary; font-size: calc(var(--font-size-base, 14px) * 12 / 14); cursor: pointer;
-}
-.reply-style-chip:focus-visible { outline: 2px solid $accent-primary; outline-offset: 2px; }
 
 .chat-input-area {
   position: relative;

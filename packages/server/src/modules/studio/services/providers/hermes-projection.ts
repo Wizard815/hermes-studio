@@ -7,7 +7,7 @@ import YAML from 'js-yaml'
 import { config } from '../../public/config'
 import { safeFileStore } from '../../public/safe-file-store'
 import { bindInternalModelSession, internalModelCredential, providerProfileDir, providerSourceDir, providerAccountHome } from './account-store'
-import { providerRouteNamespace, qualifyModelRoute, logicalModelSelection } from './model-routes'
+import { canonicalProviderId, providerRouteNamespace, qualifyModelRoute, logicalModelSelection } from './model-routes'
 
 interface Group { provider: string; models: string[]; base_url?: string }
 let modelGroups: ((profile: string) => Promise<Group[]>) | undefined
@@ -133,6 +133,23 @@ export async function hermesGatewaySelection(profile: string, provider: string, 
   const token = sessionId ? bindInternalModelSession(credential, profile, sessionId) : credential.token
   return { provider: 'ekkostudio', model: routedModel,
     gateway_runtime: { provider: 'custom', api_mode: 'codex_responses', base_url: studioModelGatewayUrl(), api_key: token } }
+}
+
+/**
+ * The model for a request that names only a Provider: the profile's default when
+ * it is on that Provider. Hermes knows a Studio Provider only through the gateway
+ * route, which needs a model, so without one the person is asked to pick (Hermes
+ * would answer "Unknown provider"). Null when the Provider is Hermes's own to resolve.
+ */
+export async function defaultGatewayModel(profile: string, provider: string): Promise<string | null> {
+  if (projectionDisabled()) return null
+  const wanted = canonicalProviderId(profile, provider)
+  const cfg = await readConfigYamlForProfile(profile)
+  if (!Object.hasOwn(cfg.providers || {}, wanted)) return null
+  const selection = typeof cfg.model === 'object' && cfg.model ? cfg.model : {}
+  const model = String(selection.default || '').trim()
+  if (model && canonicalProviderId(profile, String(selection.provider || '')) === wanted) return model
+  throw new Error(`This chat has no model set, and profile "${profile}" has no default model on ${wanted.replace(/^custom:/, '')}. Pick a model for the chat, or set the profile's default model.`)
 }
 
 /**

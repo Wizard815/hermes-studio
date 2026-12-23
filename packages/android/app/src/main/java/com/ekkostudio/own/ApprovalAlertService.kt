@@ -81,7 +81,11 @@ class ApprovalAlertService : Service() {
 
     private fun handle(event: ApprovalAlerts.Event) {
         when (event.name) {
-            "approvals" -> ApprovalAlerts.parseItems(event.data)?.let { ApprovalAlertSync.apply(this, it) }
+            "approvals" -> {
+                ApprovalAlerts.parseItems(event.data)?.let { ApprovalAlertSync.apply(this, it) }
+                // An Approvals widget shows the same list (docs/widgets.md).
+                StudioWidgets.refreshAsync(this)
+            }
             "test" -> try { ApprovalAlerts.parseItem(org.json.JSONObject(event.data))?.let { ApprovalAlertSync.test(this, it) } } catch (_: Exception) { }
             "revoked" -> { running = false; ApprovalAlertControl.unpaired(this) }
         }

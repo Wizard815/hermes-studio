@@ -87,6 +87,29 @@ it.each(['data', 'models'] as const)('keeps a successful global %s refresh in th
   })
 })
 
+it('refreshes a saved model list by itself only once it is a day old, and keeps it when the Provider is down', async () => {
+  await withProviderAccount(1, async () => {
+    await importAccountProviders()
+    await refreshConfiguredProviderModelCatalogs({ force: true })
+    const saved = async () => Object.values((await readProviderModelCatalogCache()).providers).find(entry => entry.provider === 'deepseek')!
+    expect((await saved()).models).toEqual(['new-model'])
+    fixture.fetch.mockImplementation(async () => Response.json({ data: [{ id: 'renamed-model' }] }))
+    await refreshConfiguredProviderModelCatalogs()
+    expect((await saved()).models).toEqual(['new-model'])
+
+    const now = Date.now()
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 25 * 60 * 60_000)
+    try {
+      fixture.fetch.mockImplementation(async () => new Response('', { status: 503 }))
+      await refreshConfiguredProviderModelCatalogs()
+      expect((await saved()).models).toEqual(['new-model'])
+      fixture.fetch.mockImplementation(async () => Response.json({ data: [{ id: 'renamed-model' }] }))
+      await refreshConfiguredProviderModelCatalogs()
+      expect((await saved()).models).toEqual(['renamed-model'])
+    } finally { clock.mockRestore() }
+  })
+})
+
 it('uses the account Provider credential and protocol instead of its stale environment view', async () => {
   await withProviderAccount(1, async () => {
     await importAccountProviders()

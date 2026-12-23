@@ -73,7 +73,8 @@ export function rewriteNaiveImports(code: string, exports: Map<string, NaiveExpo
       byFile.set(found.file, specifiers)
     }
     changed = true
-    const lines = [...byFile].map(([file, names]) => `import { ${names.join(', ')} } from ${quote}${file}${quote};`)
+    // Forward slashes: a Windows path (D:\a\...) in a string would read as escapes; Vite takes either.
+    const lines = [...byFile].map(([file, names]) => `import { ${names.join(', ')} } from ${quote}${file.replaceAll('\\', '/')}${quote};`)
     // Type-only names stay on the package root, where the types live; type imports vanish from the build.
     if (kept.length) lines.push(`import type { ${kept.join(', ')} } from ${quote}${barrel}${quote};`)
     // Keep the line count, so later lines keep their numbers in errors.

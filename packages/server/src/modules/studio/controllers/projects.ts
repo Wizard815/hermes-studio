@@ -9,9 +9,9 @@ function fail(ctx: Context, error: unknown) {
   ctx.body = { error: error instanceof Error ? error.message : String(error) }
 }
 
-export const PROJECT_ACTIONS = ['list', 'start_thread', 'message_thread', 'read_thread', 'resolve_thread', 'resolve_done', 'set_pr', 'add_task', 'update_task', 'start_task', 'message_coordinator', 'remember', 'forget', 'add_artifact', 'studios', 'message_studio', 'studio_task']
+export const PROJECT_ACTIONS = ['list', 'start_thread', 'message_thread', 'read_thread', 'resolve_thread', 'resolve_done', 'set_pr', 'add_task', 'update_task', 'start_task', 'message_coordinator', 'remember', 'forget', 'update_brief', 'add_artifact', 'studios', 'message_studio', 'studio_task']
 /** What a thread may do through the tool; the rest is the coordinator's. */
-export const THREAD_ACTIONS = ['list', 'read_thread', 'message_thread', 'message_coordinator', 'set_pr', 'remember', 'add_artifact']
+export const THREAD_ACTIONS = ['list', 'read_thread', 'message_thread', 'message_coordinator', 'set_pr', 'remember', 'update_brief', 'add_artifact']
 
 const body = (ctx: Context) => ((ctx.request as any).body || {}) as Record<string, any>
 const param = (ctx: Context, name: string) => String((ctx.params as Record<string, string>)[name] || '')
@@ -174,9 +174,13 @@ export async function tool(ctx: Context) {
         ctx.body = { thread: await service.startThread(project.id, input) }
         return
       case 'message_thread':
-        ctx.body = from ? await service.relayToThread(project.id, from, threadId, input.text) : await service.messageThread(project.id, threadId, input.text)
+        // The coordinator's own sends get the peek check (service.coordinatorMessage).
+        ctx.body = from ? await service.relayToThread(project.id, from, threadId, input.text)
+          : own?.role === 'coordinator' && own.project.id === project.id ? await service.coordinatorMessage(project, sessionId, threadId, input.text, input.confirm === true || input.confirm === 'true')
+            : await service.messageThread(project.id, threadId, input.text)
         return
       case 'read_thread':
+        if (own?.role === 'coordinator' && own.project.id === project.id) service.notePeek(sessionId, threadId)
         ctx.body = await service.readThread(project.id, threadId, Number(input.limit) || 6)
         return
       case 'resolve_thread':
@@ -194,6 +198,10 @@ export async function tool(ctx: Context) {
         return
       case 'remember':
         ctx.body = { memory: await service.remember(project.id, input.text, from ? `thread ${from}` : 'coordinator') }
+        return
+      case 'update_brief':
+        // A thread may rewrite the project's brief or its own "now", never another thread's.
+        ctx.body = await service.updateBrief(project.id, { text: input.text, thread: input.thread }, from ? `thread ${from}` : 'coordinator')
         return
       case 'forget':
         ctx.body = await service.forget(project.id, String(input.memory || input.id || ''))

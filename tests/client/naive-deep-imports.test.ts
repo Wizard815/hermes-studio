@@ -32,6 +32,12 @@ describe('naive deep imports', () => {
     expect(rewriteNaiveImports(`import { NotARealExport } from 'naive-ui'`, naive)).toBeNull()
   })
 
+  it('writes Windows paths with forward slashes, so the import string has no escapes', () => {
+    const windows = new Map([['NButton', { file: 'D:\\a\\hermes-studio\\node_modules\\naive-ui\\es\\button\\src\\Button.mjs', imported: 'default' }]])
+    const out = rewriteNaiveImports(`import { NButton } from 'naive-ui'`, windows)!
+    expect(out).toBe(`import { default as NButton } from 'D:/a/hermes-studio/node_modules/naive-ui/es/button/src/Button.mjs';`)
+  })
+
   it('rewrites date-fns locale imports to the one locale', () => {
     const out = rewriteNaiveImports(`import { zhCN } from 'date-fns/locale';`, dateFns, 'date-fns/locale')!
     expect(out).toMatch(/import \{ zhCN \} from '[^']*zh-CN\.js';/)

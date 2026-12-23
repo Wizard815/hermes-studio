@@ -228,6 +228,37 @@ fit in about 4000 characters).
 - Each memory says who saved it. A repeated fact is saved once. A memory is
   at most 1000 characters, and a project keeps 200.
 
+## Living brief
+
+Projects change. One that started as "build the homelab apps" ends up
+deploying them, adding remote access and running demos. The instructions
+you wrote at the start don't say that. The living brief does: a short
+"where the project is now" (at most 1,500 characters) that gets rewritten
+as the work moves on. The idea comes from Alexandria's session cache, where
+the assistants keep their own notes and older copies are saved.
+
+- **Who writes it.** The coordinator and any thread with `update_brief`
+  (`text`), and you in **Edit project**. Each version says who wrote it
+  and when. The last 10 old versions are kept in `brief.history`.
+- **Thread "now".** `update_brief` with `thread` sets what one thread is
+  doing now (600 characters), when it drifted from its first brief. A
+  thread may set only its own.
+- **Lately, made by code.** Every context block also gets a line built
+  fresh from the threads: what is busy this week, how many are quiet, what
+  finished in the last two weeks, and the words recent asks were about. No
+  model is called, so it keeps up in Lite too.
+- **Stale nudge.** With no brief and two threads, or with 5 threads started
+  since it was written (or 2 and a week old), the coordinator is told to
+  check it and rewrite it.
+- **Routing.** Lite scores a thread on its "now" plus its brief, and All
+  projects scores a project on its living brief and the Lately line, so
+  messages follow what the project and its threads do now.
+
+What goes wrong: a thread that rewrites the brief for every small step makes
+it noisy. Threads are told to do it only when the project changes phase.
+If a bad version lands, an older one is in `brief.history`; paste it back in
+**Edit project**.
+
 ## Models
 
 Each thread can run its own model. In **New thread**, **Model** names it (empty:
@@ -360,7 +391,8 @@ the open threads with their status, and how to use its tool.
 
 The coordinator's tool is `ekko_studio_use_project` in Studio's `use` MCP
 toolset. Actions: `list`, `start_thread`, `message_thread`, `read_thread`,
-`resolve_thread`, `resolve_done`, `set_pr`, `add_task`, `update_task`, `start_task`, and
+`resolve_thread`, `resolve_done`, `set_pr`, `add_task`, `update_task`, `start_task`,
+`remember`, `forget`, `update_brief` ([living brief](#living-brief)), and
 `message_coordinator` for threads. The project is the calling chat's project
 (`HERMES_STUDIO_SESSION_ID`) unless `arguments.project` names one.
 

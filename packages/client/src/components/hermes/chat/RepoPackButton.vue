@@ -9,7 +9,8 @@ import { fetchGithubRepos, packRepo, packedRepoFile, type ForgeRepoSummary, type
  * paste a link; Studio packs it with repomix and the packed Markdown file is
  * attached to the message like any upload.
  */
-defineProps<{ mobile?: boolean }>()
+// noButton: the composer's + menu opens it instead (show() below).
+defineProps<{ mobile?: boolean; noButton?: boolean }>()
 const emit = defineEmits<{ attach: [file: File] }>()
 const { t } = useI18n()
 
@@ -58,10 +59,11 @@ async function pack() {
     busy.value = false
   }
 }
+defineExpose({ show })
 </script>
 
 <template>
-  <NTooltip trigger="hover" :disabled="mobile">
+  <NTooltip v-if="!noButton" trigger="hover" :disabled="mobile">
     <template #trigger>
       <NButton quaternary size="tiny" circle class="toolbar-icon-button" :aria-label="t('repoPack.button')" data-testid="repo-pack-button" @click="show">
         <template #icon>

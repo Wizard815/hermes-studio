@@ -44,9 +44,11 @@ from bridge_runtime import (
     _resolve_runtime,
     _suppress_bridge_platform_hint,
     _title_user_message,
+    _chat_tools_off,
     _tool_load_info,
     _tool_names_from_definitions,
     _tool_search_setting,
+    _with_chat_tools_off,
     _getmytools_setting,
 )
 
@@ -543,8 +545,10 @@ class AgentPool:
         provider: str | None = None,
         background_delegation_enabled: bool | None = None,
         gateway_runtime: dict[str, Any] | None = None,
+        tools_off: list[str] | None = None,
     ) -> AgentSession:
         requested_model = str(model or "").strip()
+        requested_tools_off = _chat_tools_off(tools_off)
         requested_provider = str(provider or "").strip()
         # A profile worker is long-lived while Studio may rotate OAuth access
         # tokens between runs. Reload its .env before inspecting/reusing a
@@ -561,9 +565,14 @@ class AgentPool:
                     existing = None
             refresh_session = None
             tool_search_changed = existing is not None and not existing.running and self._tool_search_changed(existing)
+            if requested_tools_off is None:
+                requested_tools_off = list(existing.config.get("tools_off") or []) if existing is not None else []
+            # The chat's Connectors switches (docs/chat-tools.md) moved: rebuild and re-pin like tool search.
+            tools_off_changed = (existing is not None and not existing.running
+                                 and list(existing.config.get("tools_off") or []) != requested_tools_off)
             if (existing is not None and not existing.running
                     and (existing.config.get("mcp_generation", 0) != self._mcp_generation
-                         or tool_search_changed)
+                         or tool_search_changed or tools_off_changed)
                     and not self.has_active_background_for_session(session_id)
                     and (not profile or existing.config.get("profile") == profile)):
                 # Reuse the session and history; only rebuild the idle AIAgent's tool snapshot.
@@ -673,7 +682,7 @@ class AgentPool:
                     reasoning_config=_load_reasoning_config(resolved_model),
                     service_tier=_load_service_tier(),
                     enabled_toolsets=_load_enabled_toolsets(),
-                    disabled_toolsets=_load_disabled_toolsets(),
+                    disabled_toolsets=_with_chat_tools_off(_load_disabled_toolsets(), requested_tools_off),
                     platform=_bridge_platform(),
                     session_id=session_id,
                     session_db=self._db.get_for_profile(profile),
@@ -718,6 +727,7 @@ class AgentPool:
                         "active_mcp_tool_count": len(mcp_tool_names),
                         "mcp_generation": self._mcp_generation,
                         "tool_search": _tool_search_setting(cfg),
+                        "tools_off": requested_tools_off,
                         "getmytools": _getmytools_setting(cfg),
                         "db_error": self._db.error,
                         # This is an Agent-session policy, not a per-turn flag.
@@ -735,6 +745,7 @@ class AgentPool:
                         "api_mode": session.config["api_mode"],
                         "mcp_generation": self._mcp_generation,
                         "tool_search": session.config["tool_search"],
+                        "tools_off": requested_tools_off,
                         "getmytools": session.config.get("getmytools", "off"),
                         "mcp_tool_count": len(discovered_mcp_tools),
                         "active_mcp_tool_count": len(mcp_tool_names),
@@ -742,7 +753,7 @@ class AgentPool:
                     })
                     refresh_session.last_used_at = time.time()
                     session = refresh_session
-                    if tool_search_changed:
+                    if tool_search_changed or tools_off_changed:
                         self._repin_session_tools(agent)
                 self._install_boundary_interrupt(session)
                 session.config["boundary_interrupt_supported"] = session.boundary_supported
@@ -1187,6 +1198,7 @@ class AgentPool:
         workspace: str | None = None,
         background_delegation_enabled: bool | None = None,
         gateway_runtime: dict[str, Any] | None = None,
+        tools_off: list[str] | None = None,
     ) -> dict[str, Any]:
         session = self.get_or_create(
             session_id,
@@ -1195,6 +1207,7 @@ class AgentPool:
             provider=provider,
             background_delegation_enabled=background_delegation_enabled,
             gateway_runtime=gateway_runtime,
+            tools_off=tools_off,
         )
         session_cwd_bound = _bind_session_workspace_cwd(session.session_id, workspace)
         try:
@@ -1978,6 +1991,7 @@ class AgentPool:
         background_delegation_enabled: bool | None = None,
         gateway_runtime: dict[str, Any] | None = None,
         permission_mode: str | None = None,
+        tools_off: list[str] | None = None,
     ) -> RunRecord:
         session = self.get_or_create(
             session_id,
@@ -1986,6 +2000,7 @@ class AgentPool:
             provider=provider,
             background_delegation_enabled=background_delegation_enabled,
             gateway_runtime=gateway_runtime,
+            tools_off=tools_off,
         )
         # Install after agent construction so any runtime plugin initialization
         # has completed. Rechecking on every run also recovers from a forced

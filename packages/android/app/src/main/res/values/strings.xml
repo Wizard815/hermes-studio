@@ -64,4 +64,24 @@
     <string name="phone_ai_script_missing">~/bin/omi-phone-ai.sh was not found in Termux. Set it up with Omi\'s phone AI guide (PHONE-LLM.md).</string>
     <string name="termux_setup_title">Termux not set up</string>
     <string name="termux_setup_body">Studio runs the phone AI in Termux, and Termux has to allow it first.\n\n1. Install Termux from F-Droid or GitHub (the Play Store build is outdated).\n\n2. In Termux, run:\n\nmkdir -p ~/.termux &amp;&amp; echo \"allow-external-apps = true\" &gt;&gt; ~/.termux/termux.properties\ntermux-reload-settings\n\n3. Try again. Android asks once to let Studio run Termux commands, and Studio shows every command before it runs.</string>
+    <string name="widget_label">Studio widget</string>
+    <string name="widget_description">A widget you made in Studio: Settings → Android app → Widgets.</string>
+    <string name="widget_pick">Pick a widget to show</string>
+    <string name="widget_link_no_app">That app is not on this phone, and the widget has no website for it.</string>
+    <string name="widget_link_failed">Nothing on this phone can open that website.</string>
+    <string name="widget_none">No widgets yet. Make one in Studio: Settings → Android app → Widgets.</string>
+    <string name="widget_loading">Loading…</string>
+    <string name="widget_pair_first">Pair this phone in Studio first: Settings → Android app.</string>
+    <string name="widget_failed">Studio did not answer. Check the connection and try again.</string>
+    <string name="widget_undo">Undo</string>
+    <string name="widget_add_one">Add one %1$s</string>
+    <string name="widget_add_item">Add an item</string>
+    <string name="widget_add_hint">Milk</string>
+    <string name="widget_list_empty">Nothing here</string>
+    <string name="widget_yes">Yes, do it</string>
+    <string name="widget_add">Add</string>
+    <string name="widget_item_open">%1$s, not done. Tap to check off.</string>
+    <string name="widget_item_done">%1$s, done. Tap to put it back.</string>
+    <string name="widget_all_day">All day</string>
+    <string name="widget_in">In %s</string>
 </resources>

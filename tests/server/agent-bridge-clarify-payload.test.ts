@@ -60,6 +60,8 @@ bridge_runtime._title_user_message = lambda value: value
 bridge_runtime._tool_names_from_definitions = lambda *_a, **_k: []
 bridge_runtime._tool_load_info = lambda *_a, **_k: {}
 bridge_runtime._tool_search_setting = lambda *_a, **_k: "auto"
+bridge_runtime._chat_tools_off = lambda value: None if value is None else list(value)
+bridge_runtime._with_chat_tools_off = lambda disabled, _off: disabled
 bridge_runtime._getmytools_setting = lambda *_a, **_k: "off"
 
 @contextlib.contextmanager

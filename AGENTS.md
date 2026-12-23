@@ -26,6 +26,7 @@ and keep this file small enough to fit into every task context.
 - `docs/omi.md` - Omi (omi-local): Connections tab, the scoped Studio key for Omi, results webhook, approvals from Omi, MCP card and Hermes skill; Studio Own and the Omi app on the phone (share/deep-link intents both ways, phone AI in Termux).
 - `docs/unraid.md` - one Unraid container: your Hermes fork + Studio in one image, one appdata folder at /opt/data, PUID/PGID 99:100 (`bin/studio-entrypoint.sh`).
 - `docs/homelab-plugins.md` - built-in homelab plugins (House help, House board, MCP Directory, System, Radio Tower alerts) in `plugins/builtin`: on by default, off in Plugin center.
+- `docs/desktop-house.md` - desktop app house builds: releases and Hermes runtime from this fork (never upstream Ekko), remote Studio, the Workshop node switch, the Forgejo window (Git forges sign-in and a runner switch).
 - `docs/system-page.md` - System page (built-in plugin): btop-style resources, processes, Docker on the Studio host (Linux, Windows, macOS).
 - `docs/projects.md` - Projects in the chat menu: a coordinator chat and threads that run in herdr.
 - `docs/lite-coordinators.md` - Full, Lite (small decision model), Simple (words, no model) and Auto (Simple first) project coordinators, `/full` `/lite` `/simple` `/auto`, the overall All projects coordinator, switches for it and chat Boards.
@@ -37,8 +38,11 @@ and keep this file small enough to fit into every task context.
 - `docs/agent-limits.md` - run limits: cost, tokens, time and loop detector per run, for every chat type.
 - `docs/watcher.md` - the Watcher: one alert feed and bell for Studio's guards, trust rules, Settings → Watcher and Clean rooms.
 - `docs/approval-alerts.md` - where approvals reach you: Mattermost, the Studio Own Android app (paired phone key, live stream, notifications with Approve / Reject), both or off.
+- `docs/widgets.md` - home screen widgets for Studio Own: templates or a house model fills one in (checked data, never code), ALLGlance calendar and Vikunja lists, the phone key's two widget routes.
+- `docs/artifacts.md` - Artifacts (Sidebar → Artifacts): chats make widgets, dashboards, website designs and React apps from types (rules, sample, starter, code checks) with `ekko_studio_use_artifacts`; sealed React preview, versions, Add to phone.
 - `docs/getmytools.md` - getmytools built in: `/getmytools` puts the house's MCP/plugin tools behind a picker model (Studio-cli `get_tool`, Hermes tool search per profile), Settings → Tools.
 - `docs/hermes-tool-load.md` - too many tools for a small model: the chat notice, the tool search switch per profile.
+- `docs/chat-tools.md` - Connectors in the composer + menu: MCP servers and Hermes toolsets on or off for one chat, from its next message.
 - `docs/studio-cli.md` - Studio-cli (`packages/studio-cli`, Go): the bash-first terminal agent on Argos or Studio's Model API; permission modes, MCP to the house, ACP mode, and the built-in plugin that lists it as a chat agent in Studio (`plugins/builtin/studio-cli`); `go test ./...` in that folder.
 - `docs/bash-help.md` - shell batching help: a prompt block for every harness, the `studio-batch` script, Hermes's terminal line, switch per profile, A/B results.
 - `docs/ui-skills.md` - UI skills (bundled): design skills copied once into Hermes, Ekko and every coding agent; removal, edits, switch.

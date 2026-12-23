@@ -233,6 +233,8 @@ export interface BridgeContextState {
   model?: string
   provider?: string
   workspace?: string
+  /** The chat's Connectors off list the estimate was built with (docs/chat-tools.md). */
+  toolsOff?: string
 }
 
 export type ChatRunSource = 'api_server' | 'cli' | 'coding_agent' | 'builtin_agent' | 'global_agent' | 'workflow' | 'group_chat'

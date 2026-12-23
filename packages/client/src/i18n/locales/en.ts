@@ -19,6 +19,7 @@ import { herdrAppMessages } from '../herdr-app-messages'
 import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
 import { chatNotesMessages } from '../chat-notes-messages'
+import { chatToolsMessages } from '../chat-tools-messages'
 import { agentKeysMessages } from '../agent-keys-messages'
 import { getMyToolsMessages } from '../getmytools-messages'
 import { chatBoardMessages } from '../chat-board-messages'
@@ -29,6 +30,8 @@ import { orbMessages } from '../orb-messages'
 import { omiMessages } from '../omi-messages'
 import { llmWikiMessages } from '../llm-wiki-messages'
 import { approvalAlertMessages } from '../approval-alerts-messages'
+import { widgetMessages } from '../widgets-messages'
+import { artifactMessages } from '../artifacts-messages'
 import { agentWorkMessages } from '../agent-work-messages'
 import { systemMessages } from '../system-messages'
 import { chatImportMessages } from '../chat-import-messages'
@@ -73,6 +76,7 @@ export default {
   ...commandCenterMessages['en'],
   ...runLimitsMessages['en'],
   ...chatNotesMessages['en'],
+  ...chatToolsMessages['en'],
   ...agentKeysMessages['en'],
   ...getMyToolsMessages['en'],
   ...chatBoardMessages['en'],
@@ -90,6 +94,8 @@ export default {
   ...omiMessages['en'],
   ...llmWikiMessages['en'],
   ...approvalAlertMessages['en'],
+  ...widgetMessages['en'],
+  ...artifactMessages['en'],
   ...agentWorkMessages.en,
   ...systemMessages['en'],
   ...chatImportMessages['en'],

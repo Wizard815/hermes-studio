@@ -59,6 +59,9 @@ export async function bridgeMcpAction(
     case 'mcp_reload':
       raw = await client.mcpReload(payload.server as string | undefined, profile)
       break
+    case 'mcp_chat_tools':
+      raw = await client.mcpChatTools(profile)
+      break
     default:
       throw new Error(`Unknown MCP action: ${action}`)
   }
