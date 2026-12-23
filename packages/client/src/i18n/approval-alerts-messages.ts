@@ -67,6 +67,9 @@ const en = {
     thisPhone: 'This phone',
     thisPhonePaired: 'Paired as {name}.',
     thisPhoneNotPaired: 'This phone is not paired.',
+    debugTitle: 'Debugging switch',
+    debugHint: 'Turn Android’s USB and Wi-Fi debugging on or off, with a time limit. It opens in the app, which also has a home screen widget and Quick Settings tiles for it.',
+    debugOpen: 'Open the debugging switch',
     mode: 'How this phone gets them',
     modes: { live: 'Live', saver: 'Battery saver', off: 'Off' },
     modeHints: {
@@ -162,6 +165,9 @@ const zh: ApprovalAlertMessages = {
     thisPhone: '这部手机',
     thisPhonePaired: '已配对为 {name}。',
     thisPhoneNotPaired: '这部手机尚未配对。',
+    debugTitle: '调试开关',
+    debugHint: '打开或关闭 Android 的 USB 和 Wi-Fi 调试，并带有时间限制。它在应用中打开；应用还提供主屏幕小组件和快捷设置图块。',
+    debugOpen: '打开调试开关',
     mode: '这部手机如何接收',
     modes: { live: '实时', saver: '省电', off: '关闭' },
     modeHints: {
@@ -254,6 +260,9 @@ const zhTW: ApprovalAlertMessages = {
     thisPhone: '這支手機',
     thisPhonePaired: '已配對為 {name}。',
     thisPhoneNotPaired: '這支手機尚未配對。',
+    debugTitle: '偵錯開關',
+    debugHint: '開啟或關閉 Android 的 USB 和 Wi-Fi 偵錯，並附有時間限制。它會在應用程式中開啟；應用程式也提供主畫面小工具和快速設定方塊。',
+    debugOpen: '開啟偵錯開關',
     mode: '這支手機如何接收',
     modes: { live: '即時', saver: '省電', off: '關閉' },
     modeHints: {
@@ -346,6 +355,9 @@ const ja: ApprovalAlertMessages = {
     thisPhone: 'このスマホ',
     thisPhonePaired: '{name} としてペアリング済みです。',
     thisPhoneNotPaired: 'このスマホはペアリングされていません。',
+    debugTitle: 'デバッグスイッチ',
+    debugHint: 'Android の USB デバッグと Wi-Fi デバッグを時間制限つきでオン・オフします。アプリ内で開きます。ホーム画面ウィジェットとクイック設定タイルもあります。',
+    debugOpen: 'デバッグスイッチを開く',
     mode: 'このスマホでの受け取り方',
     modes: { live: 'ライブ', saver: '省電力', off: 'オフ' },
     modeHints: {
@@ -438,6 +450,9 @@ const ko: ApprovalAlertMessages = {
     thisPhone: '이 휴대폰',
     thisPhonePaired: '{name}(으)로 페어링되었습니다.',
     thisPhoneNotPaired: '이 휴대폰은 페어링되지 않았습니다.',
+    debugTitle: '디버깅 스위치',
+    debugHint: 'Android의 USB 및 Wi-Fi 디버깅을 시간 제한과 함께 켜거나 끕니다. 앱에서 열리며, 홈 화면 위젯과 빠른 설정 타일도 있습니다.',
+    debugOpen: '디버깅 스위치 열기',
     mode: '이 휴대폰이 받는 방법',
     modes: { live: '실시간', saver: '절전', off: '끄기' },
     modeHints: {
@@ -530,6 +545,9 @@ const de: ApprovalAlertMessages = {
     thisPhone: 'Dieses Handy',
     thisPhonePaired: 'Gekoppelt als {name}.',
     thisPhoneNotPaired: 'Dieses Handy ist nicht gekoppelt.',
+    debugTitle: 'Debugging-Schalter',
+    debugHint: 'Schaltet USB- und WLAN-Debugging von Android ein oder aus, mit Zeitlimit. Er öffnet sich in der App, die dafür auch ein Startbildschirm-Widget und Schnelleinstellungs-Kacheln hat.',
+    debugOpen: 'Debugging-Schalter öffnen',
     mode: 'Wie dieses Handy sie bekommt',
     modes: { live: 'Live', saver: 'Akku sparen', off: 'Aus' },
     modeHints: {
@@ -622,6 +640,9 @@ const es: ApprovalAlertMessages = {
     thisPhone: 'Este móvil',
     thisPhonePaired: 'Vinculado como {name}.',
     thisPhoneNotPaired: 'Este móvil no está vinculado.',
+    debugTitle: 'Interruptor de depuración',
+    debugHint: 'Activa o desactiva la depuración USB y Wi-Fi de Android, con límite de tiempo. Se abre en la app, que también tiene un widget y mosaicos de Ajustes rápidos.',
+    debugOpen: 'Abrir el interruptor de depuración',
     mode: 'Cómo las recibe este móvil',
     modes: { live: 'En vivo', saver: 'Ahorro de batería', off: 'Desactivado' },
     modeHints: {
@@ -714,6 +735,9 @@ const fr: ApprovalAlertMessages = {
     thisPhone: 'Ce téléphone',
     thisPhonePaired: 'Associé sous le nom {name}.',
     thisPhoneNotPaired: "Ce téléphone n'est pas associé.",
+    debugTitle: 'Interrupteur de débogage',
+    debugHint: 'Active ou désactive le débogage USB et Wi-Fi d’Android, avec une limite de temps. Il s’ouvre dans l’appli, qui propose aussi un widget et des tuiles de réglages rapides.',
+    debugOpen: 'Ouvrir l’interrupteur de débogage',
     mode: 'Comment ce téléphone les reçoit',
     modes: { live: 'En direct', saver: 'Économie de batterie', off: 'Désactivé' },
     modeHints: {
@@ -806,6 +830,9 @@ const pt: ApprovalAlertMessages = {
     thisPhone: 'Este celular',
     thisPhonePaired: 'Pareado como {name}.',
     thisPhoneNotPaired: 'Este celular não está pareado.',
+    debugTitle: 'Chave de depuração',
+    debugHint: 'Liga ou desliga a depuração USB e Wi-Fi do Android, com limite de tempo. Abre no app, que também tem um widget e blocos de Configurações rápidas.',
+    debugOpen: 'Abrir a chave de depuração',
     mode: 'Como este celular recebe',
     modes: { live: 'Ao vivo', saver: 'Economia de bateria', off: 'Desligado' },
     modeHints: {
@@ -898,6 +925,9 @@ const ru: ApprovalAlertMessages = {
     thisPhone: 'Этот телефон',
     thisPhonePaired: 'Привязан как {name}.',
     thisPhoneNotPaired: 'Этот телефон не привязан.',
+    debugTitle: 'Переключатель отладки',
+    debugHint: 'Включает и выключает отладку Android по USB и Wi-Fi с ограничением по времени. Открывается в приложении, где есть также виджет и плитки быстрых настроек.',
+    debugOpen: 'Открыть переключатель отладки',
     mode: 'Как этот телефон получает запросы',
     modes: { live: 'В реальном времени', saver: 'Экономия заряда', off: 'Выкл.' },
     modeHints: {
@@ -990,6 +1020,9 @@ const tr: ApprovalAlertMessages = {
     thisPhone: 'Bu telefon',
     thisPhonePaired: '{name} olarak eşleştirildi.',
     thisPhoneNotPaired: 'Bu telefon eşleştirilmedi.',
+    debugTitle: 'Hata ayıklama anahtarı',
+    debugHint: 'Android’in USB ve Wi-Fi hata ayıklamasını süre sınırıyla açar veya kapatır. Uygulamada açılır; ana ekran widget’ı ve Hızlı Ayarlar kutucukları da vardır.',
+    debugOpen: 'Hata ayıklama anahtarını aç',
     mode: 'Bu telefon nasıl alır',
     modes: { live: 'Canlı', saver: 'Pil tasarrufu', off: 'Kapalı' },
     modeHints: {
@@ -1082,6 +1115,9 @@ const ar: ApprovalAlertMessages = {
     thisPhone: 'هذا الهاتف',
     thisPhonePaired: 'مقترن باسم {name}.',
     thisPhoneNotPaired: 'هذا الهاتف غير مقترن.',
+    debugTitle: 'مفتاح تصحيح الأخطاء',
+    debugHint: 'يشغّل تصحيح أخطاء Android عبر USB وWi-Fi أو يوقفه، مع حد زمني. يُفتح داخل التطبيق، وله أيضًا أداة للشاشة الرئيسية ومربعات في الإعدادات السريعة.',
+    debugOpen: 'افتح مفتاح تصحيح الأخطاء',
     mode: 'كيف يستلمها هذا الهاتف',
     modes: { live: 'مباشر', saver: 'توفير البطارية', off: 'إيقاف' },
     modeHints: {

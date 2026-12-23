@@ -30,6 +30,7 @@ async function openFixture(page: Page, options: { inApp?: boolean } = {}) {
         unpair: () => { calls.push(['unpair']); setTimeout(() => state({}), 0) },
         openBatterySettings: () => calls.push(['battery']),
       },
+      openDebugSwitch: () => calls.push(['debug']),
     }
   }, { token: SUPER_ADMIN_TOKEN, inApp: !!options.inApp })
   await page.routeWebSocket('**/socket.io/**', () => {})
@@ -46,6 +47,11 @@ async function openFixture(page: Page, options: { inApp?: boolean } = {}) {
         return route.fulfill({ json: { prefs } })
       case '/api/studio/approval-alerts/pairing':
         return route.fulfill({ json: { code: 'ABCD-EF23', expiresAt: Date.now() + 600_000 } })
+      // The widgets card shares this settings page (docs/widgets.md).
+      case '/api/studio/widgets':
+        return route.fulfill({ json: { widgets: [], templates: [], modelReady: false } })
+      case '/api/studio/widgets/preview':
+        return route.fulfill({ json: { widgets: [] } })
       case '/api/studio/approval-alerts/test':
         return route.fulfill({ json: { item: {}, connected: devices.filter(d => d.connected).length } })
     }
@@ -135,4 +141,16 @@ test('inside Studio Own, "Pair this phone" pairs through the app and picks Live 
   expect(calls).toContainEqual(['mode', 'saver'])
   expect(calls).toContainEqual(['battery'])
   expect(errors).toEqual([])
+})
+
+test('the debugging switch opens the app screen, and shows only inside Studio Own', async ({ page }) => {
+  const { errors } = await openFixture(page, { inApp: true })
+  await page.getByTestId('android-app-debug').getByRole('button', { name: 'Open the debugging switch' }).click()
+  await expect.poll(() => page.evaluate(() => (window as any).__bridgeCalls)).toContainEqual(['debug'])
+  expect(errors).toEqual([])
+
+  const browser = await page.context().newPage()
+  await openFixture(browser)
+  await expect(browser.getByTestId('android-app-settings')).toBeVisible()
+  await expect(browser.getByTestId('android-app-debug')).toHaveCount(0)
 })

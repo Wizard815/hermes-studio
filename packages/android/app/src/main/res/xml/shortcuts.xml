@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Long-press the app icon: opens the Omi and phone AI panel (ekkostudio-own://omi). -->
+<!-- Long-press the app icon. Omi opens the Omi and phone AI panel (ekkostudio-own://omi). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="omi"
@@ -10,6 +10,17 @@
             android:action="android.intent.action.VIEW"
             android:data="ekkostudio-own://omi"
             android:targetClass="com.ekkostudio.own.MainActivity"
+            android:targetPackage="com.ekkostudio.own" />
+    </shortcut>
+    <!-- The debugging switch (docs/debug-switch.md). -->
+    <shortcut
+        android:shortcutId="debug"
+        android:enabled="true"
+        android:icon="@drawable/ic_debug"
+        android:shortcutShortLabel="@string/debug_title">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.ekkostudio.own.DebugSwitchActivity"
             android:targetPackage="com.ekkostudio.own" />
     </shortcut>
 </shortcuts>

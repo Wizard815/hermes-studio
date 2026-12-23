@@ -46,6 +46,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "Live emulator stream",
+        "video": "Live video",
         "screencap": "Screenshots (slower)"
       },
       "keys": {
@@ -142,6 +143,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "模拟器实时画面",
+        "video": "实时视频",
         "screencap": "截图（较慢）"
       },
       "keys": {
@@ -238,6 +240,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "模擬器即時畫面",
+        "video": "即時影片",
         "screencap": "螢幕截圖（較慢）"
       },
       "keys": {
@@ -334,6 +337,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "エミュレーターのライブ映像",
+        "video": "ライブ映像",
         "screencap": "スクリーンショット（低速）"
       },
       "keys": {
@@ -430,6 +434,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "에뮬레이터 실시간 화면",
+        "video": "실시간 영상",
         "screencap": "스크린샷(느림)"
       },
       "keys": {
@@ -526,6 +531,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "Live-Bild des Emulators",
+        "video": "Live-Video",
         "screencap": "Screenshots (langsamer)"
       },
       "keys": {
@@ -622,6 +628,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "Imagen en vivo del emulador",
+        "video": "Vídeo en directo",
         "screencap": "Capturas (más lento)"
       },
       "keys": {
@@ -718,6 +725,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "Flux en direct de l’émulateur",
+        "video": "Vidéo en direct",
         "screencap": "Captures (plus lent)"
       },
       "keys": {
@@ -814,6 +822,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "Imagem ao vivo do emulador",
+        "video": "Vídeo ao vivo",
         "screencap": "Capturas (mais lento)"
       },
       "keys": {
@@ -910,6 +919,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "Живая картинка эмулятора",
+        "video": "Живое видео",
         "screencap": "Снимки экрана (медленнее)"
       },
       "keys": {
@@ -1006,6 +1016,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "Canlı emülatör görüntüsü",
+        "video": "Canlı video",
         "screencap": "Ekran görüntüleri (daha yavaş)"
       },
       "keys": {
@@ -1102,6 +1113,7 @@ export const androidMessages = {
       },
       "source": {
         "emulator": "بث مباشر من المحاكي",
+        "video": "فيديو مباشر",
         "screencap": "لقطات شاشة (أبطأ)"
       },
       "keys": {
