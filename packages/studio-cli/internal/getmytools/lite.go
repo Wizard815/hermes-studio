@@ -426,10 +426,11 @@ func vecKey(doc string) string {
 // Vectors are tool vectors by tool text hash, made once per embedding model.
 // With a File they are read at first use and written when new tools appear.
 type Vectors struct {
-	File string
-	once sync.Once
-	mu   sync.Mutex
-	m    map[string][]float64
+	File  string
+	once  sync.Once
+	mu    sync.Mutex
+	build sync.Mutex // one embedding pass at a time: asks that arrive together wait, not repeat it
+	m     map[string][]float64
 }
 
 // toolVecs gives a unit vector per tool, embedding only the tools it hasn't seen.
@@ -450,6 +451,8 @@ func (p *Picker) toolVecs(ctx context.Context, all []Tool) ([][]float64, error) 
 			}
 		}
 	})
+	v.build.Lock()
+	defer v.build.Unlock()
 	keys := make([]string, len(all))
 	var missing []int
 	v.mu.Lock()
