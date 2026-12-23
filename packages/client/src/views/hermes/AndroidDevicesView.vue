@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { NButton, NInput, NSpin, NSwitch, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import type { Socket } from 'socket.io-client'
@@ -10,6 +10,7 @@ import {
 } from '@/api/studio/android'
 import AndroidAgentPanel from '@/components/hermes/android/AndroidAgentPanel.vue'
 import { keyboardInput, pointerGesture, type AndroidGesture, type AndroidKey } from '@/utils/android-input'
+import { AndroidVideoPlayer, canPlayAndroidVideo, type AndroidVideoPacket } from '@/utils/android-video'
 import { uploadRuntimeFiles } from '@/api/studio/files'
 
 const { t } = useI18n()
@@ -20,7 +21,7 @@ const loading = ref(false)
 const busy = ref('')
 const selected = ref('')
 const frameUrl = ref('')
-const frameSource = ref<AndroidFrame['source'] | ''>('')
+const frameSource = ref<AndroidFrame['source'] | 'video' | ''>('')
 const screenError = ref('')
 const connectEndpoint = ref('')
 const pairEndpoint = ref('')
@@ -28,7 +29,7 @@ const pairCode = ref('')
 const typed = ref('')
 const lastPackage = ref('')
 const apkInput = ref<HTMLInputElement | null>(null)
-const screen = ref<HTMLImageElement | null>(null)
+const screen = ref<HTMLElement | null>(null)
 const phone = studioOwnBridge()
 const termuxCommand = ref('')
 const adbServer = ref('')
@@ -41,6 +42,9 @@ const socketRef = shallowRef<Socket | null>(null)
 const agentMark = ref<(PhoneAgentEntry & { key: number }) | null>(null)
 let markTimer: ReturnType<typeof setTimeout> | null = null
 let watching = ''
+let player: AndroidVideoPlayer | null = null
+/** Set when this browser failed to play the video, so it isn't tried again on this page. */
+let videoFailed = false
 let press: { x: number; y: number; t: number; id: number } | null = null
 let pendingText = ''
 let textTimer: ReturnType<typeof setTimeout> | null = null
@@ -134,8 +138,44 @@ const forget = (endpoint: string) => act(`forget:${endpoint}`, () => saveAndroid
   autoConnect: (status.value?.settings.autoConnect ?? []).filter(item => item !== endpoint),
 }))
 
+function drawVideo(frame: VideoFrame) {
+  const canvas = screen.value
+  if (!(canvas instanceof HTMLCanvasElement)) {
+    // The canvas appears with the first picture; the next one draws on it.
+    frameSource.value = 'video'
+    screenError.value = ''
+    const copy = frame.clone()
+    void nextTick(() => {
+      try { if (screen.value instanceof HTMLCanvasElement) drawVideo(copy) } finally { copy.close() }
+    })
+    return
+  }
+  if (canvas.width !== frame.displayWidth) canvas.width = frame.displayWidth
+  if (canvas.height !== frame.displayHeight) canvas.height = frame.displayHeight
+  canvas.getContext('2d')?.drawImage(frame, 0, 0, canvas.width, canvas.height)
+}
+
+function setVideo(packet: AndroidVideoPacket) {
+  if (packet.serial !== watching) return
+  player ??= new AndroidVideoPlayer(drawVideo, () => {
+    videoFailed = true
+    const serial = watching
+    if (!serial) return
+    socket?.emit('screen.unwatch', { serial })
+    void watchScreen(serial)
+  })
+  player.push(packet)
+}
+
+function stopVideo() {
+  player?.close()
+  player = null
+}
+
 function setFrame(frame: AndroidFrame) {
   if (frame.serial !== watching) return
+  // Screenshots after video: the device or its server gave up on video.
+  if (player) stopVideo()
   const url = URL.createObjectURL(new Blob([frame.data], { type: frame.mime }))
   const previous = frameUrl.value
   frameUrl.value = url
@@ -145,18 +185,21 @@ function setFrame(frame: AndroidFrame) {
 }
 
 function clearFrame() {
+  stopVideo()
   if (frameUrl.value) URL.revokeObjectURL(frameUrl.value)
   frameUrl.value = ''
   frameSource.value = ''
 }
 
-function watchScreen(serial: string) {
+async function watchScreen(serial: string) {
   if (!socket) return
   if (watching && watching !== serial) socket.emit('screen.unwatch', { serial: watching })
   watching = serial
   clearFrame()
   if (!serial) return
-  socket.emit('screen.watch', { serial }, (result: { ok: boolean; error?: string }) => {
+  const video = !videoFailed && await canPlayAndroidVideo()
+  if (!socket || watching !== serial) return
+  socket.emit('screen.watch', { serial, video }, (result: { ok: boolean; error?: string }) => {
     if (!result?.ok) screenError.value = result?.error || t('android.screenUnavailable')
   })
 }
@@ -264,7 +307,7 @@ function onTermuxResult(event: Event) {
   ].filter(Boolean).join('\n')
 }
 
-watch(selected, serial => watchScreen(serial))
+watch(selected, serial => { void watchScreen(serial) })
 
 onMounted(() => {
   socket = connectAndroidSocket()
@@ -273,13 +316,17 @@ onMounted(() => {
     setFrame(frame)
     ack?.()
   })
+  socket.on('screen.video', (packet: AndroidVideoPacket, ack?: () => void) => {
+    setVideo(packet)
+    ack?.()
+  })
   socket.on('screen.ended', (data: { serial: string; reason: string }) => {
     if (data.serial !== watching) return
     watching = ''
     clearFrame()
     screenError.value = data.reason || t('android.screenUnavailable')
   })
-  socket.on('connect', () => { if (selected.value) watchScreen(selected.value) })
+  socket.on('connect', () => { if (selected.value) void watchScreen(selected.value) })
   window.addEventListener('studio-own:termux-result', onTermuxResult)
   void refresh()
   pollTimer = setInterval(poll, POLL_MS)
@@ -458,8 +505,23 @@ onBeforeUnmount(() => {
           </div>
         </header>
         <div class="android-stage">
-          <div v-if="frameUrl" class="android-screen-wrap">
+          <div v-if="frameUrl || frameSource === 'video'" class="android-screen-wrap">
+          <canvas
+            v-if="frameSource === 'video'"
+            ref="screen"
+            class="android-screen"
+            role="img"
+            :aria-label="t('android.screenAlt', { name: deviceName(current) })"
+            tabindex="0"
+            data-testid="android-video"
+            @pointerdown="onPointerDown"
+            @pointerup="onPointerUp"
+            @pointercancel="() => (press = null)"
+            @wheel="onWheel"
+            @keydown="onKeyDown"
+          />
           <img
+            v-else
             ref="screen"
             class="android-screen"
             :src="frameUrl"

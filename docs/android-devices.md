@@ -14,14 +14,29 @@ computer.
 | Device | How Studio reaches it | Screen |
 | --- | --- | --- |
 | Android Studio emulator on the Studio machine | started from the page (headless) | live stream from the emulator, about 30 fps |
-| Emulator in another container or machine | `adb connect host:5555` | screenshots, a few fps |
-| Phone over Wi-Fi (Android 11+) | pair once, then connect | screenshots |
-| Phone over USB | plug it in, allow debugging | screenshots |
-| BlueStacks | `adb connect` to its ADB port | screenshots |
+| Emulator in another container or machine | `adb connect host:5555` | live video, up to 30 fps |
+| Phone or tablet over Wi-Fi (Android 11+) | pair once, then connect | live video |
+| Phone or tablet over USB | plug it in, allow debugging | live video |
+| BlueStacks | `adb connect` to its ADB port | live video |
 
 The live stream uses the emulator's own gRPC screen stream; it is adapted from
-[herdr-sim](https://github.com/wobsoriano/herdr-sim) (MIT). Every other device
-uses `adb exec-out screencap`, shrunk to a JPEG before it is sent.
+[herdr-sim](https://github.com/wobsoriano/herdr-sim) (MIT).
+
+Every other device sends live H.264 video through
+[scrcpy](https://github.com/Genymobile/scrcpy)'s own server (Apache-2.0, in
+`packages/server/src/assets/scrcpy`). Studio copies it to `/data/local/tmp`, runs it
+while someone watches, and stops it with the last viewer. Nothing is installed and
+the screen isn't woken. Taps and typing still go through `adb shell input`.
+
+**Screenshots instead of video.** Studio falls back to `screencap`, a few frames per
+second, when:
+
+- the page isn't on HTTPS (or localhost): browsers only decode video there;
+- the browser has no H.264;
+- the device refuses the video server;
+- adb runs on another computer (the *adb server* setting).
+
+The line above the screen says which one you get.
 
 ## Connecting to an emulator anywhere
 
@@ -215,6 +230,9 @@ Studio Own can show Studio's approvals as notifications with Approve and
 Reject: pair it in Settings → Android app and pick "Android app" or "Both"
 in Settings → Watcher. See [approval-alerts.md](approval-alerts.md).
 
+**Back up a device** before a wipe, or copy it to another one:
+[android-backup.md](android-backup.md).
+
 ## Agents on the phone
 
 Hermes, Ekko and the coding agents get one Studio tool, `ekko_studio_use_phone`
@@ -293,8 +311,8 @@ finishes. iPhone is not covered.
 
 ## Limits
 
-- Screens other than an emulator on the Studio machine are screenshots, a few
-  frames per second. scrcpy-style video for phones is a possible follow-up.
+- Live video is up to 1280 pixels on the long side, without sound. Screens an app
+  marks as private stay black.
 - Pinch and multi-finger gestures are not supported; `input` only taps, swipes
   and long-presses.
 - `input text` sends ASCII reliably; other characters depend on the device's
