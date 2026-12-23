@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { askPicks, sharesWords, checkMove, copPrecheck, wordScores, copWithModel, copWithRanker, decide, rankerCopRules, rankerMove, scoreDocs, isChatter, looksLikeTask, looksLikeWork, type CopMove, type LiteDoc, type LiteLast } from '../../packages/server/src/modules/studio/services/projects/lite'
+import { askPicks, memoryDocText, rememberAsk, type ThreadMemory, sharesWords, checkMove, copPrecheck, wordScores, copWithModel, copWithRanker, decide, rankerCopRules, rankerMove, scoreDocs, isChatter, looksLikeTask, looksLikeWork, type CopMove, type LiteDoc, type LiteLast } from '../../packages/server/src/modules/studio/services/projects/lite'
 
 // Replay of a real project's coordinator traffic (fixtures/lite-homelab-replay.json: 74 of the
 // person's messages from the HomeLab-Projects project, with what its coordinator really did).
@@ -221,6 +221,8 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
       let last: LiteLast | null = null
       // A thread a message started is open for the next message, even within the same minute.
       const opened = new Set<string>()
+      // LIVE_MEMORY: each thread's memory of the asks sent to it (lite.ts rememberAsk).
+      const memory = new Map<string, ThreadMemory>()
       history = []
       let good = 0
       let wrong = 0
@@ -233,7 +235,7 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
           const now = Date.parse(`${item.at}:00Z`)
           const docs: LiteDoc[] = fixture.threads
             .filter(thread => (Date.parse(`${thread.created}:00Z`) < now || opened.has(thread.id)) && (!thread.resolved || Date.parse(`${thread.resolved}:00Z`) > now))
-            .map(thread => ({ id: thread.id, title: thread.title, text: [...thread.text, ...(sent.get(thread.id) || []).slice(-2)].join(' ').slice(0, 1800) }))
+            .map(thread => ({ id: thread.id, title: thread.title, text: process.env.LIVE_MEMORY ? memoryDocText(thread.text.join(' '), memory.get(thread.id)) : [...thread.text, ...(sent.get(thread.id) || []).slice(-2)].join(' ').slice(0, 1800) }))
           const got = await route(router, item.t, docs, last, now)
           const ok = right(item, got)
           // An ask that offers the right thread (or the new-thread option, always offered) is one tap away.
@@ -256,6 +258,7 @@ describe.skipIf(!process.env.LIVE_RANKER)('Lite ranker cop on a real project rep
           const target = got.kind === 'route' ? got.id : got.kind === 'new' ? item.started || '' : ''
           if (target) {
             sent.set(target, [...(sent.get(target) || []), item.t])
+            memory.set(target, rememberAsk(memory.get(target), item.t, now))
             last = { id: target, at: now }
           }
           const title = (id?: string) => fixture.threads.find(thread => thread.id === id)?.title || ''

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { coordinatorMode, type CoordinatorMode } from './lite'
+import { coordinatorMode, normalizeThreadMemory, type CoordinatorMode, type ThreadMemory } from './lite'
 
 /**
  * Projects: a coordinator chat plus the threads it starts, like Claude's
@@ -59,6 +59,10 @@ export interface ProjectThread {
   pinned: boolean
   /** The pull request (or merge request) its work went to, '' when none yet. */
   pr: string
+  /** Lite's memory of what was sent to it (lite.ts rememberAsk); none until something is. */
+  memory?: ThreadMemory
+  /** What the thread is doing now, in its own words or the coordinator's, when it moved on from its brief. */
+  now?: { text: string; by: string; at: number }
   createdAt: number
   updatedAt: number
 }
@@ -140,12 +144,37 @@ export interface Project {
   liteModel: string
   /** What the Lite coordinator did, newest last, so the Full one can catch up. */
   liteLog: LiteLogEntry[]
+  /**
+   * Where the project is now: a living brief the coordinator, a thread or the person rewrites
+   * as the work changes (docs/projects.md#living-brief). `history` keeps the last versions.
+   */
+  brief?: ProjectBrief
   threads: ProjectThread[]
   tasks: ProjectTask[]
   memory: ProjectMemory[]
   artifacts: ProjectArtifact[]
   createdAt: number
   updatedAt: number
+}
+
+/** One version of a project's living brief; `by` is 'person', 'coordinator' or 'thread <id>'. */
+export interface BriefVersion { text: string; by: string; at: number }
+export interface ProjectBrief extends BriefVersion { history: BriefVersion[] }
+export const BRIEF_MAX = 1500
+export const THREAD_NOW_MAX = 600
+export const BRIEF_HISTORY = 10
+
+function briefVersion(raw: any, now: number): BriefVersion | null {
+  if (!raw || typeof raw !== 'object') return null
+  const body = text(raw.text, BRIEF_MAX)
+  return body ? { text: body, by: text(raw.by, 80) || 'person', at: time(raw.at, now) } : null
+}
+
+export function normalizeBrief(raw: any, now = Date.now()): ProjectBrief | undefined {
+  const current = briefVersion(raw, now)
+  if (!current) return undefined
+  const history = (Array.isArray(raw.history) ? raw.history : []).map((item: any) => briefVersion(item, now)).filter(Boolean).slice(-BRIEF_HISTORY) as BriefVersion[]
+  return { ...current, history }
 }
 
 /** One thing the Lite coordinator did (docs/lite-coordinators.md). */
@@ -219,6 +248,8 @@ export function normalizeThread(raw: any, now = Date.now()): ProjectThread | nul
     resolvedAt: stamp(raw.resolvedAt),
     pinned: raw.pinned === true,
     pr: prLink(raw.pr),
+    ...(normalizeThreadMemory(raw.memory) ? { memory: normalizeThreadMemory(raw.memory) } : {}),
+    ...(raw.now && typeof raw.now === 'object' && text(raw.now.text, THREAD_NOW_MAX) ? { now: { text: text(raw.now.text, THREAD_NOW_MAX), by: text(raw.now.by, 80) || 'coordinator', at: time(raw.now.at, now) } } : {}),
     createdAt: time(raw.createdAt, now),
     updatedAt: time(raw.updatedAt, now),
   }
@@ -285,6 +316,7 @@ export function normalizeProject(raw: any, now = Date.now()): Project | null {
       .map((item: any) => ({ at: time(item?.at, now), text: text(item?.text, 400), ...(typeof item?.thread === 'string' && item.thread ? { thread: text(item.thread, 80) } : {}) }))
       .filter((item: LiteLogEntry) => item.text)
       .slice(-LITE_LOG_MAX),
+    ...(normalizeBrief(raw.brief, now) ? { brief: normalizeBrief(raw.brief, now) } : {}),
     threads: (Array.isArray(raw.threads) ? raw.threads : [])
       .map((thread: unknown) => normalizeThread(thread, now))
       .filter((thread: ProjectThread | null): thread is ProjectThread => !!thread)

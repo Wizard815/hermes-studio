@@ -414,6 +414,29 @@ where it should go, with numbered choices that leave the wrong thread out.
 name; `/wrong new` starts a thread. Only the command counts: "wrong colour on
 the panel" is an ordinary message. Full is told to do the same with its tools.
 
+### Thread memory
+
+Each thread keeps Lite's memory of what was sent to it: the last 6 asks (240
+characters each) and up to 40 key words from every ask, with older words
+fading (x0.85 per ask). It is saved with the project (`memory` on the thread
+in `projects.json`), so a restart keeps it. Lite's, Simple's and Full's sends
+all count; notes between threads don't. `/wrong` takes the moved message back
+out of the wrong thread's memory.
+
+What Lite scores a thread on: its brief (700 characters), its recent asks, its
+key words and its latest reply (2,000 characters in all). So a thread that
+drifted from its brief ("Fix the Safari login test" that is now doing Grafana
+panels) is still found by what it is about now. Stage words ("done",
+"review") are left out on purpose: they would match the person's own words.
+
+The person's other chats are picked for the cop's short list by title and
+their last message (300 characters), not the title alone.
+
+On the 792-message replay (words + jina-tiny check), memory took wrong sends
+from 38 to 35 with the same right count (304). Leaning scores toward threads
+busy in the last 6 hours, or away from ones quiet for 3 days, did worse
+(297 right) and was left out.
+
 ### Short asks and asking back
 
 Most of what a person types is short: "what prs are waiting?", "push that

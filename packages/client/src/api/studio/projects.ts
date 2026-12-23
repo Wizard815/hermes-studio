@@ -63,6 +63,8 @@ export interface Project {
   /** The git URL the folder was cloned from, '' when none. */
   repo?: string
   instructions: string
+  /** The living brief: where the project is now, rewritten as it moves on. */
+  brief?: { text: string; by: string; at: number; history: Array<{ text: string; by: string; at: number }> }
   forge?: '' | 'github' | 'forge'
   profile: string
   categoryId: number | null
@@ -91,6 +93,7 @@ export interface ProjectInput {
   name?: string
   folder?: string
   instructions?: string
+  brief?: string
   forge?: '' | 'github' | 'forge'
   defaultAgent?: string
   defaultModel?: string
