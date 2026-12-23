@@ -56,6 +56,14 @@ object DebugRules {
      */
     fun openToAnyone(roAdbSecure: String?): Boolean = roAdbSecure?.trim() != "1"
 
+    /**
+     * True when a computer that was let in may also get root (`adb root`). Only Android's "user"
+     * builds always leave that out; many custom ROMs are "userdebug", and one of them allowed root
+     * with `ro.debuggable` at 0, so that value proves nothing. An app can't tell whether root really
+     * works, so this warns and blocks nothing.
+     */
+    fun mayGiveRoot(buildType: String?): Boolean = buildType?.trim() != "user"
+
     enum class Block { NO_PERMISSION, NOT_SUPPORTED, OPEN_TO_ANYONE }
 
     /** Why [kind] can't be turned on here, or null when it can. Turning off is never blocked. */

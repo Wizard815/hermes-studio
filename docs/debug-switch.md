@@ -60,6 +60,28 @@ debugging, because anyone on the same network could then control the device.
 USB debugging still works, but anyone with a cable gets in while it is on, even
 when the device is locked.
 
+## ROMs that give computers root
+
+On normal Android a computer you allow gets a limited shell. On a test build
+(`userdebug` or `eng`, common for custom ROMs) it may get full root with
+`adb root`: other apps' data, saved logins, everything. That holds over a cable
+and over Wi-Fi, for every computer the device remembers.
+
+The app can't tell whether root really works, so it shows a warning on every
+test build and blocks nothing. `ro.adb.secure=1` and `ro.debuggable=0` don't rule
+root out. Check it from a computer that is already allowed:
+
+```bash
+adb root       # should be refused
+adb shell id   # uid=2000 is right, uid=0 is root
+adb unroot     # if it was root
+```
+
+If root works, don't rely on this switch: the time limit only shortens the
+window. Fix the ROM first. Until then keep debugging off, use **Revoke USB
+debugging authorizations** in Developer options, and keep admin logins off the
+device.
+
 ## What can go wrong
 
 - **Wi-Fi debugging goes straight back off.** Android does that without a Wi-Fi

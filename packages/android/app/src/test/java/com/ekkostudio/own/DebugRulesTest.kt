@@ -56,6 +56,12 @@ class DebugRulesTest {
     }
 
     @Test
+    fun onlyAUserBuildIsFreeOfTheRootWarning() {
+        assertFalse(DebugRules.mayGiveRoot("user"))
+        for (value in listOf("userdebug", "eng", "", null)) assertTrue(DebugRules.mayGiveRoot(value))
+    }
+
+    @Test
     fun wifiIsBlockedWhereAndroidLetsAnyoneIn() {
         assertEquals(Block.OPEN_TO_ANYONE, DebugRules.block(Kind.WIFI, granted = true, supported = true, open = true))
         assertNull(DebugRules.block(Kind.USB, granted = true, supported = true, open = true))

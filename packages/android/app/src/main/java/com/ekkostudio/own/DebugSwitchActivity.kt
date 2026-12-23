@@ -88,6 +88,7 @@ class DebugSwitchActivity : AppCompatActivity() {
         add(text(getString(R.string.debug_title), 22f, true))
         add(text(getString(R.string.debug_intro)))
         if (DebugSwitch.openToAnyone) add(text(getString(R.string.debug_open_warning), 14f, true))
+        if (DebugRules.mayGiveRoot(Build.TYPE)) add(text(getString(R.string.debug_root_warning), 14f, true))
 
         if (!granted) {
             add(text(getString(R.string.debug_setup_title), 18f, true))

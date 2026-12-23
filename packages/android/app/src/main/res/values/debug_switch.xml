@@ -12,6 +12,7 @@
     <string name="debug_switch_label">%1$s\n%2$s</string>
     <string name="debug_intro">Turns Android\'s USB and Wi-Fi debugging on when you need it, and off again by itself.</string>
     <string name="debug_open_warning">Careful: this Android does not ask before it lets a computer in. While USB debugging is on, anyone who plugs in a cable can control this device, even when it is locked.</string>
+    <string name="debug_root_warning">Careful: this Android is a test build (userdebug or eng), so a computer you allow may get full control (root), including other apps\' data and saved logins. Allow only your own computers, leave \"Always allow\" unticked, and keep debugging off when you don\'t need it.</string>
     <string name="debug_blocked_why">Wi-Fi debugging is blocked here because this Android would let anyone on the network in without a pairing code. It unblocks when the ROM is fixed (ro.adb.secure=1).</string>
     <string name="debug_setup_title">Set up once</string>
     <string name="debug_setup_body">Android only lets this app change debugging after a computer allows it. Turn on USB debugging in Android\'s developer options, plug the device into a computer with adb, and run this there. It lasts through updates, but not if you uninstall the app.</string>
