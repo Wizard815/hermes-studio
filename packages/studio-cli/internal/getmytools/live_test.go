@@ -126,6 +126,16 @@ func TestPicker_Live(t *testing.T) {
 		set = "holdout2"
 	}
 	all, about, asks := liveHouse(t, set)
+	if f := os.Getenv("GMT_LIVE_EXAMPLES"); f != "" { // {server__tool: [asks]}: example asks per tool
+		var ex map[string][]string
+		b, err := os.ReadFile(f)
+		if err != nil || json.Unmarshal(b, &ex) != nil {
+			t.Fatalf("examples: %v", err)
+		}
+		for i := range all {
+			all[i].Examples = ex[all[i].Name]
+		}
+	}
 	if os.Getenv("GMT_LIVE_TAGS") != "" { // code-made tags in what the ranker and the embedding read
 		Tag(all, TagRules{})
 	}

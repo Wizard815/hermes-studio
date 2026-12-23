@@ -1475,6 +1475,24 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 			return
 		}
 		say("getmytools forgot what it learned.")
+	case "examples":
+		// Example asks per tool, written once by the picker model (else the chat's), for the embedding step.
+		if arg == "off" || arg == "on" {
+			cfg.GetMyTools.NoExamples = arg == "off"
+			r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools example asks are "+arg+".", say)
+			return
+		}
+		say("Writing example asks for the house tools that have none (a few at a time)...")
+		n, err := a.GetMyToolsExamples(context.Background(), func(done, total int) { say("  %d of %d tools", done, total) })
+		if err != nil {
+			say("%s", r.red("Example asks failed: "+err.Error()))
+			return
+		}
+		if n == 0 {
+			say("Every tool already has example asks.")
+			return
+		}
+		say("Wrote example asks for %d tools. The embedding step uses them from the next ask on.", n)
 	case "tools":
 		// The shelf by app: tool counts and top tags; with a word, that app's or tag's tools.
 		all := a.GetMyToolsShelf()
@@ -1507,7 +1525,7 @@ func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
 			}
 		}
 	default:
-		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, tools [APP|TAG], full, lite NAME, ranker NAME, ranker-url URL, check NAME, embed NAME, shortlist N, max N, model NAME, memory on|off."))
+		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, tools [APP|TAG], examples [on|off], full, lite NAME, ranker NAME, ranker-url URL, check NAME, embed NAME, shortlist N, max N, model NAME, memory on|off."))
 	}
 }
 

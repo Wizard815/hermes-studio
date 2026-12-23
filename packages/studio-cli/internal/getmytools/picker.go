@@ -26,6 +26,10 @@ type Tool struct {
 	Args   []string
 	Tags   []string // kind (reads/does), topics, the person's tags (Tag fills them in)
 	Skills []string // skills whose allowed-tools name it
+	// Examples are asks this tool is the answer to, written once by a model
+	// from its description (Examples). With them the embedding step matches
+	// an ask against asks (Tool2Vec), not against the description.
+	Examples []string
 }
 
 // Pick is the answer to one ask.
@@ -157,6 +161,11 @@ func (p *Picker) Choose(ctx context.Context, want string, all []Tool, held []str
 	why := ""
 	if p.Rank != nil && len(all) > 0 {
 		return p.chooseLite(ctx, want, all, ranked, max)
+	} else if p.Ask == nil && p.Embed != nil && len(all) > 0 {
+		if pick, ok := p.chooseEmbed(ctx, want, all, ranked, max); ok {
+			return pick
+		}
+		why = "the embedding model failed, so words picked"
 	} else if p.Ask != nil && len(all) > 0 {
 		list := all
 		full := p.Full
