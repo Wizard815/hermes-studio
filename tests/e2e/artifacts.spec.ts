@@ -277,5 +277,3 @@ test('artifacts: a diagram in a panel that has no size yet waits, then draws who
   // Drawn while hidden, it is an empty 16 by 16 box.
   expect(Number((await drawing.getAttribute('viewBox'))!.split(' ')[2])).toBeGreaterThan(300)
 })
-  expect((await piece.boundingBox())!.width).toBeGreaterThan(20)
-})
