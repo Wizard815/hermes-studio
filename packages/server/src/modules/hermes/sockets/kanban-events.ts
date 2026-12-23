@@ -3,6 +3,7 @@ import type { WebSocket } from 'ws'
 import type { Server as HttpServer, IncomingMessage } from 'http'
 import type { Duplex } from 'stream'
 import { authenticateUserToken, isAuthEnabled } from '../../studio/public/auth'
+import { mayUse } from '../../studio/public/access'
 import { config } from '../../studio/public/config'
 import { logger } from '../../studio/public/logging'
 import {
@@ -63,7 +64,7 @@ export function setupKanbanEventsWebSocket(httpServers: HttpServer | HttpServer[
         return
       }
       const profile = (url.searchParams.get('profile') || '').trim()
-      if (profile && user.role !== 'super_admin' && !userCanAccessProfile(user.id, profile)) {
+      if (user.role !== 'super_admin' && (!mayUse(user, 'agents.kanban') || !userCanAccessProfile(user.id, profile || 'default'))) {
         socket.write('HTTP/1.1 403 Forbidden\r\n\r\n')
         socket.destroy()
         return

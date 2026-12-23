@@ -1,9 +1,10 @@
 import type { Context } from 'koa'
 import { getSandbox, SandboxError } from '../services/sandbox'
 import { getAgentSandboxes, getSandboxRouter } from '../services/sandbox/routed'
+import { LimitedSandboxes } from '../services/sandbox/limited'
 import { workshopConfigFromEnv } from '../services/sandbox/workshop'
 
-/** Sandboxes (docs/sandbox.md): super admins only (routes/sandbox.ts). */
+/** Sandboxes (docs/sandbox.md): super admins only (routes/sandbox.ts), except the commands of limited accounts' agents. */
 
 function fail(ctx: Context, error: unknown) {
   const status = error instanceof SandboxError ? error.status : (error as { status?: number })?.status
@@ -23,7 +24,21 @@ export async function remove(ctx: Context) {
 
 /** The agents' entry point (ekko_studio_use_sandbox): arguments are the action's fields. */
 export async function tool(ctx: Context) {
+  if (ctx.state.user && ctx.state.user.role !== 'super_admin') return limitedTool(ctx)
   try { ctx.body = await getSandboxRouter().tool(String(ctx.params.action || ''), body(ctx)) } catch (error) { fail(ctx, error) }
+}
+
+const limited = new LimitedSandboxes({
+  tool: (action, input) => getSandboxRouter().tool(action, input),
+  settings: profile => getAgentSandboxes().profileStatus(profile),
+})
+
+/** A limited account's agents, never the person: only a run's own credential gets in. */
+async function limitedTool(ctx: Context) {
+  try {
+    if (!ctx.state.agentRunCredential || !ctx.state.profile?.name) throw new SandboxError('Super administrator privileges are required', 403)
+    ctx.body = await limited.tool(ctx.state.profile.name, String(ctx.params.action || ''), body(ctx))
+  } catch (error) { fail(ctx, error) }
 }
 
 /** What sandboxes with internet may reach (egress.ts). */

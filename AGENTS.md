@@ -52,6 +52,7 @@ and keep this file small enough to fit into every task context.
 - `docs/homelab-skills.md` - homelab skills (bundled): look-before-build (awesome lists), repo-pack, to-markdown, code-map, caveman; same targets as UI skills.
 - `docs/mcp-directory.md` - MCP Directory (built-in plugin): awesome-mcp-servers searched on the server, recommended tokensave/markitdown/repomix, Set up with Hermes.
 - `docs/repo-pack.md` - Add a repo to a chat: repomix packs a GitHub repo and attaches the Markdown file; GH_TOKEN for private repos.
+- `docs/accounts.md` - accounts, groups and permissions; a new route is super-admin only until `services/access/policy.ts` lists it.
 - `docs/markitdown.md` - Markdown copies of attached PDFs and Office files for text-only models.
 - `docs/context-compression.md` - fewer tokens for local models; LLMLingua evaluation.
 - `docs/reply-styles.md` - emoji and caveman reply styles in the composer settings; the ten emoji, Explain and Continue.

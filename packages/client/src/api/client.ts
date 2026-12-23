@@ -261,6 +261,8 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
         if (router.currentRoute.value.name !== 'login') {
           router.replace({ name: 'login' })
         }
+      } else if (responseErrorCode(text) === 'PERMISSION_REQUIRED' && (options.method ?? 'GET') === 'GET') {
+        // A page asking for something this account may not see (docs/accounts.md): it just stays empty.
       } else if (responseErrorCode(text) !== 'AGENT_LOGIN_LEGACY_SESSION') {
         emitAuthNotice('forbidden')
       }

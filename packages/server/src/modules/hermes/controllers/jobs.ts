@@ -7,6 +7,7 @@ import { getHermesBin } from '../services/runtime/path'
 import { execHermesWithBin, spawnHermesWithBin } from '../services/runtime/process'
 import { readSetupRecord } from './mattermost-setup'
 import { hermesGatewayRoute } from '../../studio/public/provider-projection'
+import { getAgentSandboxes } from '../../studio/public/access'
 import { logicalModelSelection } from '../../studio/public/model-routing'
 import { readCronApprovalMode, writeCronApprovalMode } from '../services/cron/approval-mode'
 
@@ -420,9 +421,31 @@ export async function get(ctx: Context) {
   ctx.body = { job: logicalJob(profile, job) }
 }
 
+/**
+ * A job runs with nobody watching, outside Studio. A limited account's job may only be an agent in
+ * the profile's sandbox: no script, folder or model address of its own (docs/accounts.md).
+ */
+async function refuseLimitedJob(ctx: Context, profile: string, body: Record<string, any> = {}): Promise<boolean> {
+  const permissions = ctx.state?.permissions
+  if (!permissions) return false
+  let error = ''
+  if (!permissions.has('agents.unsandboxed')) {
+    if (body.script || body.workdir || body.no_agent === true) error = 'Your account cannot give a job a script or a folder.'
+    else if (!(await getAgentSandboxes().profileStatus(profile)).enabled) error = `Your account only runs jobs in a sandbox, and profile "${profile}" has none. Ask an administrator to turn it on.`
+  }
+  if (!error && body.base_url && !permissions.has('workspace.models')) error = 'Your account cannot set a job\'s model address.'
+  // The Hermes command would read these as its own options.
+  if (!error && [body.schedule, body.schedule_display, body.prompt, body.name].some(value => /^\s*--?[a-z]/i.test(String(value ?? '')))) error = 'A job\'s name, schedule and prompt cannot start with a dash.'
+  if (!error) return false
+  ctx.status = 403
+  ctx.body = { error: { message: error } }
+  return true
+}
+
 export async function create(ctx: Context) {
   const profile = resolveProfile(ctx)
   const body = getBody(ctx)
+  if (await refuseLimitedJob(ctx, profile, body)) return
   const name = String(body.name || '').trim()
   const schedule = String(body.schedule || body.schedule_display || '').trim()
   const prompt = String(body.prompt || '').trim()
@@ -492,6 +515,7 @@ export async function update(ctx: Context) {
   const body = getBody(ctx)
   const existing = findJob(profile, ctx.params.id)
   if (!existing) return sendJobNotFound(ctx)
+  if (await refuseLimitedJob(ctx, profile, { script: existing.script, ...body })) return
 
   const args = getCronArgs(profile, 'edit', ctx.params.id)
   if (body.schedule != null || body.schedule_display != null) {

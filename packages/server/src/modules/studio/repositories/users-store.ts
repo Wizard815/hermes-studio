@@ -1,7 +1,7 @@
 import { userAccessChanged } from './user-access-updates'
 import { randomBytes, scryptSync, timingSafeEqual } from 'crypto'
 import { getDb } from '../infrastructure/database'
-import { USER_PROFILES_TABLE, USER_THEMES_TABLE, USER_THEME_PRESETS_TABLE, USER_NAVIGATION_TABLE, USERS_TABLE } from '../infrastructure/database/schemas'
+import { ACCESS_GROUP_MEMBERS_TABLE, ACCESS_GROUP_PROFILES_TABLE, USER_PROFILES_TABLE, USER_THEMES_TABLE, USER_THEME_PRESETS_TABLE, USER_NAVIGATION_TABLE, USERS_TABLE } from '../infrastructure/database/schemas'
 
 export type UserRole = 'super_admin' | 'admin'
 export type UserStatus = 'active' | 'disabled'
@@ -97,7 +97,8 @@ export function listUsers(): UserSummary[] {
     `SELECT id, username, role, status, created_at, updated_at, last_login_at FROM ${USERS_TABLE} ORDER BY id ASC`
   ).all() as Array<Omit<UserSummary, 'profiles' | 'default_profile'>>
   return users.map(user => {
-    const profiles = listUserProfiles(user.id)
+    // Only the account's own profiles: the ones its groups add are edited on the group.
+    const profiles = listDirectUserProfiles(user.id)
     return {
       ...user,
       profiles: profiles.map(profile => profile.profile_name),
@@ -106,7 +107,7 @@ export function listUsers(): UserSummary[] {
   })
 }
 
-export function listUserProfiles(userId: UserId): UserProfileRecord[] {
+export function listDirectUserProfiles(userId: UserId): UserProfileRecord[] {
   const db = getDb()
   if (!db) return []
   const id = normalizeUserId(userId)
@@ -116,26 +117,28 @@ export function listUserProfiles(userId: UserId): UserProfileRecord[] {
   ).all(id) as unknown as UserProfileRecord[]
 }
 
-export function userCanAccessProfile(userId: UserId, profileName: string): boolean {
+/** Every profile the account may use: its own first, then the ones its groups add. */
+export function listUserProfiles(userId: UserId): UserProfileRecord[] {
+  const own = listDirectUserProfiles(userId)
   const db = getDb()
-  if (!db) return false
   const id = normalizeUserId(userId)
-  if (!id) return false
-  const row = db.prepare(
-    `SELECT 1 FROM ${USER_PROFILES_TABLE} WHERE user_id = ? AND profile_name = ?`
-  ).get(id, profileName)
-  return !!row
+  if (!db || !id) return own
+  const names = new Set(own.map(profile => profile.profile_name))
+  const granted = db.prepare(
+    `SELECT DISTINCT p.profile_name FROM ${ACCESS_GROUP_PROFILES_TABLE} p
+     JOIN ${ACCESS_GROUP_MEMBERS_TABLE} m ON m.group_id = p.group_id
+     WHERE m.user_id = ? ORDER BY p.profile_name ASC`
+  ).all(id) as Array<{ profile_name: string }>
+  return [...own, ...granted.filter(row => !names.has(row.profile_name))
+    .map(row => ({ user_id: id, profile_name: row.profile_name, is_default: 0, created_at: 0 }))]
+}
+
+export function userCanAccessProfile(userId: UserId, profileName: string): boolean {
+  return listUserProfiles(userId).some(profile => profile.profile_name === profileName)
 }
 
 export function getDefaultProfileForUser(userId: UserId): string {
-  const db = getDb()
-  if (!db) return DEFAULT_PROFILE_NAME
-  const id = normalizeUserId(userId)
-  if (!id) return DEFAULT_PROFILE_NAME
-  const row = db.prepare(
-    `SELECT profile_name FROM ${USER_PROFILES_TABLE} WHERE user_id = ? AND is_default = 1 LIMIT 1`
-  ).get(id) as { profile_name?: string } | undefined
-  return row?.profile_name || DEFAULT_PROFILE_NAME
+  return listUserProfiles(userId)[0]?.profile_name || DEFAULT_PROFILE_NAME
 }
 
 export function countUsers(): number {
@@ -267,6 +270,7 @@ export function deleteUser(userId: UserId): boolean {
   db.exec('BEGIN')
   try {
     db.prepare(`DELETE FROM ${USER_PROFILES_TABLE} WHERE user_id = ?`).run(id)
+    db.prepare(`DELETE FROM ${ACCESS_GROUP_MEMBERS_TABLE} WHERE user_id = ?`).run(id)
     db.prepare(`DELETE FROM ${USER_THEME_PRESETS_TABLE} WHERE user_id = ?`).run(id)
     db.prepare(`DELETE FROM ${USER_THEMES_TABLE} WHERE user_id = ?`).run(id)
     db.prepare(`DELETE FROM ${USER_NAVIGATION_TABLE} WHERE user_id = ?`).run(id)

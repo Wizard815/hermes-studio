@@ -2,6 +2,7 @@ import type { Server } from 'socket.io'
 import type { HostSession, Json } from '../contracts/plugins'
 import { authenticateUserToken } from '../public/auth'
 import { userCanAccessProfile } from '../public/users'
+import { mayUse } from '../services/access/socket-access'
 import { getPluginManager, resolvePluginIdentity } from '../services/plugins/host'
 
 /** Authenticated page bridge into the same core session transport used by backend plugins. */
@@ -10,7 +11,7 @@ export function registerPluginSessions(io: Server): void {
   namespace.use(async (socket, next) => {
     const user = await authenticateUserToken(String(socket.handshake.auth?.token || ''))
     const profile = String(socket.handshake.auth?.profile || 'default')
-    if (!user || user.role !== 'super_admin' && !userCanAccessProfile(user.id, profile)) return next(new Error('Plugin session access denied'))
+    if (!user || user.role !== 'super_admin' && (!mayUse(user, 'agents.plugins') || !userCanAccessProfile(user.id, profile))) return next(new Error('Plugin session access denied'))
     socket.data.user = user; socket.data.profile = profile; next()
   })
   namespace.on('connection', socket => {

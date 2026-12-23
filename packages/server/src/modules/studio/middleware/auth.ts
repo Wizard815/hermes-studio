@@ -3,8 +3,10 @@ import { authenticateInternalModelCredential } from '../public/provider-account'
 import { ownedPersonTaskSession } from '../services/person/task-chat'
 import { isPersonSession, isPrivatePersonSession, ownsPersonSession } from '../contracts/person-session'
 import { getSession } from '../repositories/session-store'
+import { canUseProfile } from '../services/access/chat-access'
 import { handleSessionShareHttp } from '../services/session-shares/http-access'
 import type { Context, Next } from 'koa'
+import type { Permission } from '../services/access/permissions'
 import { createHmac, randomUUID, timingSafeEqual } from 'crypto'
 import { getToken } from '../services/auth/token-auth'
 import { runMcpCredentials } from '../services/auth/run-mcp-credentials'
@@ -34,6 +36,8 @@ export interface AuthenticatedUser {
   username: string
   role: UserRole
   profiles?: string[]
+  /** Set for a run token held to one profile. */
+  onlyProfile?: string
 }
 
 export interface RequestProfile {
@@ -56,6 +60,8 @@ interface JwtPayload {
   app_device_code?: string
   app_connection_type?: AppConnectionType
   app_token_id?: string
+  /** A run token for a profile limited accounts also use: only that profile, and no admin powers. */
+  only_profile?: string
   aud: 'hermes-studio'
   iat: number
   exp: number
@@ -75,6 +81,8 @@ declare module 'koa' {
     omiKey?: OmiKeyIdentity
     /** Signed in with a paired phone's key (docs/approval-alerts.md). */
     phoneKey?: PhoneKeyIdentity
+    /** What a limited account may do, set by enforceAccess (docs/accounts.md). Absent for super admins. */
+    permissions?: Set<Permission>
   }
 }
 
@@ -185,6 +193,7 @@ export function signUserJwt(
   now = Date.now(),
   expiresSeconds = DEFAULT_EXPIRES_SECONDS,
   purpose: 'interactive' | 'model_run' = 'interactive',
+  onlyProfile?: string,
 ): string {
   const iat = Math.floor(now / 1000)
   const payload: JwtPayload = {
@@ -193,6 +202,7 @@ export function signUserJwt(
     role: user.role,
     type: 'access',
     purpose,
+    ...(onlyProfile ? { only_profile: onlyProfile } : {}),
     aud: JWT_AUDIENCE,
     iat,
     exp: iat + expiresSeconds,
@@ -277,9 +287,15 @@ export async function issueAppJwt(
   return signAppJwt(user, deviceCode, connectionType, secret, Date.now(), getUserJwtExpiresSeconds())
 }
 
-export async function issueModelRunJwt(user: Pick<UserRecord, 'id' | 'username' | 'role'>): Promise<string> {
+export async function issueModelRunJwt(user: Pick<UserRecord, 'id' | 'username' | 'role'>, onlyProfile?: string): Promise<string> {
   const secret = await getJwtSecret()
-  return signUserJwt(user, secret, Date.now(), getModelRunJwtExpiresSeconds(), 'model_run')
+  return signUserJwt(user, secret, Date.now(), getModelRunJwtExpiresSeconds(), 'model_run', onlyProfile)
+}
+
+/** The account a verified token stands for, held to one profile and a limited role when the token says so. */
+function tokenUser(user: Pick<UserRecord, 'id' | 'username' | 'role'>, payload: JwtPayload): AuthenticatedUser {
+  const authenticated = toAuthenticatedUser(user)
+  return payload.only_profile ? { ...authenticated, role: 'admin', profiles: [payload.only_profile], onlyProfile: payload.only_profile } : authenticated
 }
 
 export function toAuthenticatedUser(user: Pick<UserRecord, 'id' | 'username' | 'role'>): AuthenticatedUser {
@@ -335,7 +351,7 @@ export async function authenticateUserToken(token: string, interactiveOnly = fal
 
   const user = findUserById(payload.sub)
   if (!user || user.status !== 'active') return null
-  return toAuthenticatedUser(user)
+  return tokenUser(user, payload)
 }
 
 export async function isAuthEnabled(): Promise<boolean> {
@@ -554,7 +570,7 @@ export async function requireUserJwt(ctx: Context, next: Next): Promise<void> {
     ctx.status = 404; ctx.body = { error: 'Session not found' }; return
   }
   if (personRefs.length) ctx.state.personSession = getSession(personRefs[0])
-  ctx.state.user = toAuthenticatedUser(user)
+  ctx.state.user = tokenUser(user, payload)
   // Legacy access JWTs cannot distinguish a browser login from a model run.
   ctx.state.interactiveLogin = isInteractiveLogin(payload)
   ctx.state.legacyAccountLogin = payload.type === 'access' && payload.purpose === undefined
@@ -613,6 +629,11 @@ export function resolveRequestedProfile(ctx: Context): string {
   return (headerProfile || queryProfile || bodyProfile || '').trim()
 }
 
+/** Routes that cover every profile of the account, or none, when no profile is named. */
+function spansProfiles(path: string): boolean {
+  return /^\/(?!api\/|v1\/)|^\/api\/(?:auth|access|theme|navigation|app|app-relay|app-connections)(?:\/|$)|^\/api\/openapi\.json$|^\/api\/hermes\/(?:profiles|available-models)(?:\/|$)|^\/api\/studio\/(?:sessions|session-tasks|session-categories|search|usage|workflows|group-chat|announcements)(?:\/|$)/i.test(path)
+}
+
 export async function resolveUserProfile(ctx: Context, next: Next): Promise<void> {
   if (ctx.state.personSession) { ctx.state.profile = { name: ctx.state.personSession.profile || 'default' }; await next(); return }
   if (isAccountModelApiPath(ctx.path) || ctx.path?.startsWith('/api/studio/jev/')) { await next(); return }
@@ -625,11 +646,22 @@ export async function resolveUserProfile(ctx: Context, next: Next): Promise<void
 
   const profileName = resolveRequestedProfile(ctx)
   if (!profileName) {
+    // Without a name, controllers fall back to the active profile, which may not be this account's.
+    // Lists that span the account's profiles keep working without one.
+    if (user.role !== 'super_admin' && !spansProfiles(ctx.path)) {
+      const own = user.onlyProfile || listUserProfiles(user.id)[0]?.profile_name
+      if (!own) {
+        ctx.status = 403
+        ctx.body = { error: 'No profile is assigned to this account. Ask an administrator for one.' }
+        return
+      }
+      ctx.state.profile = { name: own }
+    }
     await next()
     return
   }
 
-  if (user.role !== 'super_admin' && !userCanAccessProfile(user.id, profileName)) {
+  if (!canUseProfile(user, profileName)) {
     ctx.status = 403
     ctx.body = { error: `Profile "${profileName}" is not available for this user` }
     return

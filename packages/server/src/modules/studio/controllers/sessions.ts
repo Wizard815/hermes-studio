@@ -1,3 +1,4 @@
+import { canViewChat, chatListViewer } from '../services/access/chat-access'
 import { personDisplayMessages, personDisplayPage, personDisplayMetadata, PERSON_DISPLAY_PROJECTION } from '../services/chat-run/person-display'
 import { personConversationFlows, personConversationTimeline } from '../services/person/flow-conversation'
 import { isPersonSession, isPrivatePersonSession, ownsPersonSession } from '../contracts/person-session'
@@ -164,13 +165,24 @@ function canAccessProfile(ctx: any, profile: string | null | undefined): boolean
 function filterByAllowedProfiles<T>(ctx: any, items: T[]): T[] {
   const allowed = allowedProfileSet(ctx)
   if (!allowed) return items
-  return items.filter(item => allowed.has(((item as any).profile as string | null | undefined) || 'default'))
+  return items.filter(item => allowed.has(((item as any).profile as string | null | undefined) || 'default') && ownsChat(ctx, item))
+}
+
+/** Limited accounts see their own chats only (docs/accounts.md). Rows from Hermes's own store may lack the owner Studio knows. */
+function ownsChat(ctx: any, chat: any): boolean {
+  if (ctx.state?.user?.role === 'super_admin' || !ctx.state?.user) return true
+  return canViewChat(ctx.state.user, chat.studio_user_id ? chat : { profile: chat.profile, studio_user_id: chat.id ? localGetSession(chat.id)?.studio_user_id : null })
 }
 
 function denySessionAccess(ctx: any, session: any | null | undefined): boolean {
   if (ctx.method === 'GET' && ctx.state?.personTaskRead === session?.id) return false
   if (isPersonSession(session?.id) && ownsPersonSession(ctx.state?.user?.id, session)) return false
   if (isPrivatePersonSession(session?.id)) { ctx.status = 404; ctx.body = { error: 'Session not found' }; return true }
+  if (session && canAccessProfile(ctx, session.profile) && !ctx.state?.sessionShare && !ownsChat(ctx, session)) {
+    ctx.status = 404
+    ctx.body = { error: 'Session not found' }
+    return true
+  }
   if (!session || canAccessProfile(ctx, session.profile)) return false
   ctx.status = 403
   ctx.body = { error: `Profile "${session.profile || 'default'}" is not available for this user` }
@@ -443,7 +455,7 @@ export async function listConversations(ctx: any) {
   const limit = ctx.query.limit ? parseInt(ctx.query.limit as string, 10) : undefined
 
   const profile = explicitProfileFilter(ctx)
-  const sessions = localListSessions(profile, source, limit && limit > 0 ? limit : 200)
+  const sessions = localListSessions(profile, source, limit && limit > 0 ? limit : 200, { viewer: chatListViewer(ctx.state?.user) })
   const summaries: ConversationSummary[] = sessions.map(s => ({
     id: s.id,
     profile: s.profile || null,
@@ -538,6 +550,7 @@ export async function list(ctx: any) {
     ? [...knownProfiles].filter(name => !allowedProfiles || allowedProfiles.has(name))
     : undefined
   const listOptions = {
+    viewer: chatListViewer(ctx.state?.user),
     ...(category === 'pinned' || ctx.query.pinned === 'true' ? { pinned: true } : ctx.query.pinned === 'false' ? { pinned: false } : {}),
     ...(categoryId !== undefined ? { categoryId } : {}),
     ...(includedIds !== undefined ? { includeSessionIds: includedIds } : {}),
@@ -696,16 +709,16 @@ export async function listHermesSessions(ctx: any) {
   const localSessions = agentGroups && source
     ? localListSessions(profile, physicalSource, candidateLimit, {
         historySource: source,
-        ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}),
+        viewer: chatListViewer(ctx.state?.user), ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}),
       })
-    : localListSessions(profile, source, candidateLimit)
+    : localListSessions(profile, source, candidateLimit, { viewer: chatListViewer(ctx.state?.user) })
   const allSessions = isHermesAgentAvailable() && !(agentGroups && source === 'builtin_agent')
     ? await listHermesSessionSummaries(source, candidateLimit, profile)
     : []
   if (agentGroups && allSessions.length) {
     localSessions.push(...localListSessions(profile, undefined, allSessions.length, {
       includeSessionIds: allSessions.map(session => session.id),
-      ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}),
+      viewer: chatListViewer(ctx.state?.user), ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}),
     }))
   }
   const merged = mergeHermesHistorySessions(ctx, profile, allSessions, localSessions, source, agentGroups)
@@ -743,7 +756,7 @@ export async function listHermesSessionGroups(ctx: any) {
     .filter(Boolean)
     .slice(0, 100)
 
-  const localSessions = localListSessions(profile, undefined, 2000)
+  const localSessions = localListSessions(profile, undefined, 2000, { viewer: chatListViewer(ctx.state?.user) })
   const hermesResult = isHermesAgentAvailable()
     ? await listHermesSessionSummaryGroups(limit, profile, includedIds)
     : { groups: [], included: [] }
@@ -764,13 +777,13 @@ export async function listHermesSessionGroups(ctx: any) {
     const localSourceSessions = agentGroups
       ? localListSessions(profile, source === 'builtin_agent' ? undefined : source, limit + 1, {
           historySource: source,
-          ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}),
+          viewer: chatListViewer(ctx.state?.user), ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}),
         })
       : localSessions.filter(session => session.source === source)
     if (agentGroups && hermesGroup?.sessions.length) {
       localSourceSessions.push(...localListSessions(profile, undefined, hermesGroup.sessions.length, {
         includeSessionIds: hermesGroup.sessions.map(session => session.id),
-        ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}),
+        viewer: chatListViewer(ctx.state?.user), ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}),
       }))
     }
     const merged = mergeHermesHistorySessions(
@@ -792,8 +805,8 @@ export async function listHermesSessionGroups(ctx: any) {
 
   const localIncluded = agentGroups
     ? [
-        ...localListSessions(profile, undefined, 2000, { pinned: true, ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}) }),
-        ...(includedIds.length ? localListSessions(profile, undefined, includedIds.length, { includeSessionIds: includedIds, ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}) }) : []),
+        ...localListSessions(profile, undefined, 2000, { pinned: true, viewer: chatListViewer(ctx.state?.user), ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}) }),
+        ...(includedIds.length ? localListSessions(profile, undefined, includedIds.length, { includeSessionIds: includedIds, viewer: chatListViewer(ctx.state?.user), ...(allowedProfiles ? { profiles: [...allowedProfiles] } : {}) }) : []),
       ]
     : localSessions.filter(session => session.is_pinned || includedIds.includes(session.id))
   const included = mergeHermesHistorySessions(ctx, profile, hermesResult.included, localIncluded)
@@ -816,6 +829,7 @@ export async function search(ctx: any) {
   const pendingDeletedIds = [...getPendingDeletedSessionIds()]
   const includeArchived = ctx.query.includeArchived === 'true'
   const results = localSearchSessions(profile, q, limit && limit > 0 ? Math.min(limit, 100) : 20, {
+    viewer: chatListViewer(ctx.state?.user),
     sources: requestedSessionSources(source),
     profiles: searchableProfiles,
     includeArchived,
@@ -1187,7 +1201,7 @@ export function listTasks(ctx: any) {
   const allowed = allowedProfileSet(ctx)
   const profiles = listProfileNamesFromDisk().filter(name => (!runScoped || Boolean(profile))
     && (!profile || profile === name) && (!allowed || allowed.has(name)))
-  ctx.body = listSessionTaskItems({ profiles, excludeSessionIds: [...getPendingDeletedSessionIds()],
+  ctx.body = listSessionTaskItems({ profiles, viewer: chatListViewer(ctx.state?.user), excludeSessionIds: [...getPendingDeletedSessionIds()],
     search: search.trim(), status, order, offset: Number(offset), limit: Number(limit) })
 }
 
@@ -1320,6 +1334,7 @@ export async function importHermesSession(ctx: any) {
   }
 
   const existing = localGetSessionDetail(sessionId)
+  if (denySessionAccess(ctx, existing ?? { id: sessionId, profile })) return
   if (existing) {
     ctx.body = { ok: true, imported: false, session: existing }
     return
@@ -1547,6 +1562,11 @@ export async function batchRemove(ctx: any) {
       continue
     }
     const targetProfile = target.profile || existing?.profile
+    if (!ownsChat(ctx, existing ?? { id, profile: targetProfile })) {
+      results.failed++
+      results.errors.push({ id, error: 'Session not found' })
+      continue
+    }
     if (targetProfile && !canAccessProfile(ctx, targetProfile)) {
       results.failed++
       results.errors.push({ id, error: `Profile "${targetProfile || 'default'}" is not available for this user` })
@@ -1753,6 +1773,11 @@ export function setPermissionMode(ctx: any) {
     ctx.body = { error: 'Unsupported permission mode for this Agent' }
     return
   }
+  if (mode === 'full_access' && ctx.state.permissions && !ctx.state.permissions.has('chat.full_access')) {
+    ctx.status = 403
+    ctx.body = { error: 'Your account cannot turn off approvals. Ask an administrator for "Full access".', permission: 'chat.full_access' }
+    return
+  }
   localUpdateSession(session.id, { permission_mode: mode })
   getChatRunServer()?.emitSessionSettingsUpdated(session.id, { permission_mode: mode })
   ctx.body = { ok: true, permission_mode: mode }
@@ -1817,7 +1842,7 @@ export async function lastMessages(ctx: any) {
   const out: Record<string, { role: string; text: string; at: number }> = {}
   for (const id of ids) {
     const session = localGetSession(id)
-    if (!session || isPrivatePersonSession(session.id) || (!(isPersonSession(session.id) && ownsPersonSession(ctx.state?.user?.id, session)) && !canAccessProfile(ctx, session.profile))) continue
+    if (!session || isPrivatePersonSession(session.id) || (!(isPersonSession(session.id) && ownsPersonSession(ctx.state?.user?.id, session)) && (!canAccessProfile(ctx, session.profile) || !ownsChat(ctx, session)))) continue
     const last = getRecentSessionMessages(id, 1)[0] as any
     if (!last) continue
     const text = typeof last.content === 'string' ? last.content : JSON.stringify(last.content ?? '')
@@ -1852,7 +1877,7 @@ function cleanupChats(ctx: any, limit: number): CleanupChat[] {
   const out: CleanupChat[] = []
   for (const id of ids) {
     const session = localGetSession(id) as any
-    if (!session || isPrivatePersonSession(session.id) || (!(isPersonSession(session.id) && ownsPersonSession(ctx.state?.user?.id, session)) && !canAccessProfile(ctx, session.profile))) continue
+    if (!session || isPrivatePersonSession(session.id) || (!(isPersonSession(session.id) && ownsPersonSession(ctx.state?.user?.id, session)) && (!canAccessProfile(ctx, session.profile) || !ownsChat(ctx, session)))) continue
     out.push({ id, title: String(session.title || ''), profile: String(session.profile || 'default'), provider: String(session.provider || ''), model: String(session.model || ''), apiMode: String(session.api_mode || ''), messageCount: Number(session.message_count || 0) })
   }
   return out
@@ -2064,7 +2089,8 @@ export async function usageStats(ctx: any) {
     ctx.body = { error: 'account must be a Studio user ID or unassigned.' }
     return
   }
-  const selection = { model, agent, account, origin } as import('../contracts/runs/usage').UsageStatsFilters
+  // A limited account sees its own usage, also in a profile it shares.
+  const selection = { model, agent, account: allowedProfileSet(ctx) ? String(ctx.state.user.id) : account, origin } as import('../contracts/runs/usage').UsageStatsFilters
   if (ctx.query?.period === 'today') {
     const timeZone = readFilter(ctx.query?.time_zone) || Intl.DateTimeFormat().resolvedOptions().timeZone
     try {
@@ -2082,7 +2108,9 @@ export async function usageStats(ctx: any) {
     return
   }
   const profiles = profile ? [profile] : listProfileNamesFromDisk().filter(name => !allowed || allowed.has(name))
-  ctx.body = await getAggregatedUsageStats(profiles, days, selection)
+  const stats = await getAggregatedUsageStats(profiles, days, selection)
+  if (allowed && stats.filter_options?.accounts) stats.filter_options.accounts = stats.filter_options.accounts.filter(item => String(item.id) === String(ctx.state.user.id))
+  ctx.body = stats
 }
 
 export async function usagePricing(ctx: any) {

@@ -2,6 +2,7 @@ import type { Socket } from 'socket.io'
 import type { AuthenticatedUser } from '../public/auth'
 import { logger } from '../public/logging'
 import { listSessionStateRecords, markSessionRead, type SessionStateRecord } from '../repositories/session-state-store'
+import { canViewChat } from './access/chat-access'
 import type { SessionListState } from '../../../../../shared/session-state'
 import { getSessionHerdrLink, getSessionLimitHit, onSessionHerdrLinkChanged, onSessionLimitHitChanged, onSessionListChanged } from '../public/session-status'
 
@@ -42,7 +43,7 @@ export class SessionStateSync {
 
   private allowed(user: AuthenticatedUser, session: SessionStateRecord) {
     if (session.id.startsWith('person-main-')) return String(user.id) === String(session.studio_user_id)
-    return this.canAccessProfile(user, session.profile || 'default')
+    return this.canAccessProfile(user, session.profile || 'default') && canViewChat(user, session)
   }
 
   private states(user: AuthenticatedUser, sessionId?: string): SessionListState[] {

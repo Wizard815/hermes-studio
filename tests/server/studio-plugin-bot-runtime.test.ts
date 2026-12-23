@@ -33,6 +33,7 @@ it('executes an account-owned Bot plugin task through the scheduler and chat run
       await fs.mkdir(workspace, { recursive: true });
       workspace = await fs.realpath(workspace);
       const user = users.createUser({ username: 'worker', password: 'fixture', role: 'admin', profiles: ['default'] });
+      require(base + 'repositories/access-store').saveDefaultPermissions(['agents.ekko', 'agents.coding', 'agents.plugins']);
       const installer = users.createUser({ username: 'installer', password: 'fixture', role: 'super_admin', profiles: ['default'] });
       const agentId = 'plugin:example/assistant';
       const selection = { runtime: agentId, mode: 'global', profile: 'default', provider: '', model: 'native' };

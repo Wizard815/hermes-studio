@@ -17,6 +17,11 @@ export function listSessionTaskItems(query: SessionTaskListQuery): SessionTaskLi
     `s.source IN ('api_server', 'cli', 'desktop', 'builtin_agent', 'coding_agent')`,
   ]
   const args: (string | number)[] = [...query.profiles]
+  if (query.viewer) {
+    const unowned = query.viewer.unownedProfiles
+    where.push(`(s.studio_user_id = ?${unowned.length ? ` OR (COALESCE(s.studio_user_id, '') = '' AND s.profile IN (${unowned.map(() => '?').join(',')}))` : ''})`)
+    args.push(String(query.viewer.id), ...unowned)
+  }
   if (query.excludeSessionIds?.length) {
     where.push(`s.id NOT IN (${query.excludeSessionIds.map(() => '?').join(',')})`)
     args.push(...query.excludeSessionIds)

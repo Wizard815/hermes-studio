@@ -13,6 +13,7 @@ import { registerPluginSessions } from '../../packages/server/src/modules/studio
 const state = vi.hoisted(() => ({ runtime: undefined as any }))
 vi.mock('../../packages/server/src/modules/studio/public/auth', () => ({ authenticateUserToken: async (token: string) => token === 'account' ? { id: 1, role: 'admin' } : null }))
 vi.mock('../../packages/server/src/modules/studio/public/users', () => ({ userCanAccessProfile: (_id: number, profile: string) => profile === 'work' }))
+vi.mock('../../packages/server/src/modules/studio/services/access/socket-access', () => ({ mayUse: (_user: unknown, permission: string) => permission === 'agents.plugins' }))
 vi.mock('../../packages/server/src/modules/studio/services/plugins/host', () => ({
   getPluginManager: () => ({ runtime: (_who: unknown, id: string) => { if (id !== 'live') throw new Error('Plugin unavailable'); return state.runtime } }),
   resolvePluginIdentity: (who: any) => { if (who.sessionId !== 'owned') throw new Error('Session unavailable'); return who },

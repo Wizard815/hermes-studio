@@ -137,7 +137,11 @@ vi.mock('../../packages/server/src/modules/studio/repositories/session-category-
 
 vi.mock('../../packages/server/src/modules/studio/repositories/users-store', () => ({
   listUserProfiles: listUserProfilesMock,
+  userCanAccessProfile: (_id: number, profile: string) => listUserProfilesMock().some((item: any) => item.profile_name === profile),
 }))
+
+// No other limited account shares a profile here (tests/server/account-permissions.test.ts covers that).
+vi.mock('../../packages/server/src/modules/studio/repositories/access-store', () => ({ limitedAccountsOfProfile: () => [] }))
 
 vi.mock('../../packages/server/src/modules/studio/repositories/usage-store', () => ({
   deleteUsage: vi.fn(),
@@ -544,7 +548,7 @@ describe('session conversations controller', () => {
     const ctx: any = { query: { humanOnly: 'true', limit: '5' }, body: null }
     await mod.listConversations(ctx)
 
-    expect(localListSessionsMock).toHaveBeenCalledWith(undefined, undefined, 5)
+    expect(localListSessionsMock).toHaveBeenCalledWith(undefined, undefined, 5, { viewer: undefined })
     expect(listConversationSummariesMock).not.toHaveBeenCalled()
     expect(ctx.body.sessions[0]).toMatchObject({ id: 'local-conversation', source: 'cli', title: 'Local' })
   })
@@ -1173,6 +1177,7 @@ describe('session conversations controller', () => {
       profiles: ['default', 'travel'],
       includeArchived: false,
       excludeSessionIds: [],
+      viewer: { id: 1, unownedProfiles: ['default', 'travel'] },
     })
     expect(ctx.body.sessions.map((session: any) => session.id)).toEqual(['default-session', 'travel-session', 'desktop-session'])
   })
@@ -1437,7 +1442,7 @@ describe('session conversations controller', () => {
 
     await mod.listHermesSessions(ctx)
 
-    expect(localListSessionsMock).toHaveBeenCalledWith('travel', undefined, 2000)
+    expect(localListSessionsMock).toHaveBeenCalledWith('travel', undefined, 2000, { viewer: undefined })
     expect(listSessionSummariesMock).toHaveBeenCalledWith(undefined, 2000, 'travel')
     expect(ctx.body.sessions).toEqual([
       expect.objectContaining({ id: 'cli-1', profile: 'travel', webui_imported: true }),
@@ -1556,7 +1561,7 @@ describe('session conversations controller', () => {
 
     await mod.listHermesSessions(ctx)
 
-    expect(localListSessionsMock).toHaveBeenCalledWith('travel', 'cli', 4)
+    expect(localListSessionsMock).toHaveBeenCalledWith('travel', 'cli', 4, { viewer: undefined })
     expect(listSessionSummariesMock).toHaveBeenCalledWith('cli', 4, 'travel')
     expect(ctx.body).toMatchObject({
       sessions: [
@@ -2315,7 +2320,7 @@ describe('session conversations controller', () => {
     expect(getUsageStatsFromDbMock).not.toHaveBeenCalled()
   })
 
-  it('accepts Studio user IDs and applies ownership separately in each accessible Profile', async () => {
+  it('counts only a limited account\'s own usage, whichever account it asks for', async () => {
     const { getSessionUsageAccounts, getUsageAccountOptions } = await import('../../packages/server/src/modules/studio/repositories/usage-accounts')
     vi.mocked(getSessionUsageAccounts).mockImplementation(profile => profile === 'travel' ? { travelSession: '1' } : { defaultSession: '1' })
     try {
@@ -2325,10 +2330,10 @@ describe('session conversations controller', () => {
       listUserProfilesMock.mockReturnValue([{ profile_name: 'travel' }])
       await mod.usageStats(ctx)
       expect(getLocalUsageStatsMock).toHaveBeenCalledOnce()
-      expect(getLocalUsageStatsMock).toHaveBeenCalledWith('travel', 1, expect.objectContaining({ account: '1', sessionAccounts: { travelSession: '1' }, today: expect.any(Object) }))
-      expect(getUsageStatsFromDbMock).toHaveBeenCalledWith(1, undefined, 'travel', [], [], expect.objectContaining({ account: '1', sessionAccounts: { travelSession: '1' } }))
+      expect(getLocalUsageStatsMock).toHaveBeenCalledWith('travel', 1, expect.objectContaining({ account: '9', sessionAccounts: { travelSession: '1' }, today: expect.any(Object) }))
+      expect(getUsageStatsFromDbMock).toHaveBeenCalledWith(1, undefined, 'travel', [], [], expect.objectContaining({ account: '9', sessionAccounts: { travelSession: '1' } }))
       expect(getUsageAccountOptions).toHaveBeenLastCalledWith(['travel'])
-      expect(ctx.body.filter_options.accounts).toEqual([{ id: '1', username: 'ekko' }])
+      expect(ctx.body.filter_options.accounts).toEqual([])
     } finally {
       vi.mocked(getSessionUsageAccounts).mockImplementation(() => ({}))
     }
@@ -2402,7 +2407,7 @@ describe('session conversations controller', () => {
     await mod.usageStats(ctx)
     expect(getLocalUsageStatsMock.mock.calls.map(call => call[0])).toEqual(['travel'])
     expect(getUsageStatsFromDbMock).toHaveBeenCalledOnce()
-    expect(getUsageStatsFromDbMock).toHaveBeenCalledWith(30, undefined, 'travel', [], [], { origin: 'internal' })
+    expect(getUsageStatsFromDbMock).toHaveBeenCalledWith(30, undefined, 'travel', [], [], expect.objectContaining({ origin: 'internal', account: '7' }))
   })
 
   it('returns empty usage without reading a Profile when the administrator has no assigned Profiles', async () => {

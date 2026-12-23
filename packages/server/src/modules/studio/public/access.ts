@@ -1,0 +1,5 @@
+export { limitedConfigView, mayWriteConfigSection } from '../services/access/config-sections'
+export { isPermission, type Permission } from '../services/access/permissions'
+export { permissionsForUser } from '../repositories/access-store'
+export { getAgentSandboxes } from '../services/sandbox/routed'
+export { mayUse } from '../services/access/socket-access'

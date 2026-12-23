@@ -91,6 +91,8 @@ export interface HermesSessionSearchRow extends HermesSessionRow {
 }
 
 export interface SessionListOptions {
+  /** Only this account's chats, plus chats without an owner in `unownedProfiles` (docs/accounts.md). */
+  viewer?: { id: number; unownedProfiles: string[] }
   offset?: number
   categoryId?: number | null
   /** Skip preview/parent-message subqueries when only metadata is needed. */
@@ -733,6 +735,13 @@ function sessionFilterSql(
     if (profiles.length === 0) return null
     clauses.push(`s.profile IN (${profiles.map(() => '?').join(', ')})`)
     params.push(...profiles)
+  }
+
+  if (options.viewer) {
+    const { id, unownedProfiles } = options.viewer
+    const unowned = unownedProfiles.length ? ` OR (COALESCE(s.studio_user_id, '') = '' AND s.profile IN (${unownedProfiles.map(() => '?').join(', ')}))` : ''
+    clauses.push(`(s.studio_user_id = ?${unowned})`)
+    params.push(String(id), ...unownedProfiles)
   }
 
   if (options.sources !== undefined) {

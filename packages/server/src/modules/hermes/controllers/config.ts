@@ -4,6 +4,7 @@ import { getActiveProfileName, getProfileDir } from '../services/profiles/profil
 import { gatewayAutostartDisabledByEnv, reconcileGatewayManagementTransition, restartGatewayForProfile } from '../services/gateway/autostart'
 import { readAppConfig, writeAppConfig, normalizeGatewayAutoStartConfig } from '../../studio/public/app-config'
 import { saveEnvValueForProfile } from '../../studio/public/profile-config'
+import { limitedConfigView, mayWriteConfigSection } from '../../studio/public/access'
 import { logger } from '../../studio/public/logging'
 import { safeFileStore } from '../../studio/public/safe-file-store'
 import { EXCLUSIVE_PLATFORM_CREDENTIAL_KEYS } from '../services/profiles/profile-credentials'
@@ -444,6 +445,11 @@ async function gatewayAutoRestartAllowed(): Promise<boolean> {
 }
 
 export async function getConfig(ctx: any) {
+  await readConfigResponse(ctx)
+  if (ctx.state?.permissions && ctx.status < 400) ctx.body = limitedConfigView(ctx.body)
+}
+
+async function readConfigResponse(ctx: any) {
   try {
     const profile = requestedProfile(ctx)
     const config = await readConfig(profile)
@@ -494,6 +500,9 @@ export async function updateConfig(ctx: any) {
   const { section, values, restart } = ctx.request.body as { section: string; values: Record<string, any>; restart?: boolean }
   if (!section || !values) {
     ctx.status = 400; ctx.body = { error: 'Missing section or values' }; return
+  }
+  if (ctx.state?.permissions && !mayWriteConfigSection(ctx.state.permissions, section)) {
+    ctx.status = 403; ctx.body = { error: `Your account cannot change "${section}" settings. Ask an administrator.` }; return
   }
   try {
     if (section === 'proxy') {

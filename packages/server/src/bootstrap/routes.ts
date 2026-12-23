@@ -119,6 +119,7 @@ import { pluginAdminRoutes } from '../modules/studio/routes/plugin-admin'
 import { chatImportRoutes } from '../modules/studio/routes/chat-import'
 import { testLabRoutes } from '../modules/studio/routes/test-lab'
 import { sandboxRoutes } from '../modules/studio/routes/sandbox'
+import { accessRoutes } from '../modules/studio/routes/access'
 import { forgeSettingsRoutes } from '../modules/studio/routes/forge-settings'
 
 /**
@@ -159,6 +160,7 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
 
   // --- Protected routes (auth required) ---
   app.use(authProtectedRoutes.routes())
+  app.use(accessRoutes.routes())
   app.use(studioAgentRoutes.routes())
   app.use(studioPluginRoutes.routes())
   app.use(desktopBrowserRoutes.routes())

@@ -95,6 +95,7 @@ import { registerBrowserLiveSocket } from '../modules/studio/sockets/browser-liv
 import { getStaticCacheControl, SPA_ENTRY_CACHE_CONTROL } from '../modules/studio/middleware/static-cache'
 import { upstreamUpkeepProxy } from '../modules/studio/middleware/upstream-upkeep-proxy'
 import { requireUserJwt, resolveUserProfile } from '../modules/studio/middleware/auth'
+import { enforceAccess } from '../modules/studio/middleware/access'
 import {
   createCorsOriginResolver,
   parseUpgradeRequestUrl,
@@ -556,7 +557,7 @@ export async function bootstrap() {
   registerDesktopShutdownRoute(app)
 
   // Register all routes (handles auth internally)
-  registerRoutes(app, [requireUserJwt, resolveUserProfile])
+  registerRoutes(app, [requireUserJwt, resolveUserProfile, enforceAccess])
   console.log('[bootstrap] routes registered')
 
   // SPA fallback

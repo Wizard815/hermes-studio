@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, h, onMounted, reactive, ref } from 'vue'
-import { NButton, NDataTable, NForm, NFormItem, NInput, NModal, NPopconfirm, NSelect, NSpace, NTag, useMessage, type DataTableColumns } from 'naive-ui'
+import { NAlert, NButton, NDataTable, NForm, NFormItem, NInput, NModal, NPopconfirm, NSelect, NSpace, NTabPane, NTabs, NTag, useMessage, type DataTableColumns } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import {
   createManagedUser,
@@ -11,6 +11,9 @@ import {
   type UserRole,
   type UserStatus,
 } from '@/api/studio/auth'
+import { fetchAccess, saveAccessDefaults, turnOnSandbox, type AccessOverview } from '@/api/studio/access'
+import AccessGroupsSettings from './AccessGroupsSettings.vue'
+import PermissionList from './PermissionList.vue'
 
 const { t } = useI18n()
 const message = useMessage()
@@ -21,6 +24,40 @@ const users = ref<ManagedUser[]>([])
 const profiles = ref<string[]>([])
 const showModal = ref(false)
 const editingUser = ref<ManagedUser | null>(null)
+const access = ref<AccessOverview | null>(null)
+const defaults = ref<string[]>([])
+const viewed = ref<ManagedUser | null>(null)
+
+const unsandboxed = computed(() => access.value?.sandboxes.filter(item => !item.sandboxed).map(item => item.name) ?? [])
+const accessOf = (id: number) => access.value?.users.find(user => user.id === id)
+const profilesOf = (user: ManagedUser) => accessOf(user.id)?.profiles ?? user.profiles
+const viewedPermissions = computed(() => {
+  const allowed = new Set(viewed.value ? accessOf(viewed.value.id)?.permissions : [])
+  return access.value?.permissions.filter(item => allowed.has(item.key)) ?? []
+})
+
+function showAccess(next: AccessOverview) {
+  access.value = next
+  defaults.value = [...next.defaults]
+}
+
+async function loadAccess() {
+  try { showAccess(await fetchAccess()) }
+  catch { message.error(t('access.loadFailed')) }
+}
+
+async function change(action: () => Promise<unknown>) {
+  saving.value = true
+  try {
+    await action()
+    await loadAccess()
+    message.success(t('common.saved'))
+  } catch (err: any) {
+    message.error(err.message || t('common.saveFailed'))
+  } finally {
+    saving.value = false
+  }
+}
 
 const form = reactive({
   username: '',
@@ -57,6 +94,7 @@ async function loadUsers() {
     const res = await fetchManagedUsers()
     users.value = res.users
     profiles.value = res.profiles
+    await loadAccess()
   } catch (err: any) {
     message.error(err.message || t('users.loadFailed'))
   } finally {
@@ -111,6 +149,7 @@ async function submit() {
     showModal.value = false
     resetForm()
     message.success(t('common.saved'))
+    await loadAccess()
   } catch (err: any) {
     message.error(err.message || t('common.saveFailed'))
   } finally {
@@ -125,6 +164,7 @@ async function setStatus(user: ManagedUser, status: UserStatus) {
     users.value = res.users
     profiles.value = res.profiles
     message.success(t('common.saved'))
+    await loadAccess()
   } catch (err: any) {
     message.error(err.message || t('common.saveFailed'))
   } finally {
@@ -139,6 +179,7 @@ async function removeUser(user: ManagedUser) {
     users.value = res.users
     profiles.value = res.profiles
     message.success(t('common.saved'))
+    await loadAccess()
   } catch (err: any) {
     message.error(err.message || t('common.deleteFailed'))
   } finally {
@@ -180,8 +221,8 @@ const columns = computed<DataTableColumns<ManagedUser>>(() => [
     render: (row) => row.role === 'super_admin'
       ? h('span', { class: 'muted' }, t('users.allProfiles'))
       : h(NSpace, { size: 4 }, {
-        default: () => row.profiles.length
-          ? row.profiles.map(profile => h(NTag, { size: 'small', bordered: false }, { default: () => profile }))
+        default: () => profilesOf(row).length
+          ? profilesOf(row).map(profile => h(NTag, { size: 'small', bordered: false }, { default: () => profile }))
           : h('span', { class: 'muted' }, t('users.noProfiles')),
       }),
   },
@@ -194,10 +235,11 @@ const columns = computed<DataTableColumns<ManagedUser>>(() => [
   {
     title: t('common.edit'),
     key: 'actions',
-    width: 280,
+    width: 360,
     fixed: 'right',
     render: (row) => h(NSpace, { size: 8 }, {
       default: () => [
+        ...(row.role === 'super_admin' ? [] : [h(NButton, { size: 'small', onClick: () => { viewed.value = row } }, { default: () => t('access.view') })]),
         h(NButton, { size: 'small', onClick: () => openEdit(row) }, { default: () => t('common.edit') }),
         h(NButton, {
           size: 'small',
@@ -223,20 +265,54 @@ onMounted(loadUsers)
     <div class="toolbar">
       <div>
         <h3 class="section-title">{{ t('users.title') }}</h3>
-        <p class="section-desc">{{ t('users.description') }}</p>
+        <p class="section-desc">{{ t('access.intro') }}</p>
       </div>
-      <NButton type="primary" @click="openCreate">{{ t('users.create') }}</NButton>
     </div>
 
+    <NAlert v-for="profile in unsandboxed" :key="profile" type="warning" class="notice">
+      <div class="notice-row">
+        <span>{{ t('access.notSandboxed', { name: profile }) }}</span>
+        <NButton size="small" :loading="saving" @click="change(() => turnOnSandbox(profile))">{{ t('access.turnOnSandbox') }}</NButton>
+      </div>
+    </NAlert>
+
+    <NTabs type="segment" class="sections">
+    <NTabPane name="people" :tab="t('access.people')">
+    <div class="toolbar toolbar--end">
+      <NButton type="primary" @click="openCreate">{{ t('users.create') }}</NButton>
+    </div>
     <NDataTable
       :columns="columns"
       :data="users"
       :loading="loading"
       :bordered="false"
       :single-line="false"
-      :scroll-x="1080"
+      :scroll-x="1160"
       size="small"
     />
+    </NTabPane>
+    <NTabPane v-if="access" name="groups" :tab="t('access.groups')">
+      <AccessGroupsSettings :access="access" :users="users" :profiles="profiles" @change="showAccess" />
+    </NTabPane>
+    <NTabPane v-if="access" name="defaults" :tab="t('access.defaults')">
+      <div class="toolbar">
+        <p class="section-desc">{{ t('access.defaultsHint') }}</p>
+        <NButton type="primary" :loading="saving" @click="change(() => saveAccessDefaults(defaults))">{{ t('common.save') }}</NButton>
+      </div>
+      <PermissionList v-model:value="defaults" :permissions="access.permissions" />
+    </NTabPane>
+    </NTabs>
+
+    <NModal
+      :show="!!viewed"
+      preset="card"
+      class="access-preview"
+      :title="t('access.viewTitle', { name: viewed?.username ?? '' })"
+      @update:show="viewed = null"
+    >
+      <PermissionList v-if="viewedPermissions.length" :permissions="viewedPermissions" :value="[]" readonly />
+      <p v-else>{{ t('access.none') }}</p>
+    </NModal>
 
     <NModal v-model:show="showModal" preset="dialog" :title="editingUser ? t('users.edit') : t('users.create')">
       <NForm label-placement="top">
@@ -298,7 +374,31 @@ onMounted(loadUsers)
   color: $text-muted;
 }
 
+.toolbar--end {
+  justify-content: flex-end;
+}
+
+.notice {
+  margin-bottom: 12px;
+}
+
+.notice-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 :deep(.muted) {
   color: $text-muted;
+}
+</style>
+
+<style lang="scss">
+.access-preview {
+  width: min(560px, calc(100vw - 24px));
+  max-height: 85vh;
+  overflow-y: auto;
 }
 </style>
