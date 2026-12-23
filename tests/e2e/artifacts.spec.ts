@@ -1,5 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { paperDocument } from '../../packages/shared/artifact-paper'
 import { BUILT_IN_TYPES, builtInType } from '../../packages/shared/artifacts'
 import { checkArtifact } from '../../packages/server/src/modules/studio/services/studio-artifacts/checks'
 
@@ -259,4 +261,18 @@ test('artifacts: Share makes one link, points it at the newest version and stops
   await page.getByTestId('artifact-share-stop').click()
   await expect(page.getByTestId('artifact-share-make')).toBeVisible()
   await expect(page.getByTestId('artifact-share-link')).toHaveCount(0)
+})
+
+test('artifacts: a diagram in a panel that has no size yet waits, then draws whole', async ({ page }) => {
+  const mermaid = readFileSync(resolve('node_modules/mermaid/dist/mermaid.min.js'), 'utf8')
+  const { compiled } = await checkArtifact(builtInType('diagram')!.starter, builtInType('diagram')!)
+  // Served as a page of its own: Studio's page is not needed, only the frame in a hidden panel.
+  await page.route('**/__panel__', route => route.fulfill({ contentType: 'text/html', body: '<div id="panel" style="display:none;width:600px;height:500px"><iframe sandbox="allow-scripts" src="/__diagram__" style="width:100%;height:100%"></iframe></div>' }))
+  await page.route('**/__diagram__', route => route.fulfill({ contentType: 'text/html', body: paperDocument('diagram', compiled, mermaid, 'n') }))
+  await page.goto('/__panel__')
+  await page.waitForTimeout(1000)
+  await page.evaluate(() => { document.getElementById('panel')!.style.display = 'block' })
+  const piece = page.frameLocator('iframe').getByText('Wall tablet')
+  await expect(piece).toBeVisible({ timeout: 10_000 })
+  expect((await piece.boundingBox())!.width).toBeGreaterThan(20)
 })

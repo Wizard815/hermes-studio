@@ -109,11 +109,15 @@ export function paperDocument(stack: PaperStack, html: string, mermaid: string, 
   if (!boxes.length) { setTimeout(function () { tell(true, ''); }, 0); return; }
   if (typeof mermaid === 'undefined') { fail('Studio could not load its diagram drawer.'); return; }
   mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default', maxTextSize: 80000, suppressErrorRendering: true });
+  // Mermaid measures its text: in a panel that has no size yet, it would draw an empty box and call it done.
+  var sized = new Promise(function (done) {
+    (function look() { if (document.documentElement.clientWidth > 0) done(); else setTimeout(look, 50); })();
+  });
   // One at a time: Mermaid keeps state between drawings.
   boxes.reduce(function (before, box, i) {
     return before.then(function () { return mermaid.render('studio-diagram-' + i, box.textContent); })
       .then(function (drawn) { box.innerHTML = drawn.svg; });
-  }, Promise.resolve()).then(function () { if (stack === 'diagram') size(1); tell(true, ''); }, function (error) { fail(error && error.message || String(error)); });
+  }, sized).then(function () { if (stack === 'diagram') size(1); tell(true, ''); }, function (error) { fail(error && error.message || String(error)); });
 })();
 `
   const nav = stack === 'slides'
