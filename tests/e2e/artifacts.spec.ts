@@ -272,7 +272,10 @@ test('artifacts: a diagram in a panel that has no size yet waits, then draws who
   await page.goto('/__panel__')
   await page.waitForTimeout(1000)
   await page.evaluate(() => { document.getElementById('panel')!.style.display = 'block' })
-  const piece = page.frameLocator('iframe').getByText('Wall tablet')
-  await expect(piece).toBeVisible({ timeout: 10_000 })
+  const drawing = page.frameLocator('iframe').locator('.studio-diagram svg')
+  await expect(drawing).toBeVisible({ timeout: 10_000 })
+  // Drawn while hidden, it is an empty 16 by 16 box.
+  expect(Number((await drawing.getAttribute('viewBox'))!.split(' ')[2])).toBeGreaterThan(300)
+})
   expect((await piece.boundingBox())!.width).toBeGreaterThan(20)
 })
