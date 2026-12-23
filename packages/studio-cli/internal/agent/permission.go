@@ -143,6 +143,7 @@ var pry = []*regexp.Regexp{
 	regexp.MustCompile(`[\w*?\]]\.(pem|key|p12|pfx|kdbx)(\s|$|['"|;&)])`),
 	regexp.MustCompile(`(^|[\s/'"=<])\.env(\.[\w-]+)*(\s|$|['"|;&)])`),
 	regexp.MustCompile(`\.studio-cli/keys\.env|(^|[\s/'"=<])keys\.env(\s|$|['"|;&)])`),
+	regexp.MustCompile(`\.studio-cli/vault|vault/(keys\.json|\.key)|STUDIO_CLI_VAULT_KEY|agent-keys/(keys\.json|\.secret)`),
 	regexp.MustCompile(`/etc/shadow|/run/secrets/|/var/run/secrets/|\.(bash|zsh)_history`),
 }
 

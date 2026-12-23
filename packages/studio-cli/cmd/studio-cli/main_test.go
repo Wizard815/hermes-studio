@@ -73,3 +73,50 @@ func TestMain_DoctorKnowsArgosGroupedNames(t *testing.T) {
 		}
 	}
 }
+
+func TestMain_KeyCommand(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("STUDIO_CLI_HOME", home)
+	t.Setenv("STUDIO_CLI_VAULT_KEY", "")
+	t.Setenv("STUDIO_CLI", "")
+	t.Setenv("STUDIO_CLI_ASKED", "")
+	var out, errs strings.Builder
+	if code := keyCmd([]string{"add", "ha_token", "--note", "Home Assistant"}, strings.NewReader("eyJ-piped-token-value\n"), &out, &errs); code != 0 {
+		t.Fatalf("add: %d %s", code, errs.String())
+	}
+	if code := keyCmd([]string{"add", "GH_TOKEN", "ghp_on_the_command_line"}, strings.NewReader(""), &out, &errs); code == 0 {
+		t.Fatal("a value as an argument must be refused (shell history, ps)")
+	}
+	out.Reset()
+	keyCmd([]string{"allow", "HA_TOKEN", "always"}, nil, &out, &errs)
+	out.Reset()
+	keyCmd([]string{"list"}, nil, &out, &errs)
+	if !strings.Contains(out.String(), "HA_TOKEN") || !strings.Contains(out.String(), "always") || strings.Contains(out.String(), "piped-token") {
+		t.Fatalf("list: %q", out.String())
+	}
+	raw, _ := os.ReadFile(filepath.Join(home, "vault", "keys.json"))
+	if strings.Contains(string(raw), "piped-token") {
+		t.Fatal("stored in the clear")
+	}
+	t.Setenv("STUDIO_CLI", "1")
+	if code := keyCmd([]string{"allow", "HA_TOKEN", "always"}, nil, &out, &errs); code != 2 {
+		t.Fatal("a chat's own bash must not manage keys")
+	}
+}
+
+func TestMain_GetMyToolsCommand(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("STUDIO_CLI_HOME", home)
+	t.Setenv("STUDIO_CLI_GETMYTOOLS", "")
+	var out, errs strings.Builder
+	if code := getMyToolsCmd([]string{"on"}, &out, &errs); code != 0 {
+		t.Fatalf("on: %d %s", code, errs.String())
+	}
+	out.Reset()
+	if code := getMyToolsCmd([]string{"status"}, &out, &errs); code != 0 || !strings.Contains(out.String(), "getmytools: on") {
+		t.Fatalf("status: %q", out.String())
+	}
+	if code := getMyToolsCmd([]string{"sideways"}, &out, &errs); code != 2 {
+		t.Fatal("an unknown word should be refused")
+	}
+}

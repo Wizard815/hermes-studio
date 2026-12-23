@@ -188,6 +188,11 @@ func (p *panel) build() {
 		} else {
 			add("Workshop", "not set · address + API key", func() { p.open("workshop") })
 		}
+		gmt := "off · Enter: settings"
+		if cfg.GetMyToolsOn() {
+			gmt = fmt.Sprintf("on · %d house tools behind get_tool", a.MCPToolCount())
+		}
+		add("getmytools", gmt, func() { p.open("getmytools") })
 		on, all := 0, prompts.List(cfg.Home, cfg.PromptsOff)
 		for _, pr := range all {
 			if pr.On {
@@ -480,6 +485,8 @@ func (p *panel) build() {
 		}})
 	case "workshop":
 		p.workshopPage(add)
+	case "getmytools":
+		p.getMyToolsPage(add)
 	case "prompts":
 		for _, pr := range prompts.List(cfg.Home, cfg.PromptsOff) {
 			pr := pr
@@ -935,4 +942,135 @@ func (p *panel) workshopApply(err error, done string) {
 	}
 	a.Rebuild()
 	p.say("%s", done)
+}
+
+// getMyToolsPage is /settings → getmytools (also /getmytools settings).
+func (p *panel) getMyToolsPage(add func(string, string, func())) {
+	r := p.b.r
+	a, cfg := r.A, r.A.Cfg
+	on := cfg.GetMyToolsOn()
+	state := "off: the house's MCP tools are in the model's list · Enter: turn on"
+	if on {
+		state = "on: only the basic tools stay in the list · Enter: turn off"
+	}
+	add("Tool picker", state, func() {
+		want := !cfg.GetMyTools.On
+		err := a.SetGetMyTools(want)
+		switch {
+		case err != nil:
+			p.saved(err, "")
+		case want != cfg.GetMyToolsOn():
+			p.fail("Saved, but STUDIO_CLI_GETMYTOOLS in the environment says otherwise and wins.")
+		case want:
+			p.say("getmytools is on: %d house tools now sit behind get_tool.", a.MCPToolCount())
+		default:
+			p.say("getmytools is off: the house tools are back in the list.")
+		}
+	})
+	kind := "full: a chat model reads the whole toolbox and picks · Enter: lite"
+	if strings.EqualFold(cfg.GetMyTools.Mode, "lite") {
+		kind = "lite: a ranker scores every tool, code picks · Enter: full"
+	}
+	add("Picker kind", kind, func() {
+		if strings.EqualFold(cfg.GetMyTools.Mode, "lite") {
+			cfg.GetMyTools.Mode = "full"
+		} else {
+			cfg.GetMyTools.Mode = "lite"
+		}
+		cfg.GetMyTools.Local = true
+		msg := "Picker kind saved."
+		if cfg.GetMyTools.Mode == "lite" && cfg.GetMyTools.RankerModel == "" {
+			msg = "Lite saved. Set a ranker model below, or full stays in use."
+		}
+		p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), msg)
+	})
+	if strings.EqualFold(cfg.GetMyTools.Mode, "lite") {
+		rk := cfg.GetMyTools.RankerModel
+		if rk == "" {
+			rk = "none yet"
+		}
+		add("Ranker model", rk+" · Enter: type a /v1/rerank model name", func() {
+			p.ask("Ranker model: ", false, cfg.GetMyTools.RankerModel, func(v string) {
+				cfg.GetMyTools.RankerModel, cfg.GetMyTools.Local = v, true
+				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker model saved.")
+			})
+		})
+		ru := cfg.GetMyTools.RankerURL
+		if ru == "" {
+			ru = "the chat's model server"
+		}
+		add("Ranker address", ru+" · Enter: type a /v1 address (empty = the chat's server)", func() {
+			p.ask("Ranker address: ", false, cfg.GetMyTools.RankerURL, func(v string) {
+				cfg.GetMyTools.RankerURL, cfg.GetMyTools.Local = v, true
+				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker address saved.")
+			})
+		})
+		em := cfg.GetMyTools.EmbedModel
+		if em == "" {
+			em = "none: the ranker scores every tool"
+		}
+		add("Embedding model", em+" · Enter: a /v1/embeddings model that picks the closest tools first (fast on a CPU)", func() {
+			p.ask("Embedding model: ", false, cfg.GetMyTools.EmbedModel, func(v string) {
+				cfg.GetMyTools.EmbedModel, cfg.GetMyTools.Local = v, true
+				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Embedding model saved.")
+			})
+		})
+		ck := cfg.GetMyTools.RankerCheck
+		if ck == "" {
+			ck = "none"
+		}
+		add("Check ranker", ck+" · Enter: a second ranker that must agree on a single pick", func() {
+			p.ask("Check ranker: ", false, cfg.GetMyTools.RankerCheck, func(v string) {
+				cfg.GetMyTools.RankerCheck, cfg.GetMyTools.Local = v, true
+				p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Check ranker saved.")
+			})
+		})
+	}
+	model := cfg.GetMyTools.Model
+	if model == "" {
+		model = "the chat's model"
+	}
+	add("Picker model", model+" · Enter: type a model name (empty = the chat's model)", func() {
+		p.ask("Picker model: ", false, cfg.GetMyTools.Model, func(v string) {
+			cfg.GetMyTools.Model, cfg.GetMyTools.Local = v, true
+			p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Picker model saved.")
+		})
+	})
+	add("Tools per ask", fmt.Sprintf("%d  (Enter: next)", cfg.GetMyToolsMax()), func() {
+		cfg.GetMyTools.Max, cfg.GetMyTools.Local = cfg.GetMyToolsMax()%5+1, true
+		p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), fmt.Sprintf("Up to %d tools per ask.", cfg.GetMyTools.Max))
+	})
+	mem := "on: learns which tools fit which asks · Enter: turn off"
+	if cfg.GetMyTools.NoMemory {
+		mem = "off · Enter: turn on"
+	}
+	add("Memory", mem, func() {
+		cfg.GetMyTools.NoMemory = !cfg.GetMyTools.NoMemory
+		p.saved(cfg.SetKey("getmytools", cfg.GetMyTools), "Memory saved.")
+	})
+	add("Forget what it learned", "wipes "+filepath.Join(cfg.Home, "getmytools", "memory.json"), func() {
+		if err := a.GetMyToolsForget(); err != nil {
+			p.fail("%v", err)
+			return
+		}
+		p.say("Forgotten.")
+	})
+	if a.Studio != nil {
+		src := "set here · Enter: follow the linked Studio's Settings → Tools card instead"
+		if a.GetMyToolsFrom != "" {
+			src = "following " + a.GetMyToolsFrom + " · change it there, or here to set it on this machine"
+		}
+		add("Where it's set", src, func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			if err := a.FollowStudio(ctx); err != nil {
+				p.fail("%v", err)
+				return
+			}
+			p.say("Following %s.", a.GetMyToolsFrom)
+		})
+	}
+	if held := a.GetMyToolsHeld(); len(held) > 0 {
+		add("Handed in this chat", strings.Join(held, ", "), nil)
+	}
 }

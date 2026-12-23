@@ -20,6 +20,8 @@ import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
 import { chatNotesMessages } from '../chat-notes-messages'
 import { chatToolsMessages } from '../chat-tools-messages'
+import { agentKeysMessages } from '../agent-keys-messages'
+import { getMyToolsMessages } from '../getmytools-messages'
 import { chatBoardMessages } from '../chat-board-messages'
 import { liteCoordinatorMessages } from '../lite-coordinators-messages'
 import { watcherMessages } from '../watcher-messages'
@@ -74,6 +76,8 @@ export default {
   ...runLimitsMessages['de'],
   ...chatNotesMessages['de'],
   ...chatToolsMessages['de'],
+  ...agentKeysMessages['de'],
+  ...getMyToolsMessages['de'],
   ...chatBoardMessages['de'],
   ...liteCoordinatorMessages['de'],
   ...watcherMessages['de'],

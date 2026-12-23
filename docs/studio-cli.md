@@ -357,6 +357,20 @@ default. Try bash-only with bigger models.
 
 If `studio-batch` is on the PATH the prompt mentions it.
 
+## getmytools (house tools behind a picker)
+
+`/getmytools` turns it on or off; `/getmytools settings` opens its page. When on, the MCP servers' tools leave the model's list and the model asks `get_tool` for the one to three it needs (`use_tool`, `put_back`). See [getmytools.md](getmytools.md).
+
+## Keys (tokens and passwords)
+
+`studio-cli key add HA_TOKEN` saves a key, typed hidden and sealed in
+`~/.studio-cli/vault`. In a chat the model asks for a missing key with the
+`keys` tool (you type it into a hidden prompt, never the chat) and uses one by
+naming it in bash's `keys`: the command gets `$HA_TOKEN`, you say Yes once per
+chat unless the key says `always`, and the value is masked in what the model
+reads. With a Studio link, Studio's Settings → Keys are used too. Details:
+[agent-keys.md](agent-keys.md).
+
 ## What needs your Yes
 
 Code decides this, never the model.
