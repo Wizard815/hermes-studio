@@ -5,6 +5,8 @@ import { androidDeviceManager } from '../services/android/manager'
 import { setPhoneAgentEmitter } from '../services/android/phone-agent'
 
 const MAX_WATCHES_PER_SOCKET = 4
+/** About two seconds of video. */
+const MAX_UNANSWERED_PACKETS = 60
 
 /**
  * `/android` namespace: live device screens and input for the Studio panel.
@@ -35,7 +37,7 @@ export function setupAndroidDeviceSocket(io: Server): { close: () => void } {
       if (!SERIAL.test(serial)) return reply({ ok: false, error: 'Invalid device serial' })
       if (watches.has(serial)) return reply({ ok: true })
       if (watches.size >= MAX_WATCHES_PER_SOCKET) return reply({ ok: false, error: 'Too many device screens open' })
-      try {
+      const watchPictures = () => {
         const stop = androidDeviceManager.frames.watch(serial, frame => {
           if (inFlight > 1) return
           inFlight += 1
@@ -52,6 +54,28 @@ export function setupAndroidDeviceSocket(io: Server): { close: () => void } {
           socket.emit('screen.ended', { serial, reason })
         })
         watches.set(serial, stop)
+      }
+      // Emulators on this machine already have a fast stream of their own.
+      const video = data?.video === true && !serial.startsWith('emulator-') && androidDeviceManager.video.available()
+      try {
+        if (video) {
+          let unanswered = 0
+          let waitForKey = false
+          const stop = androidDeviceManager.video.watch(serial, packet => {
+            // Video can't skip single frames: a viewer that falls behind rejoins at the next key frame.
+            if (unanswered > MAX_UNANSWERED_PACKETS) waitForKey = true
+            else if (packet.key) waitForKey = false
+            if (waitForKey && !packet.config) return
+            unanswered += 1
+            socket.timeout(10_000).emit('screen.video', {
+              serial, config: packet.config, key: packet.key, pts: packet.pts, data: packet.data,
+            }, () => { unanswered = Math.max(0, unanswered - 1) })
+          }, () => {
+            // Old phones and locked-down builds may refuse the video server. Screenshots still work.
+            if (socket.connected && watches.get(serial) === stop) watchPictures()
+          })
+          watches.set(serial, stop)
+        } else watchPictures()
         reply({ ok: true })
       } catch (error) {
         reply({ ok: false, error: (error as Error).message })

@@ -14,7 +14,7 @@ const DEVICES = [
 interface SocketLog { events: Array<{ name: string; data: any }> }
 
 /** Just enough of Engine.IO v4 / Socket.IO v5 for the `/android` namespace. */
-function serveAndroidSocket(ws: WebSocketRoute, log: SocketLog) {
+function serveAndroidSocket(ws: WebSocketRoute, log: SocketLog, silent: (data: any) => boolean = () => false) {
   ws.send(`0${JSON.stringify({ sid: 'e2e', upgrades: [], pingInterval: 25000, pingTimeout: 20000, maxPayload: 1e6 })}`)
   ws.onMessage(message => {
     const text = String(message)
@@ -25,7 +25,7 @@ function serveAndroidSocket(ws: WebSocketRoute, log: SocketLog) {
     const [name, data] = JSON.parse(event[2])
     log.events.push({ name, data })
     if (event[1]) ws.send(`43/android,${event[1]}[{"ok":true}]`)
-    if (name === 'screen.watch') {
+    if (name === 'screen.watch' && !silent(data)) {
       ws.send(`451-/android,["screen.frame",{"serial":${JSON.stringify(data.serial)},"mime":"image/png","width":2,"height":4,"source":"screencap","data":{"_placeholder":true,"num":0}}]`)
       ws.send(PNG)
     }
@@ -77,7 +77,7 @@ test('lists devices, streams the selected screen and sends taps and keys', async
 
   const screen = page.getByTestId('android-screen')
   await expect(screen).toBeVisible()
-  await expect.poll(() => socket.events.find(e => e.name === 'screen.watch')?.data).toEqual({ serial: 'emulator-5554' })
+  await expect.poll(() => socket.events.find(e => e.name === 'screen.watch')?.data).toMatchObject({ serial: 'emulator-5554' })
 
   const box = (await screen.boundingBox())!
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 4)
@@ -92,6 +92,60 @@ test('lists devices, streams the selected screen and sends taps and keys', async
   await list.locator('.android-device').nth(1).click()
   await expect.poll(() => socket.events.filter(e => e.name === 'screen.unwatch').map(e => e.data.serial)).toEqual(['emulator-5554'])
   await expect.poll(() => socket.events.filter(e => e.name === 'screen.watch').map(e => e.data.serial)).toContain('192.168.1.20:5555')
+  expect(errors).toEqual([])
+})
+
+test('plays live video on a canvas, and goes back to screenshots when the browser gives up', async ({ page }) => {
+  // The test browser may have no H.264, so the decoder is a stand-in that draws one green frame per packet.
+  await page.addInitScript(() => {
+    ;(window as any).decoded = []
+    ;(window as any).EncodedVideoChunk = class { constructor(init: object) { Object.assign(this, init) } }
+    ;(window as any).VideoDecoder = class {
+      static async isConfigSupported() { return { supported: true } }
+      state = 'unconfigured'
+      hooks: any
+      constructor(hooks: any) { this.hooks = hooks }
+      configure(config: any) { this.state = 'configured'; (window as any).decoded.push(config.codec) }
+      decode(chunk: any) {
+        if (chunk.timestamp === 99) return this.hooks.error(new Error('broken'))
+        const canvas = new OffscreenCanvas(40, 80)
+        const context = canvas.getContext('2d')!
+        context.fillStyle = 'rgb(0, 200, 0)'
+        context.fillRect(0, 0, 40, 80)
+        this.hooks.output(new VideoFrame(canvas, { timestamp: chunk.timestamp }))
+      }
+      close() { this.state = 'closed' }
+    }
+  })
+  const { socket, errors } = await openFixture(page)
+  let push = (_pts: number, _config: boolean, _key: boolean) => {}
+  await page.routeWebSocket('**/socket.io/**', ws => {
+    serveAndroidSocket(ws, socket, data => data.video === true)
+    push = (pts, config, key) => {
+      ws.send(`451-/android,["screen.video",{"serial":"emulator-5554","config":${config},"key":${key},"pts":${pts},"data":{"_placeholder":true,"num":0}}]`)
+      ws.send(config ? Buffer.from([0, 0, 0, 1, 0x67, 0x42, 0xc0, 0x1f, 0xda]) : Buffer.from([0, 0, 0, 1, key ? 0x65 : 0x41, 1]))
+    }
+  })
+  await page.goto('/__android_view__')
+  await expect.poll(() => socket.events.find(e => e.name === 'screen.watch')?.data).toEqual({ serial: 'emulator-5554', video: true })
+  push(0, true, false)
+  push(1, false, false) // before the first key frame: skipped
+  push(2, false, true)
+  push(3, false, false)
+  const video = page.getByTestId('android-video')
+  await expect(video).toBeVisible()
+  await expect(page.getByTestId('android-view')).toContainText('Live video')
+  await expect.poll(() => video.evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height, canvas.getContext('2d')!.getImageData(20, 40, 1, 1).data[1] > 150])).toEqual([40, 80, true])
+  expect(await page.evaluate(() => (window as any).decoded)).toEqual(['avc1.42c01f'])
+
+  const box = (await video.boundingBox())!
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 4)
+  await expect.poll(() => socket.events.find(e => e.name === 'input')?.data.gesture).toMatchObject({ type: 'tap', x: expect.closeTo(0.5, 1), y: expect.closeTo(0.25, 1) })
+
+  push(99, false, false)
+  await expect(page.getByTestId('android-screen')).toBeVisible()
+  await expect(video).toHaveCount(0)
+  expect(socket.events.filter(e => e.name === 'screen.watch').at(-1)?.data).toEqual({ serial: 'emulator-5554', video: false })
   expect(errors).toEqual([])
 })
 
