@@ -286,7 +286,11 @@ export async function refreshProviderModelCatalog(input: {
     credential_kind: input.credential_kind || (input.api_key ? 'api_key' : 'none'),
   })
   if (fetched.length > 0) {
+    // Keep a saved default the Provider no longer lists marked as unavailable.
+    const existing = resolveProviderCatalogEntry(await readProviderModelCatalogCache(), provider, baseUrl, { freeOnly: input.free_only })
+    const unavailable = (existing?.unavailable_models || []).filter(model => !fetched.includes(model))
     return writeProviderModelCatalogEntry({
+      ...(unavailable.length ? { unavailable_models: unavailable } : {}),
       provider,
       label: input.label,
       base_url: baseUrl,
@@ -623,18 +627,21 @@ async function runLimited<T>(items: T[], limit: number, worker: (item: T) => Pro
   await Promise.all(workers)
 }
 
+/** A little under a day, so the daily check does not just miss a list saved by the one before. */
+const CATALOG_MAX_AGE_MS = 23 * 60 * 60_000
+
 export async function refreshConfiguredProviderModelCatalogs(options: { force?: boolean } = {}): Promise<void> {
   try { providerAccountId() } catch {
     for (const user of listUsers().filter(user => user.status === 'active')) await withProviderAccount(user.id, async () => { await importAccountProviders(); await refreshConfiguredProviderModelCatalogs(options) })
     return
   }
   const cache = await readProviderModelCatalogCache()
-  if (!options.force && Object.keys(cache.providers).length > 0) {
-    logger.info('[model-catalog-cache] provider model catalog cache exists; skipping startup refresh')
-    return
+  // Local servers such as Argos rename and drop models, so a saved list is only good for a while.
+  const isFresh = (candidate: RefreshCandidate) => {
+    const entry = resolveProviderCatalogEntry(cache, candidate.provider, candidate.base_url, { freeOnly: candidate.free_only })
+    return !!entry && Date.now() - Date.parse(entry.updated_at) < CATALOG_MAX_AGE_MS
   }
-
-  const candidates = await collectRefreshCandidates()
+  const candidates = (await collectRefreshCandidates()).filter(candidate => options.force || !isFresh(candidate))
   if (candidates.length === 0) return
   logger.info('[model-catalog-cache] refreshing %d configured provider catalogs', candidates.length)
   await runLimited(candidates, 4, async (candidate) => {

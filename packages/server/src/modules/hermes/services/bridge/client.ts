@@ -1,5 +1,5 @@
 import { logicalHermesMetadata } from '../../../studio/public/model-routing'
-import { hermesGatewaySelection } from '../../../studio/public/provider-projection'
+import { defaultGatewayModel, hermesGatewaySelection } from '../../../studio/public/provider-projection'
 import { studioModelReasoningEffort } from '../../../studio/public/model-reasoning-effort'
 import { setTimeout as delay } from 'timers/promises'
 import { createConnection, type Socket } from 'net'
@@ -459,7 +459,12 @@ export class AgentBridgeClient {
       const timeoutMs = options.timeoutMs || this.timeoutMs
       const startedAt = Date.now()
       const action = String(payload.action || '')
-      if (['chat', 'context_estimate', 'switch_session_model'].includes(action) && payload.model && payload.provider) {
+      const routed = ['chat', 'context_estimate', 'switch_session_model'].includes(action)
+      if (routed && payload.provider && !payload.model) {
+        const model = await defaultGatewayModel(String(payload.profile || 'default'), String(payload.provider))
+        if (model) payload = { ...payload, model }
+      }
+      if (routed && payload.model && payload.provider) {
         const sessionId = typeof payload.session_id === 'string' ? payload.session_id.trim() : undefined
         payload = { ...payload, ...await hermesGatewaySelection(String(payload.profile || 'default'), String(payload.provider), String(payload.model), sessionId) }
       }
