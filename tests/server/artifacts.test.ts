@@ -353,6 +353,20 @@ describe('Artifacts: documents, diagrams and slides (text, never code)', () => {
       expect(await failed(good, 'diagram'), good).toEqual([])
   })
 
+  it('refuses React or HTML sent as slides or a document, with the shape to write; code in a code block is fine', async () => {
+    const { service } = await setup()
+    const react = 'import React from "react"\nexport default function App() { return <div><h1>House AI</h1></div> }'
+    await expect(service.run('create', { type: 'slides', content: react }, 7, 'c')).rejects.toThrow(/plain Markdown[\s\S]*---[\s\S]*mermaid/)
+    expect(await failed('<div>\n<h1>Hi</h1>\n</div>', 'document')).toContain('is-text')
+    expect(await failed(`# How\n\n\`\`\`jsx\n${react}\n\`\`\`\n`, 'document')).toEqual([])
+  })
+
+  it('knows the names models guess for a type', async () => {
+    const { service } = await setup()
+    expect((await service.run('create', { type: 'mermaid', content: 'flowchart LR\n a --> b' }, 7, 'c')).type).toBe('diagram')
+    expect((await service.run('create', { type: 'presentation', content: '# A' }, 7, 'c')).type).toBe('slides')
+  })
+
   it('takes the text out of the code block or front matter models put around it', async () => {
     expect(await failed('```mermaid\nflowchart LR\n  a --> b\n```', 'diagram')).toEqual([])
     expect(await draw('document', '```markdown\n# Title\n\n```sh\nls\n```\n```')).toMatch(/^<h1 id="title">Title<\/h1>/)

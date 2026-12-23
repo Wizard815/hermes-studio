@@ -30,7 +30,8 @@ table { border-collapse: collapse; } th, td { border-bottom: 1px solid var(--lin
 blockquote { margin-left: 0; padding: 2px 0 2px 14px; border-left: 3px solid var(--line); }
 hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
 img { max-width: 100%; }
-.studio-diagram { overflow: auto; } .studio-diagram svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
+/* Diagrams stay on a light sheet in dark mode too: chats and people write light box colours into them. */
+.studio-diagram { overflow: auto; background: #fff; color: #1b1f24; color-scheme: light; border-radius: 8px; padding: 8px; } .studio-diagram svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 .studio-diagram pre { white-space: pre-wrap; }
 .doc { max-width: 46rem; margin: 0 auto; padding: 24px 20px 64px; } .doc > :first-child { margin-top: 0; }
 #studio-nav { position: fixed; inset: auto 0 0; display: flex; gap: 8px; align-items: center; justify-content: center; padding: 6px; background: Canvas; border-top: 1px solid var(--line); z-index: 5; font-size: 14px; }
@@ -107,8 +108,7 @@ export function paperDocument(stack: PaperStack, html: string, mermaid: string, 
   var boxes = [].slice.call(document.querySelectorAll('.${DIAGRAM_CLASS}'));
   if (!boxes.length) { setTimeout(function () { tell(true, ''); }, 0); return; }
   if (typeof mermaid === 'undefined') { fail('Studio could not load its diagram drawer.'); return; }
-  var dark = matchMedia('(prefers-color-scheme: dark)').matches;
-  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: dark ? 'dark' : 'default', maxTextSize: 80000, suppressErrorRendering: true });
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default', maxTextSize: 80000, suppressErrorRendering: true });
   // One at a time: Mermaid keeps state between drawings.
   boxes.reduce(function (before, box, i) {
     return before.then(function () { return mermaid.render('studio-diagram-' + i, box.textContent); })

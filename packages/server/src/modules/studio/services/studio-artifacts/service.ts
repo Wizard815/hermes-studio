@@ -1,5 +1,5 @@
 import {
-  ARTIFACT_LIMITS, DEFAULT_TYPE, SHARE_DAYS, block, isPaper, oneLine, parseJson, typeBrief,
+  ARTIFACT_LIMITS, DEFAULT_TYPE, SHARE_DAYS, TYPE_NAMES, block, isPaper, oneLine, parseJson, typeBrief,
   type Artifact, type ArtifactType, type CheckResult,
 } from '../../../../../../shared/artifacts'
 import { LAYOUT_GUIDE } from '../../../../../../shared/widget-layout'
@@ -67,7 +67,10 @@ export class ArtifactsService {
   // --- Types -------------------------------------------------------------------
 
   types(): ArtifactType[] { return this.deps.file.types() }
-  type(id: string): ArtifactType { return this.deps.file.type(id || DEFAULT_TYPE) }
+  type(id: string): ArtifactType {
+    const known = this.types().some(type => type.id === id)
+    return this.deps.file.type((known ? id : TYPE_NAMES[id.toLowerCase()] ?? id) || DEFAULT_TYPE)
+  }
   saveType(raw: unknown, id?: string): ArtifactType { return this.deps.file.saveType(raw, id) }
   removeType(id: string): ArtifactType | null { return this.deps.file.removeType(id) }
 

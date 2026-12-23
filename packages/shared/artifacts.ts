@@ -37,6 +37,11 @@ export const ARTIFACT_LIMITS = {
 } as const
 
 export const DEFAULT_TYPE = 'react'
+/** What models call a type when they guess instead of asking for the list. */
+export const TYPE_NAMES: Record<string, string> = {
+  mermaid: 'diagram', flowchart: 'diagram', map: 'diagram', doc: 'document', markdown: 'document', plan: 'document', guide: 'document', report: 'document', notes: 'document',
+  slide: 'slides', deck: 'slides', 'slide-deck': 'slides', presentation: 'slides',
+}
 export const TYPE_ID = /^[a-z][a-z0-9-]{1,31}$/
 export const ARTIFACT_ID = /^a_[A-Za-z0-9_-]{6,40}$/
 
@@ -56,6 +61,7 @@ export const ARTIFACT_CHECKS: CheckInfo[] = [
   { id: 'no-filler', stacks: ['react', 'doc', 'diagram', 'slides'], level: 'should', about: 'No lorem ipsum or placeholder text (nor TODO in code).' },
   { id: 'local-files', stacks: ['react', 'doc', 'slides'], level: 'should', about: 'No pictures or fonts from the internet (they would not load): draw with CSS or SVG.' },
   { id: 'has-text', stacks: ['doc', 'slides'], level: 'must', about: 'There is something to read.' },
+  { id: 'is-text', stacks: ['doc', 'slides'], level: 'must', about: 'It is Markdown, not React or HTML.' },
   { id: 'diagrams', stacks: ['doc', 'diagram', 'slides'], level: 'must', about: 'Every Mermaid diagram parses.' },
   { id: 'slide-count', stacks: ['slides'], level: 'must', about: `At most ${ARTIFACT_LIMITS.slides} slides, with --- alone on a line between them.` },
   { id: 'title', stacks: ['doc'], level: 'should', about: 'It starts with a title (# Title).' },
@@ -171,7 +177,7 @@ const WIDGET_RULES = [
 const MERMAID_RULES = [
   'Mermaid: flowchart, sequenceDiagram, stateDiagram-v2, erDiagram, classDiagram, gantt, timeline, mindmap, pie, gitGraph, journey, quadrantChart, architecture-beta.',
   'Put labels with spaces, brackets, slashes or colons in double quotes: argos["Argos (:8081)"], subgraph pi["Pi (Atlas)"], a -->|"reads /events"| b. An unquoted ( ) in a label is the usual reason a diagram does not parse. Node ids are short words without spaces; never use "end" as an id.',
-  'Keep one diagram under about 25 boxes; group with subgraph (one per PC, room or app). Do not set colours or themes: Studio draws light and dark.',
+  'Keep one diagram under about 25 boxes; group with subgraph (one per PC, room or app). Do not set colours or themes.',
 ]
 
 const DOC_RULES = [
@@ -186,7 +192,7 @@ const DOC_RULES = [
 
 const DIAGRAM_RULES = [
   'One Mermaid diagram: a network map, a flowchart, how apps connect, a timeline. The content is only the Mermaid source: no Markdown, no ``` around it, no explanation.',
-  'Pick the kind that fits: flowchart LR or TD for maps and steps, sequenceDiagram for who calls whom, timeline or gantt for dates.',
+  'Pick the kind that fits: flowchart TD for maps and steps (it is read in a tall panel; LR only for a few boxes in a row), sequenceDiagram for who calls whom, timeline or gantt for dates.',
   ...MERMAID_RULES,
   'Say on the arrows what goes over them ("asks", "events", "backs up nightly"). Draw only what you know is there; mark a guess with a dotted arrow (-.->) and the word "maybe".',
   'Answer with the whole diagram each time.',

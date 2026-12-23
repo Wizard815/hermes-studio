@@ -106,6 +106,17 @@ async function diagramProblem(source: string): Promise<string> {
 
 const words = (text: string) => text.replace(/(`{3,})[\s\S]*?\1/g, ' ').replace(/[#*_>|`-]+/g, ' ').split(/\s+/).filter(Boolean).length
 
+/** React or HTML outside its code blocks: what a model writes when it made a dashboard before and skips this type's rules. */
+function looksLikeCode(text: string): boolean {
+  const plain = text.replace(/^( {0,3})(`{3,}|~{3,})[\s\S]*?^ {0,3}\2[^\S\n]*$/gm, '')
+  return /^\s*(?:import\s[^\n]*\bfrom\s*['"]|export\s+default\b)/m.test(plain) || /^\s*<(?:!doctype|html|body|section|div|main)\b/i.test(plain)
+}
+const SHAPE: Record<PaperStack, string> = {
+  doc: '# Title\n\nOne paragraph.\n\n## A section\n\n- a point',
+  slides: '# Title\n\nOne line under it\n\n---\n\n## What this slide says\n\n- a point\n\n---\n\n## The next one\n\n```mermaid\nflowchart LR\n  a["Phone"] --> b["House AI"]\n```',
+  diagram: 'flowchart TD\n  a["Phone"] -->|"asks"| b["House AI"]',
+}
+
 export async function paperChecks(content: string, type: ArtifactType): Promise<CheckOutcome> {
   const stack = type.stack as PaperStack
   const text = unwrap(content, stack)
@@ -116,6 +127,7 @@ export async function paperChecks(content: string, type: ArtifactType): Promise<
   add('size', kb <= ARTIFACT_LIMITS.content / 1000, `${kb} KB is too big; keep it under ${ARTIFACT_LIMITS.content / 1000} KB.`)
   const slides = stack === 'slides' ? splitSlides(text) : []
   if (stack !== 'diagram') add('has-text', !!(stack === 'slides' ? slides.length : text.trim()), 'It is empty: write the text in Markdown.')
+  if (stack !== 'diagram') add('is-text', !looksLikeCode(text), `This is React or HTML, but ${type.id} is plain Markdown and Studio draws it. Write it like this:\n\n${SHAPE[stack]}\n\n`)
   if (stack === 'slides') add('slide-count', slides.length <= ARTIFACT_LIMITS.slides, `${slides.length} slides; keep it to ${ARTIFACT_LIMITS.slides}.`)
 
   const diagrams = stack === 'diagram' ? [text] : stack === 'slides' ? slides.flatMap(diagramsIn) : diagramsIn(text)
