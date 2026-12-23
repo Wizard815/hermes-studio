@@ -9,7 +9,7 @@ import '../../../packages/client/src/styles/global.scss'
 
 // A chat's tool call that made an artifact, and the side panel it opens; the API is mocked by the spec.
 const sent: string[] = []
-;(window as any).artifactPaneFixture = { sent }
+;(window as any).artifactPaneFixture = { sent, open: (_id: string) => {} }
 const message = {
   id: 'm1', role: 'tool', timestamp: 1, content: '', toolName: 'mcp_ekko_studio_ekko_studio_use_artifacts', toolStatus: 'done',
   toolArgs: { action: 'create', arguments: { type: 'dashboard', title: 'House GPUs' } },
@@ -20,6 +20,7 @@ const { useToolPanelStore } = await import(/* @vite-ignore */ '/src/stores/herme
 // The aside is a flex row, like the chat's own side panel.
 const Shell = defineComponent(() => {
   const panel = useToolPanelStore()
+  ;(window as any).artifactPaneFixture.open = (id: string) => panel.openArtifact(id)
   return () => h('main', { style: { height: '100vh', display: 'flex' } }, [
     h('section', { style: { flex: 1, padding: '16px' } }, [h(MessageItem, { message: message as any })]),
     panel.artifact

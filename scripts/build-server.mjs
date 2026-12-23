@@ -44,6 +44,15 @@ if (existsSync(serverAssetsSrcDir)) {
   cpSync(serverAssetsSrcDir, resolve(serverOutDir, 'assets'), { recursive: true })
 }
 
+// What a shared artifact's page runs (docs/artifacts.md): the server puts these inline.
+const artifactRuntimeDir = resolve(serverOutDir, 'assets', 'artifact-runtime')
+mkdirSync(artifactRuntimeDir, { recursive: true })
+for (const [name, file] of Object.entries({
+  react: 'react/umd/react.production.min.js',
+  reactDom: 'react-dom/umd/react-dom.production.min.js',
+  mermaid: 'mermaid/dist/mermaid.min.js',
+})) cpSync(resolve(rootDir, 'node_modules', file), resolve(artifactRuntimeDir, `${name}.js`))
+
 // Herdr App's Space Folders layout installer, shown (and downloadable) from Studio's herdr settings.
 mkdirSync(resolve(serverOutDir, 'assets', 'herdr'), { recursive: true })
 cpSync(resolve(rootDir, 'scripts/install-herdr-app-layout.sh'), resolve(serverOutDir, 'assets', 'herdr', 'install-herdr-app-layout.sh'))

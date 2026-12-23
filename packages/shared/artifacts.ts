@@ -4,13 +4,19 @@
  * web page design. An artifact TYPE is the template that helps the model make
  * one: its rules, sample data, a starter and the checks the answer must pass.
  *
- * Two stacks: `react` (one React component, drawn in a sealed frame with no
- * network) and `widget` (a Studio Own custom widget layout, checked data that
- * is never run). React is the default.
+ * Stacks: `react` (one React component, drawn in a sealed frame with no
+ * network), `widget` (a Studio Own custom widget layout, checked data that is
+ * never run), and the paper stacks, which are text, never code: `doc`
+ * (Markdown), `diagram` (Mermaid) and `slides` (Markdown, one slide between
+ * two `---` lines). React is the default.
  */
 
-export const ARTIFACT_STACKS = ['react', 'widget'] as const
+export const ARTIFACT_STACKS = ['react', 'widget', 'doc', 'diagram', 'slides'] as const
 export type ArtifactStack = typeof ARTIFACT_STACKS[number]
+export const PAPER_STACKS = ['doc', 'diagram', 'slides'] as const
+export type PaperStack = typeof PAPER_STACKS[number]
+/** Text stacks: no code, no data prop, no house feed. */
+export const isPaper = (stack: string | undefined): stack is PaperStack => (PAPER_STACKS as readonly string[]).includes(String(stack))
 
 export const ARTIFACT_LIMITS = {
   name: 40,
@@ -24,6 +30,10 @@ export const ARTIFACT_LIMITS = {
   versions: 20,
   types: 40,
   perUser: 200,
+  slides: 60,
+  slideWords: 90,
+  /** A house feed's answer, as a shared link keeps it. */
+  sharedData: 200_000,
 } as const
 
 export const DEFAULT_TYPE = 'react'
@@ -33,26 +43,32 @@ export const ARTIFACT_ID = /^a_[A-Za-z0-9_-]{6,40}$/
 /** `must` checks always run for their stack and block a save; `should` checks are the type's pick and only warn. */
 export type CheckLevel = 'must' | 'should'
 
-export interface CheckInfo { id: string; stack: ArtifactStack; level: CheckLevel; about: string }
+export interface CheckInfo { id: string; stacks: ArtifactStack[]; level: CheckLevel; about: string }
 
 export const ARTIFACT_CHECKS: CheckInfo[] = [
-  { id: 'compiles', stack: 'react', level: 'must', about: 'The code compiles (JSX or TSX).' },
-  { id: 'has-app', stack: 'react', level: 'must', about: 'It exports a component: export default function App, or a function named App.' },
-  { id: 'imports', stack: 'react', level: 'must', about: 'It imports only from "react".' },
-  { id: 'sealed', stack: 'react', level: 'must', about: 'No network, storage, eval, frames or script tags: the preview has none of them.' },
-  { id: 'size', stack: 'react', level: 'must', about: `At most ${ARTIFACT_LIMITS.content / 1000} KB.` },
-  { id: 'uses-data', stack: 'react', level: 'should', about: 'It reads the data prop instead of numbers typed into the code.' },
-  { id: 'alt-text', stack: 'react', level: 'should', about: 'Every <img> has alt text.' },
-  { id: 'no-filler', stack: 'react', level: 'should', about: 'No lorem ipsum, TODO or "placeholder" text.' },
-  { id: 'local-files', stack: 'react', level: 'should', about: 'No pictures or fonts from the internet (they would not load): draw with CSS or SVG.' },
-  { id: 'widget-valid', stack: 'widget', level: 'must', about: 'It is a widget layout the phone can draw, with at least one piece.' },
-  { id: 'widget-kept', stack: 'widget', level: 'should', about: 'Nothing was dropped by the check (unknown piece types, colours or actions).' },
-  { id: 'widget-bindings', stack: 'widget', level: 'should', about: 'Every {{binding}} starts with a known name, and every feed it reads and link it opens exists.' },
+  { id: 'compiles', stacks: ['react'], level: 'must', about: 'The code compiles (JSX or TSX).' },
+  { id: 'has-app', stacks: ['react'], level: 'must', about: 'It exports a component: export default function App, or a function named App.' },
+  { id: 'imports', stacks: ['react'], level: 'must', about: 'It imports only from "react".' },
+  { id: 'sealed', stacks: ['react'], level: 'must', about: 'No network, storage, eval, frames or script tags: the preview has none of them.' },
+  { id: 'size', stacks: ['react', 'doc', 'diagram', 'slides'], level: 'must', about: `At most ${ARTIFACT_LIMITS.content / 1000} KB.` },
+  { id: 'uses-data', stacks: ['react'], level: 'should', about: 'It reads the data prop instead of numbers typed into the code.' },
+  { id: 'alt-text', stacks: ['react'], level: 'should', about: 'Every <img> has alt text.' },
+  { id: 'no-filler', stacks: ['react', 'doc', 'diagram', 'slides'], level: 'should', about: 'No lorem ipsum or placeholder text (nor TODO in code).' },
+  { id: 'local-files', stacks: ['react', 'doc', 'slides'], level: 'should', about: 'No pictures or fonts from the internet (they would not load): draw with CSS or SVG.' },
+  { id: 'has-text', stacks: ['doc', 'slides'], level: 'must', about: 'There is something to read.' },
+  { id: 'diagrams', stacks: ['doc', 'diagram', 'slides'], level: 'must', about: 'Every Mermaid diagram parses.' },
+  { id: 'slide-count', stacks: ['slides'], level: 'must', about: `At most ${ARTIFACT_LIMITS.slides} slides, with --- alone on a line between them.` },
+  { id: 'title', stacks: ['doc'], level: 'should', about: 'It starts with a title (# Title).' },
+  { id: 'slide-titles', stacks: ['slides'], level: 'should', about: 'Every slide has a heading.' },
+  { id: 'slide-length', stacks: ['slides'], level: 'should', about: `No slide has more than ${ARTIFACT_LIMITS.slideWords} words.` },
+  { id: 'widget-valid', stacks: ['widget'], level: 'must', about: 'It is a widget layout the phone can draw, with at least one piece.' },
+  { id: 'widget-kept', stacks: ['widget'], level: 'should', about: 'Nothing was dropped by the check (unknown piece types, colours or actions).' },
+  { id: 'widget-bindings', stacks: ['widget'], level: 'should', about: 'Every {{binding}} starts with a known name, and every feed it reads and link it opens exists.' },
 ]
 
 export const checkInfo = (id: string) => ARTIFACT_CHECKS.find(check => check.id === id)
-export const mustChecks = (stack: ArtifactStack) => ARTIFACT_CHECKS.filter(c => c.stack === stack && c.level === 'must').map(c => c.id)
-export const shouldChecks = (stack: ArtifactStack) => ARTIFACT_CHECKS.filter(c => c.stack === stack && c.level === 'should').map(c => c.id)
+export const mustChecks = (stack: ArtifactStack) => ARTIFACT_CHECKS.filter(c => c.stacks.includes(stack) && c.level === 'must').map(c => c.id)
+export const shouldChecks = (stack: ArtifactStack) => ARTIFACT_CHECKS.filter(c => c.stacks.includes(stack) && c.level === 'should').map(c => c.id)
 
 export interface ArtifactType {
   id: string
@@ -79,11 +95,25 @@ export interface CheckResult { id: string; level: CheckLevel; ok: boolean; detai
 
 export interface ArtifactVersion { content: string; data: string; at: number; by: 'agent' | 'person'; note: string }
 
+/** What the person sees about their link. Studio's file also keeps the copy the link shows. */
+export interface ArtifactShare {
+  /** Where the link opens, on this Studio: /shared/artifacts/<token>. Empty for agents, which never see it. */
+  path: string
+  createdAt: number
+  expiresAt: number
+  /** Which version the link shows (that version's time); newer ones stay private until the person updates it. */
+  versionAt: number
+}
+
+/** How long a link may live, in days. */
+export const SHARE_DAYS = [7, 30, 365] as const
+export const SHARE_PATH = '/shared/artifacts/'
+
 export interface Artifact {
   id: string
   type: string
   title: string
-  /** React: the component's code. Widget: the layout JSON. */
+  /** React: the component's code. Widget: the layout JSON. Document, slides: Markdown. Diagram: Mermaid. */
   content: string
   /** Its own data (JSON text); empty = the type's sample. */
   data: string
@@ -97,6 +127,8 @@ export interface Artifact {
   preview: { ok: boolean; error: string; at: number } | null
   /** Earlier versions, newest last. */
   versions: ArtifactVersion[]
+  /** The link that opens it without a Studio login, if its person made one. */
+  share: ArtifactShare | null
   createdAt: number
   updatedAt: number
 }
@@ -135,6 +167,104 @@ const WIDGET_RULES = [
   'Read the house sources the type lists (feeds, Home Assistant) through bindings; never type their numbers in.',
   'When it is right, your person adds it to the phone from the Artifacts page (Add to phone).',
 ].join('\n')
+
+const MERMAID_RULES = [
+  'Mermaid: flowchart, sequenceDiagram, stateDiagram-v2, erDiagram, classDiagram, gantt, timeline, mindmap, pie, gitGraph, journey, quadrantChart, architecture-beta.',
+  'Put labels with spaces, brackets, slashes or colons in double quotes: argos["Argos (:8081)"], subgraph pi["Pi (Atlas)"], a -->|"reads /events"| b. An unquoted ( ) in a label is the usual reason a diagram does not parse. Node ids are short words without spaces; never use "end" as an id.',
+  'Keep one diagram under about 25 boxes; group with subgraph (one per PC, room or app). Do not set colours or themes: Studio draws light and dark.',
+]
+
+const DOC_RULES = [
+  'A document to read, comment on and keep: a plan, a guide, notes, a report. Write Markdown, not HTML (HTML tags show as text) and not a code block around the whole thing.',
+  'Start with # and the title, then one or two sentences with the point. Use ## sections, short paragraphs, lists, tables, > quotes and - [ ] checklists where they help. Plain words, no filler.',
+  'Put facts you checked, and say what you are not sure of. No placeholder text: leave a section out rather than write "to be added".',
+  'A diagram goes in a ```mermaid block; Studio draws it.',
+  ...MERMAID_RULES,
+  'Links open in a new tab. Pictures from the internet do not load.',
+  'Answer with the whole document each time. Your person can edit the text too: keep their changes.',
+].join('\n')
+
+const DIAGRAM_RULES = [
+  'One Mermaid diagram: a network map, a flowchart, how apps connect, a timeline. The content is only the Mermaid source: no Markdown, no ``` around it, no explanation.',
+  'Pick the kind that fits: flowchart LR or TD for maps and steps, sequenceDiagram for who calls whom, timeline or gantt for dates.',
+  ...MERMAID_RULES,
+  'Say on the arrows what goes over them ("asks", "events", "backs up nightly"). Draw only what you know is there; mark a guess with a dotted arrow (-.->) and the word "maybe".',
+  'Answer with the whole diagram each time.',
+].join('\n')
+
+const SLIDES_RULES = [
+  `A slide deck in Markdown. A line with only --- goes between two slides (at most ${ARTIFACT_LIMITS.slides}). No HTML, no front matter, no code block around the whole thing.`,
+  'The first slide is the title: # Title and one line under it. Every other slide starts with ## and says one thing, as a sentence people remember ("Backups run every night"), not a topic ("Backups").',
+  `At most 5 short bullets or one table or one diagram on a slide, never over ${ARTIFACT_LIMITS.slideWords} words. Split a full slide in two.`,
+  'A diagram goes in a ```mermaid block; Studio draws it. On a slide keep it under 8 boxes, and wide (flowchart LR).',
+  ...MERMAID_RULES.slice(0, 2),
+  'Your person steps through with the arrow keys. Pictures from the internet do not load.',
+  'Answer with the whole deck each time.',
+].join('\n')
+
+const DOC_STARTER = `# Moving the backups
+
+Backups run on one PC today. This plan moves a second copy to another PC, so one broken disk loses nothing.
+
+## What changes
+
+| What | Today | After |
+|---|---|---|
+| Copies | 1 | 2 |
+| When | Sunday | every night |
+
+\`\`\`mermaid
+flowchart LR
+  apps["Apps"] -->|"every night"| one["Backup PC"]
+  one -->|"copy"| two["Second PC"]
+\`\`\`
+
+## Steps
+
+- [ ] Check there is room on the second PC
+- [ ] Copy once by hand and open three files
+- [ ] Turn on the nightly copy
+
+## What could go wrong
+
+The second PC sleeps at night. Turn that off first, or the copy never runs.
+`
+
+const DIAGRAM_STARTER = `flowchart LR
+  subgraph house["Main PC"]
+    models["Models"]
+    chat["Chat app"]
+  end
+  subgraph wall["Around the house"]
+    tablet["Wall tablet"]
+    phone["Phone"]
+  end
+  tablet -->|"asks"| chat
+  phone -->|"asks"| chat
+  chat -->|"runs a model"| models
+`
+
+const SLIDES_STARTER = `# Backups, in three slides
+
+What we have, what is missing, what we do next
+
+---
+
+## Every app is saved once a week
+
+- One copy, on one PC
+- A broken disk loses up to seven days
+
+---
+
+## A nightly second copy fixes that
+
+\`\`\`mermaid
+flowchart LR
+  apps["Apps"] -->|"every night"| one["Backup PC"]
+  one -->|"copy"| two["Second PC"]
+\`\`\`
+`
 
 const REACT_STARTER = `import React, { useState } from "react";
 
@@ -291,6 +421,24 @@ export const BUILT_IN_TYPES: ArtifactType[] = [
     sample: json({ title: 'Hello', subtitle: 'Change me' }),
     starter: REACT_STARTER,
     checks: ['alt-text', 'no-filler', 'local-files'],
+  },
+  {
+    id: 'document', name: 'Document', stack: 'doc', builtIn: true, updatedAt: 0,
+    about: 'Something to read and keep: a plan, a guide, notes, a report. Text with tables, checklists and diagrams.',
+    rules: DOC_RULES, sample: '{}', starter: DOC_STARTER,
+    checks: ['title', 'no-filler', 'local-files'],
+  },
+  {
+    id: 'diagram', name: 'Diagram', stack: 'diagram', builtIn: true, updatedAt: 0,
+    about: 'One drawing of how things connect or happen: a network map, a flowchart, a timeline.',
+    rules: DIAGRAM_RULES, sample: '{}', starter: DIAGRAM_STARTER,
+    checks: ['no-filler'],
+  },
+  {
+    id: 'slides', name: 'Slides', stack: 'slides', builtIn: true, updatedAt: 0,
+    about: 'A slide deck to present or step through, one point per slide.',
+    rules: SLIDES_RULES, sample: '{}', starter: SLIDES_STARTER,
+    checks: ['slide-titles', 'slide-length', 'no-filler', 'local-files'],
   },
 ]
 

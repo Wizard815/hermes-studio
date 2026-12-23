@@ -1,11 +1,11 @@
 import {
-  ARTIFACT_LIMITS, DEFAULT_TYPE, block, oneLine, parseJson, typeBrief,
+  ARTIFACT_LIMITS, DEFAULT_TYPE, SHARE_DAYS, block, isPaper, oneLine, parseJson, typeBrief,
   type Artifact, type ArtifactType, type CheckResult,
 } from '../../../../../../shared/artifacts'
 import { LAYOUT_GUIDE } from '../../../../../../shared/widget-layout'
 import type { SourceInfo } from '../../../../../../shared/widget-sources'
 import { checkArtifact } from './checks'
-import { ArtifactsError, type ArtifactsFile } from './store'
+import { ArtifactsError, type ArtifactsFile, type StoredShare } from './store'
 
 /**
  * Artifacts (docs/artifacts.md): any Studio chat makes one with
@@ -27,6 +27,10 @@ export interface ArtifactsDeps {
   catalog?: () => Promise<SourceInfo[]>
   /** Makes a Studio Own widget from a checked widget draft. */
   addWidget?: (userId: number, draft: unknown) => { id: string; title: string }
+  /** Whether this Studio lets people make links (STUDIO_ARTIFACT_SHARING). */
+  sharing?: () => boolean
+  /** Whether the person who made a link may still use Studio; their links stop with their account. */
+  active?: (userId: number) => boolean
 }
 
 export interface WidgetLink { name: string; about: string }
@@ -94,14 +98,14 @@ export class ArtifactsService {
 
   private cleanContent(value: unknown): string {
     const text = typeof value === 'string' ? value : value && typeof value === 'object' ? JSON.stringify(value, null, 2) : ''
-    if (!text.trim()) throw new ArtifactsError('Give the content: the whole component (React) or the widget JSON.')
+    if (!text.trim()) throw new ArtifactsError('Give the content: the whole component (React), the widget JSON, or the text of the document, diagram or slides.')
     if (text.length > ARTIFACT_LIMITS.content) throw new ArtifactsError(`An artifact is at most ${ARTIFACT_LIMITS.content / 1000} KB (this one is ${Math.ceil(text.length / 1000)} KB).`, 413)
     return block(text, ARTIFACT_LIMITS.content)
   }
 
   /** Runs the checks; a failed must check stops the save with every reason in words. */
-  private check(content: string, type: ArtifactType) {
-    const outcome = checkArtifact(content, type, this.checkExtras())
+  private async check(content: string, type: ArtifactType) {
+    const outcome = await checkArtifact(content, type, this.checkExtras())
     if (!outcome.passed) {
       const failed = outcome.results.filter(r => !r.ok && r.level === 'must').map(r => `${r.id}: ${r.detail}`)
       throw new ArtifactsError(`Not saved: it fails ${failed.length === 1 ? 'a check' : `${failed.length} checks`} it must pass. ${failed.join(' ')} Fix it and send the whole thing again.`, 422)
@@ -109,27 +113,30 @@ export class ArtifactsService {
     return outcome
   }
 
-  create(userId: number, input: MakeInput, by: Artifact['by'], chat = '') {
+  async create(userId: number, input: MakeInput, by: Artifact['by'], chat = '') {
     const type = this.type(oneLine(input.type, 32) || DEFAULT_TYPE)
     const content = this.cleanContent(input.content)
-    const outcome = this.check(content, type)
+    const outcome = await this.check(content, type)
     const title = oneLine(input.title, ARTIFACT_LIMITS.title) || `${type.name} ${new Date().toISOString().slice(0, 10)}`
     const artifact = this.deps.file.create(userId, {
-      type: type.id, title, content, data: this.cleanData(input.data), feed: this.cleanFeed(input.feed), chat: oneLine(chat, 120), by, checks: outcome.results,
+      type: type.id, title, content, data: isPaper(type.stack) ? '' : this.cleanData(input.data), feed: isPaper(type.stack) ? '' : this.cleanFeed(input.feed), chat: oneLine(chat, 120), by, checks: outcome.results,
     }, oneLine(input.note, ARTIFACT_LIMITS.note))
     return { artifact, report: report(artifact, outcome.results) }
   }
 
-  update(userId: number, id: string, input: MakeInput, by: Artifact['by']) {
+  /** `before` runs again right before the save, since a person may save while the checks run. */
+  async update(userId: number, id: string, input: MakeInput, by: Artifact['by'], before?: (current: Artifact) => void) {
     const current = this.get(userId, id)
     const type = this.type(current.type)
     const content = input.content === undefined ? current.content : this.cleanContent(input.content)
-    const outcome = this.check(content, type)
+    const outcome = await this.check(content, type)
+    before?.(this.get(userId, id))
+    const paper = isPaper(type.stack)
     const artifact = this.deps.file.update(userId, id, {
       title: input.title === undefined ? undefined : (oneLine(input.title, ARTIFACT_LIMITS.title) || current.title),
       content,
-      data: input.data === undefined ? undefined : this.cleanData(input.data),
-      feed: input.feed === undefined ? undefined : this.cleanFeed(input.feed),
+      data: paper || input.data === undefined ? undefined : this.cleanData(input.data),
+      feed: paper || input.feed === undefined ? undefined : this.cleanFeed(input.feed),
       checks: outcome.results,
       by,
     }, oneLine(input.note, ARTIFACT_LIMITS.note))
@@ -152,7 +159,7 @@ export class ArtifactsService {
   }
 
   /** Brings back an earlier version as the newest one. */
-  revert(userId: number, id: string, version: unknown) {
+  async revert(userId: number, id: string, version: unknown) {
     const current = this.get(userId, id)
     const at = Math.round(Number(version))
     const old = current.versions[at]
@@ -170,7 +177,7 @@ export class ArtifactsService {
   async preview(userId: number, id: string) {
     const artifact = this.get(userId, id)
     const type = this.type(artifact.type)
-    const outcome = checkArtifact(artifact.content, type, this.checkExtras())
+    const outcome = await checkArtifact(artifact.content, type, this.checkExtras())
     let data = artifact.data || type.sample
     let dataError = ''
     if (artifact.feed && this.deps.feed) {
@@ -188,14 +195,56 @@ export class ArtifactsService {
   }
 
   /** A widget artifact becomes a Studio Own widget (docs/widgets.md); it is checked again there. */
-  addToPhone(userId: number, id: string) {
+  async addToPhone(userId: number, id: string) {
     const artifact = this.get(userId, id)
     const type = this.type(artifact.type)
     if (type.stack !== 'widget') throw new ArtifactsError('Only widget artifacts go on the phone.')
     if (!this.deps.addWidget) throw new ArtifactsError('Widgets are not set up on this Studio.', 503)
-    const outcome = this.check(artifact.content, type)
+    const outcome = await this.check(artifact.content, type)
     const draft = JSON.parse(outcome.compiled)
     return this.deps.addWidget(userId, { ...draft, title: draft.title || artifact.title })
+  }
+
+  // --- Links that open without a Studio login --------------------------------------------
+
+  sharing(): boolean { return this.deps.sharing?.() ?? true }
+
+  /**
+   * Makes the person's link, or points it at the newest version. The link shows a copy
+   * from now (a house feed's numbers too), so later work on the artifact stays private
+   * until they press Update. Only the person's own page calls this, never a chat's tool.
+   */
+  async share(userId: number, id: string, days: unknown): Promise<Artifact> {
+    if (!this.sharing()) throw new ArtifactsError('Links are turned off on this Studio (STUDIO_ARTIFACT_SHARING).', 403)
+    const artifact = this.get(userId, id)
+    const type = this.type(artifact.type)
+    if (type.stack === 'widget') throw new ArtifactsError('A widget is drawn by the phone, so it has no link.')
+    const length = Number(days ?? 30)
+    if (!(SHARE_DAYS as readonly number[]).includes(length)) throw new ArtifactsError(`A link lasts ${SHARE_DAYS.join(', ')} days.`)
+    const { content } = artifact
+    const versionAt = artifact.versions.at(-1)?.at ?? 0
+    await this.check(content, type)
+    let data = isPaper(type.stack) ? '' : artifact.data || type.sample
+    if (artifact.feed && this.deps.feed) {
+      try { data = JSON.stringify(await this.deps.feed(artifact.feed)) ?? '' } catch {
+        throw new ArtifactsError(`Not shared: the house feed "${artifact.feed}" did not answer, so there are no numbers to show. Try again when it is back.`, 502)
+      }
+      if (data.length > ARTIFACT_LIMITS.sharedData) throw new ArtifactsError(`Not shared: the house feed "${artifact.feed}" holds too much for a link.`, 413)
+    }
+    return this.deps.file.setShare(userId, id, { stack: type.stack, title: artifact.title, content, data, versionAt }, length)
+  }
+
+  unshare(userId: number, id: string): Artifact { return this.deps.file.stopShare(userId, id) }
+
+  /**
+   * Who may open a link, in one place: today anyone who has it, until it expires, its
+   * person stops it, their account is off, or sharing is turned off. All look the same from outside.
+   */
+  shared(token: string): StoredShare | null {
+    if (!this.sharing()) return null
+    const found = this.deps.file.byToken(token)
+    if (!found || found.share.expiresAt <= Date.now() || !(this.deps.active?.(found.userId) ?? true)) return null
+    return found.share
   }
 
   // --- The chats' tool -------------------------------------------------------------
@@ -210,12 +259,13 @@ export class ArtifactsService {
         return { ...typeBrief(type, { layoutGuide: LAYOUT_GUIDE, feeds: this.feeds() }), ...(type.stack === 'widget' ? { links: this.links() } : {}), ...(sources.length ? { sources } : {}) }
       }
       case 'create':
-        return this.create(owner, input, 'agent', chat).report
+        return (await this.create(owner, input, 'agent', chat)).report
       case 'update': {
         const id = oneLine(input.id ?? input.artifact, 60)
         if (!id) throw new ArtifactsError('Give the artifact\'s id (from create or list).')
-        if (input.content !== undefined) this.keepHandEdits(this.get(owner, id), chat)
-        return this.update(owner, id, input, 'agent').report
+        const keep = (current: Artifact) => { if (input.content !== undefined) this.keepHandEdits(current, chat) }
+        keep(this.get(owner, id))
+        return (await this.update(owner, id, input, 'agent', keep)).report
       }
       case 'get': {
         const artifact = this.get(owner, oneLine(input.id ?? input.artifact, 60))

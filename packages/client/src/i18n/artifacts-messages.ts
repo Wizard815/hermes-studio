@@ -4,7 +4,7 @@ const en = {
   "title": "Artifacts",
   "made": "Made",
   "types": "Types",
-  "none": "No artifacts yet. Ask any chat for a widget, a dashboard, a website design or a React app, and it lands here.",
+  "none": "No artifacts yet. Ask any chat for a document, a diagram, slides, a widget, a dashboard, a website design or a React app, and it lands here.",
   "intro": "Things your chats make for you to look at and keep: phone widgets, dashboards, website designs and small React apps. Each comes from a type, a template with rules, sample data and checks. Ask a chat for one, or open Types and press Try it.",
   "loadFailed": "Artifacts didn't load. Check that Studio is running, then reload the page.",
   "actionFailed": "That didn't work. Check that Studio is running and try again.",
@@ -60,7 +60,10 @@ const en = {
   "current": "Current",
   "stacks": {
     "react": "React",
-    "widget": "Phone widget"
+    "widget": "Phone widget",
+    "doc": "Document (Markdown)",
+    "diagram": "Diagram (Mermaid)",
+    "slides": "Slides (Markdown)"
   },
   "tryType": "Try it",
   "tryTitle": "{name} starter",
@@ -80,7 +83,7 @@ const en = {
     "starter": "Starter",
     "checks": "Extra checks"
   },
-  "mustHint": "The must checks for this stack always run: it compiles, imports only react, has no network or storage, and fits the size limit.",
+  "mustHint": "The must checks for what it is made with always run, for example: code compiles, diagrams parse, and it fits the size limit.",
   "saveType": "Save type",
   "typeSaved": "Type saved. Chats use it from their next ask.",
   "typeReset": "Type reset to Studio's",
@@ -120,6 +123,27 @@ const en = {
     "discard": "Undo my edits",
     "codeNewer": "The chat made version {n} while you were editing. Save puts your code on top of it.",
     "unsaved": "Unsaved edits"
+  },
+  "editText": "Edit text",
+  "text": "Text",
+  "share": {
+    "button": "Share",
+    "link": "Link",
+    "howLong": "How long the link works",
+    "days": "{n} days",
+    "about": "Anyone with the link can open this version without signing in. They can only look: no chats, no changes, nothing else in Studio.",
+    "feed": "It uses the house feed \"{name}\". The link keeps a copy of its numbers from the moment you share.",
+    "make": "Make a link",
+    "made": "Link made",
+    "copy": "Copy",
+    "copied": "Link copied",
+    "copyFailed": "Copying didn't work. Select the link and copy it by hand.",
+    "shows": "Shows version {n}. Works until {date}.",
+    "showsOlder": "Shows an older version. Works until {date}.",
+    "update": "Show version {n} instead",
+    "updated": "The link now shows the newest version",
+    "stop": "Stop sharing",
+    "stopped": "The link no longer works"
   }
 }
 
@@ -132,7 +156,7 @@ const entries: Record<string, Entry> = {
     "title": "作品",
     "made": "已做的",
     "types": "类型",
-    "none": "还没有作品。让任意聊天做一个小组件、仪表盘、网站设计或 React 应用，它就会出现在这里。",
+    "none": "还没有作品。让任意聊天做一份文档、图表、幻灯片、小组件、仪表盘、网站设计或 React 应用，它就会出现在这里。",
     "intro": "你的聊天为你做出来、供你查看和保存的东西：手机小组件、仪表盘、网站设计和小型 React 应用。每个都来自一个类型：带规则、示例数据和检查的模板。让聊天做一个，或打开类型并点“试一试”。",
     "loadFailed": "作品没有加载。请确认 Studio 正在运行，然后刷新页面。",
     "actionFailed": "没有成功。请确认 Studio 正在运行，然后重试。",
@@ -188,7 +212,10 @@ const entries: Record<string, Entry> = {
     "current": "当前",
     "stacks": {
       "react": "React",
-      "widget": "手机小组件"
+      "widget": "手机小组件",
+      "doc": "文档（Markdown）",
+      "diagram": "图表（Mermaid）",
+      "slides": "幻灯片（Markdown）"
     },
     "tryType": "试一试",
     "tryTitle": "{name} 起始版",
@@ -208,7 +235,7 @@ const entries: Record<string, Entry> = {
       "starter": "起始代码",
       "checks": "额外检查"
     },
-    "mustHint": "必须检查总会运行：能编译、只导入 react、没有网络和存储、不超过大小上限。",
+    "mustHint": "必须检查总会运行，例如：代码能编译、图表能解析、不超过大小上限。",
     "saveType": "保存类型",
     "typeSaved": "类型已保存，聊天从下一次请求起使用。",
     "typeReset": "类型已恢复为 Studio 自带",
@@ -248,6 +275,27 @@ const entries: Record<string, Entry> = {
       "discard": "撤销我的编辑",
       "codeNewer": "你编辑时，聊天做出了版本 {n}。保存会把你的代码作为更新的版本。",
       "unsaved": "未保存的编辑"
+    },
+    "editText": "编辑文本",
+    "text": "文本",
+    "share": {
+      "button": "分享",
+      "link": "链接",
+      "howLong": "链接有效期",
+      "days": "{n} 天",
+      "about": "拿到链接的人无需登录即可打开此版本。只能查看：看不到聊天，不能更改，也看不到 Studio 的其他内容。",
+      "feed": "它使用家庭数据源“{name}”。链接会保存分享那一刻的数据副本。",
+      "make": "创建链接",
+      "made": "链接已创建",
+      "copy": "复制",
+      "copied": "链接已复制",
+      "copyFailed": "复制失败。请选中链接手动复制。",
+      "shows": "显示版本 {n}，有效期至 {date}。",
+      "showsOlder": "显示较旧的版本，有效期至 {date}。",
+      "update": "改为显示版本 {n}",
+      "updated": "链接现在显示最新版本",
+      "stop": "停止分享",
+      "stopped": "链接已失效"
     }
   },
   "zh-TW": {
@@ -255,7 +303,7 @@ const entries: Record<string, Entry> = {
     "title": "作品",
     "made": "已做的",
     "types": "類型",
-    "none": "還沒有作品。請任一聊天做一個小工具、儀表板、網站設計或 React 應用，它就會出現在這裡。",
+    "none": "還沒有作品。請任一聊天做一份文件、圖表、投影片、小工具、儀表板、網站設計或 React 應用，它就會出現在這裡。",
     "intro": "你的聊天為你做出來、供你查看和保存的東西：手機小工具、儀表板、網站設計和小型 React 應用。每個都來自一個類型：帶規則、範例資料和檢查的範本。請聊天做一個，或打開類型並按「試試看」。",
     "loadFailed": "作品沒有載入。請確認 Studio 正在執行，然後重新整理頁面。",
     "actionFailed": "沒有成功。請確認 Studio 正在執行，然後再試一次。",
@@ -311,7 +359,10 @@ const entries: Record<string, Entry> = {
     "current": "目前",
     "stacks": {
       "react": "React",
-      "widget": "手機小工具"
+      "widget": "手機小工具",
+      "doc": "文件（Markdown）",
+      "diagram": "圖表（Mermaid）",
+      "slides": "投影片（Markdown）"
     },
     "tryType": "試試看",
     "tryTitle": "{name} 起始版",
@@ -331,7 +382,7 @@ const entries: Record<string, Entry> = {
       "starter": "起始程式碼",
       "checks": "額外檢查"
     },
-    "mustHint": "必要檢查一定會執行：能編譯、只匯入 react、沒有網路和儲存、不超過大小上限。",
+    "mustHint": "必要檢查一定會執行，例如：程式碼能編譯、圖表能解析、不超過大小上限。",
     "saveType": "儲存類型",
     "typeSaved": "類型已儲存，聊天從下一次請求起使用。",
     "typeReset": "類型已還原為 Studio 內建",
@@ -371,6 +422,27 @@ const entries: Record<string, Entry> = {
       "discard": "復原我的編輯",
       "codeNewer": "你編輯時，聊天做出了版本 {n}。儲存會把你的程式碼作為更新的版本。",
       "unsaved": "未儲存的編輯"
+    },
+    "editText": "編輯文字",
+    "text": "文字",
+    "share": {
+      "button": "分享",
+      "link": "連結",
+      "howLong": "連結有效期限",
+      "days": "{n} 天",
+      "about": "拿到連結的人不必登入就能開啟此版本。只能檢視：看不到聊天，不能更改，也看不到 Studio 的其他內容。",
+      "feed": "它使用家庭資料來源「{name}」。連結會保存分享當下的資料副本。",
+      "make": "建立連結",
+      "made": "已建立連結",
+      "copy": "複製",
+      "copied": "已複製連結",
+      "copyFailed": "複製失敗。請選取連結手動複製。",
+      "shows": "顯示版本 {n}，有效至 {date}。",
+      "showsOlder": "顯示較舊的版本，有效至 {date}。",
+      "update": "改為顯示版本 {n}",
+      "updated": "連結現在顯示最新版本",
+      "stop": "停止分享",
+      "stopped": "連結已失效"
     }
   },
   "ja": {
@@ -378,7 +450,7 @@ const entries: Record<string, Entry> = {
     "title": "アーティファクト",
     "made": "作成済み",
     "types": "タイプ",
-    "none": "まだアーティファクトはありません。どのチャットでもウィジェット、ダッシュボード、Web サイトのデザイン、React アプリを頼むと、ここに届きます。",
+    "none": "まだアーティファクトはありません。どのチャットでもドキュメント、図、スライド、ウィジェット、ダッシュボード、Web サイトのデザイン、React アプリを頼むと、ここに届きます。",
     "intro": "チャットがあなたのために作り、見て保存できるもの：スマホのウィジェット、ダッシュボード、Web サイトのデザイン、小さな React アプリ。どれもタイプ（ルール、サンプルデータ、チェックを持つテンプレート）から作られます。チャットに頼むか、タイプを開いて「試す」を押してください。",
     "loadFailed": "アーティファクトを読み込めませんでした。Studio が動いているか確認し、ページを再読み込みしてください。",
     "actionFailed": "うまくいきませんでした。Studio が動いているか確認して、もう一度試してください。",
@@ -434,7 +506,10 @@ const entries: Record<string, Entry> = {
     "current": "現在",
     "stacks": {
       "react": "React",
-      "widget": "スマホのウィジェット"
+      "widget": "スマホのウィジェット",
+      "doc": "ドキュメント（Markdown）",
+      "diagram": "図（Mermaid）",
+      "slides": "スライド（Markdown）"
     },
     "tryType": "試す",
     "tryTitle": "{name} のスターター",
@@ -454,7 +529,7 @@ const entries: Record<string, Entry> = {
       "starter": "スターター",
       "checks": "追加のチェック"
     },
-    "mustHint": "必須チェックは常に動きます：コンパイルでき、react だけを import し、ネットワークとストレージを使わず、サイズ上限に収まること。",
+    "mustHint": "必須チェックは常に動きます。例：コードがコンパイルできる、図を読み取れる、サイズ上限に収まる。",
     "saveType": "タイプを保存",
     "typeSaved": "タイプを保存しました。チャットは次の依頼から使います。",
     "typeReset": "タイプを Studio の既定に戻しました",
@@ -494,6 +569,27 @@ const entries: Record<string, Entry> = {
       "discard": "自分の編集を取り消す",
       "codeNewer": "編集中にチャットがバージョン {n} を作りました。保存すると、あなたのコードがその上に入ります。",
       "unsaved": "未保存の編集"
+    },
+    "editText": "テキストを編集",
+    "text": "テキスト",
+    "share": {
+      "button": "共有",
+      "link": "リンク",
+      "howLong": "リンクの有効期間",
+      "days": "{n} 日",
+      "about": "リンクを知っている人は、ログインせずにこのバージョンを開けます。見るだけです：チャットも変更も、Studio のほかの内容も見えません。",
+      "feed": "家のフィード「{name}」を使っています。リンクには共有した時点の数値のコピーが残ります。",
+      "make": "リンクを作る",
+      "made": "リンクを作りました",
+      "copy": "コピー",
+      "copied": "リンクをコピーしました",
+      "copyFailed": "コピーできませんでした。リンクを選んで手でコピーしてください。",
+      "shows": "バージョン {n} を表示。{date} まで有効。",
+      "showsOlder": "古いバージョンを表示。{date} まで有効。",
+      "update": "バージョン {n} を表示する",
+      "updated": "リンクは最新バージョンを表示します",
+      "stop": "共有をやめる",
+      "stopped": "リンクは使えなくなりました"
     }
   },
   "ko": {
@@ -501,7 +597,7 @@ const entries: Record<string, Entry> = {
     "title": "아티팩트",
     "made": "만든 것",
     "types": "유형",
-    "none": "아직 아티팩트가 없습니다. 아무 채팅에나 위젯, 대시보드, 웹사이트 디자인, React 앱을 부탁하면 여기에 생깁니다.",
+    "none": "아직 아티팩트가 없습니다. 아무 채팅에나 문서, 다이어그램, 슬라이드, 위젯, 대시보드, 웹사이트 디자인, React 앱을 부탁하면 여기에 생깁니다.",
     "intro": "채팅이 보고 보관하라고 만들어 주는 것들: 휴대폰 위젯, 대시보드, 웹사이트 디자인, 작은 React 앱. 모두 유형(규칙, 샘플 데이터, 검사가 있는 템플릿)에서 만들어집니다. 채팅에 부탁하거나 유형을 열고 '해 보기'를 누르세요.",
     "loadFailed": "아티팩트를 불러오지 못했습니다. Studio가 실행 중인지 확인하고 페이지를 새로 고치세요.",
     "actionFailed": "되지 않았습니다. Studio가 실행 중인지 확인하고 다시 시도하세요.",
@@ -557,7 +653,10 @@ const entries: Record<string, Entry> = {
     "current": "현재",
     "stacks": {
       "react": "React",
-      "widget": "휴대폰 위젯"
+      "widget": "휴대폰 위젯",
+      "doc": "문서(Markdown)",
+      "diagram": "다이어그램(Mermaid)",
+      "slides": "슬라이드(Markdown)"
     },
     "tryType": "해 보기",
     "tryTitle": "{name} 시작본",
@@ -577,7 +676,7 @@ const entries: Record<string, Entry> = {
       "starter": "시작본",
       "checks": "추가 검사"
     },
-    "mustHint": "필수 검사는 항상 돕니다: 컴파일되고, react만 import하고, 네트워크와 저장소가 없고, 크기 제한 안에 듭니다.",
+    "mustHint": "필수 검사는 항상 돕니다. 예: 코드가 컴파일되고, 다이어그램을 읽을 수 있고, 크기 제한 안에 듭니다.",
     "saveType": "유형 저장",
     "typeSaved": "유형을 저장했습니다. 채팅은 다음 요청부터 씁니다.",
     "typeReset": "유형을 Studio 기본으로 되돌렸습니다",
@@ -617,6 +716,27 @@ const entries: Record<string, Entry> = {
       "discard": "내 편집 취소",
       "codeNewer": "편집하는 동안 채팅이 버전 {n}을(를) 만들었습니다. 저장하면 내 코드가 그 위에 올라갑니다.",
       "unsaved": "저장하지 않은 편집"
+    },
+    "editText": "텍스트 편집",
+    "text": "텍스트",
+    "share": {
+      "button": "공유",
+      "link": "링크",
+      "howLong": "링크 유효 기간",
+      "days": "{n}일",
+      "about": "링크가 있는 사람은 로그인 없이 이 버전을 열 수 있습니다. 보기만 됩니다: 채팅, 변경, Studio의 다른 내용은 볼 수 없습니다.",
+      "feed": "집 피드 \"{name}\"을(를) 씁니다. 링크에는 공유한 순간의 숫자 사본이 남습니다.",
+      "make": "링크 만들기",
+      "made": "링크를 만들었습니다",
+      "copy": "복사",
+      "copied": "링크를 복사했습니다",
+      "copyFailed": "복사하지 못했습니다. 링크를 선택해 직접 복사하세요.",
+      "shows": "버전 {n}을(를) 보여 줍니다. {date}까지 열립니다.",
+      "showsOlder": "이전 버전을 보여 줍니다. {date}까지 열립니다.",
+      "update": "대신 버전 {n} 보여 주기",
+      "updated": "이제 링크가 최신 버전을 보여 줍니다",
+      "stop": "공유 중지",
+      "stopped": "링크가 더 이상 열리지 않습니다"
     }
   },
   "de": {
@@ -624,7 +744,7 @@ const entries: Record<string, Entry> = {
     "title": "Artefakte",
     "made": "Erstellt",
     "types": "Typen",
-    "none": "Noch keine Artefakte. Bitte einen Chat um ein Widget, ein Dashboard, ein Website-Design oder eine React-App, dann erscheint es hier.",
+    "none": "Noch keine Artefakte. Bitte einen Chat um ein Dokument, ein Diagramm, Folien, ein Widget, ein Dashboard, ein Website-Design oder eine React-App, dann erscheint es hier.",
     "intro": "Dinge, die deine Chats für dich zum Ansehen und Behalten machen: Handy-Widgets, Dashboards, Website-Designs und kleine React-Apps. Jedes kommt aus einem Typ, einer Vorlage mit Regeln, Beispieldaten und Prüfungen. Bitte einen Chat darum oder öffne Typen und drücke Ausprobieren.",
     "loadFailed": "Artefakte wurden nicht geladen. Prüfe, ob Studio läuft, und lade die Seite neu.",
     "actionFailed": "Das hat nicht geklappt. Prüfe, ob Studio läuft, und versuche es erneut.",
@@ -680,7 +800,10 @@ const entries: Record<string, Entry> = {
     "current": "Aktuell",
     "stacks": {
       "react": "React",
-      "widget": "Handy-Widget"
+      "widget": "Handy-Widget",
+      "doc": "Dokument (Markdown)",
+      "diagram": "Diagramm (Mermaid)",
+      "slides": "Folien (Markdown)"
     },
     "tryType": "Ausprobieren",
     "tryTitle": "{name}-Vorlage",
@@ -700,7 +823,7 @@ const entries: Record<string, Entry> = {
       "starter": "Vorlage",
       "checks": "Zusätzliche Prüfungen"
     },
-    "mustHint": "Die Pflichtprüfungen laufen immer: es kompiliert, importiert nur react, hat kein Netzwerk und keinen Speicher und passt in die Größe.",
+    "mustHint": "Die Pflichtprüfungen laufen immer, zum Beispiel: Code kompiliert, Diagramme sind lesbar, die Größe passt.",
     "saveType": "Typ speichern",
     "typeSaved": "Typ gespeichert. Chats nutzen ihn ab ihrer nächsten Frage.",
     "typeReset": "Typ auf Studio zurückgesetzt",
@@ -740,6 +863,27 @@ const entries: Record<string, Entry> = {
       "discard": "Meine Änderungen verwerfen",
       "codeNewer": "Der Chat hat Version {n} gemacht, während du bearbeitet hast. Speichern legt deinen Code darüber.",
       "unsaved": "Nicht gespeicherte Änderungen"
+    },
+    "editText": "Text bearbeiten",
+    "text": "Text",
+    "share": {
+      "button": "Teilen",
+      "link": "Link",
+      "howLong": "Wie lange der Link gilt",
+      "days": "{n} Tage",
+      "about": "Wer den Link hat, kann diese Version ohne Anmeldung öffnen. Nur ansehen: keine Chats, keine Änderungen, sonst nichts aus Studio.",
+      "feed": "Es nutzt den Haus-Feed \"{name}\". Der Link behält eine Kopie der Zahlen vom Moment des Teilens.",
+      "make": "Link erstellen",
+      "made": "Link erstellt",
+      "copy": "Kopieren",
+      "copied": "Link kopiert",
+      "copyFailed": "Kopieren ging nicht. Markiere den Link und kopiere ihn von Hand.",
+      "shows": "Zeigt Version {n}. Gilt bis {date}.",
+      "showsOlder": "Zeigt eine ältere Version. Gilt bis {date}.",
+      "update": "Stattdessen Version {n} zeigen",
+      "updated": "Der Link zeigt jetzt die neueste Version",
+      "stop": "Nicht mehr teilen",
+      "stopped": "Der Link geht nicht mehr"
     }
   },
   "es": {
@@ -747,7 +891,7 @@ const entries: Record<string, Entry> = {
     "title": "Artefactos",
     "made": "Hechos",
     "types": "Tipos",
-    "none": "Aún no hay artefactos. Pide a cualquier chat un widget, un panel, un diseño web o una app React y aparecerá aquí.",
+    "none": "Aún no hay artefactos. Pide a cualquier chat un documento, un diagrama, diapositivas, un widget, un panel, un diseño web o una app React y aparecerá aquí.",
     "intro": "Cosas que tus chats hacen para que las veas y las guardes: widgets del teléfono, paneles, diseños web y pequeñas apps React. Cada una sale de un tipo, una plantilla con reglas, datos de ejemplo y comprobaciones. Pídela a un chat o abre Tipos y pulsa Probar.",
     "loadFailed": "Los artefactos no cargaron. Comprueba que Studio está en marcha y recarga la página.",
     "actionFailed": "No funcionó. Comprueba que Studio está en marcha e inténtalo de nuevo.",
@@ -803,7 +947,10 @@ const entries: Record<string, Entry> = {
     "current": "Actual",
     "stacks": {
       "react": "React",
-      "widget": "Widget del teléfono"
+      "widget": "Widget del teléfono",
+      "doc": "Documento (Markdown)",
+      "diagram": "Diagrama (Mermaid)",
+      "slides": "Diapositivas (Markdown)"
     },
     "tryType": "Probar",
     "tryTitle": "Inicio de {name}",
@@ -823,7 +970,7 @@ const entries: Record<string, Entry> = {
       "starter": "Inicio",
       "checks": "Comprobaciones extra"
     },
-    "mustHint": "Las comprobaciones obligatorias siempre se hacen: compila, solo importa react, no usa red ni almacenamiento y cabe en el límite de tamaño.",
+    "mustHint": "Las comprobaciones obligatorias siempre se hacen, por ejemplo: el código compila, los diagramas se leen y cabe en el límite de tamaño.",
     "saveType": "Guardar tipo",
     "typeSaved": "Tipo guardado. Los chats lo usan desde su próxima petición.",
     "typeReset": "Tipo restablecido",
@@ -863,6 +1010,27 @@ const entries: Record<string, Entry> = {
       "discard": "Deshacer mis cambios",
       "codeNewer": "El chat hizo la versión {n} mientras editabas. Al guardar, tu código queda encima.",
       "unsaved": "Cambios sin guardar"
+    },
+    "editText": "Editar texto",
+    "text": "Texto",
+    "share": {
+      "button": "Compartir",
+      "link": "Enlace",
+      "howLong": "Cuánto dura el enlace",
+      "days": "{n} días",
+      "about": "Quien tenga el enlace puede abrir esta versión sin iniciar sesión. Solo mirar: sin chats, sin cambios, nada más de Studio.",
+      "feed": "Usa el feed de la casa \"{name}\". El enlace guarda una copia de sus números del momento en que compartes.",
+      "make": "Crear enlace",
+      "made": "Enlace creado",
+      "copy": "Copiar",
+      "copied": "Enlace copiado",
+      "copyFailed": "No se pudo copiar. Selecciona el enlace y cópialo a mano.",
+      "shows": "Muestra la versión {n}. Funciona hasta el {date}.",
+      "showsOlder": "Muestra una versión anterior. Funciona hasta el {date}.",
+      "update": "Mostrar la versión {n}",
+      "updated": "El enlace ya muestra la versión más nueva",
+      "stop": "Dejar de compartir",
+      "stopped": "El enlace ya no funciona"
     }
   },
   "fr": {
@@ -870,7 +1038,7 @@ const entries: Record<string, Entry> = {
     "title": "Artefacts",
     "made": "Créés",
     "types": "Types",
-    "none": "Pas encore d'artefact. Demandez à n'importe quel chat un widget, un tableau de bord, un design de site ou une app React : il arrive ici.",
+    "none": "Pas encore d'artefact. Demandez à n'importe quel chat un document, un diagramme, des diapositives, un widget, un tableau de bord, un design de site ou une app React : il arrive ici.",
     "intro": "Ce que vos chats créent pour que vous le voyiez et le gardiez : widgets du téléphone, tableaux de bord, designs de site et petites apps React. Chacun vient d'un type, un modèle avec des règles, des données d'exemple et des vérifications. Demandez-en un à un chat, ou ouvrez Types et appuyez sur Essayer.",
     "loadFailed": "Les artefacts ne se sont pas chargés. Vérifiez que Studio tourne, puis rechargez la page.",
     "actionFailed": "Ça n'a pas marché. Vérifiez que Studio tourne et réessayez.",
@@ -926,7 +1094,10 @@ const entries: Record<string, Entry> = {
     "current": "Actuelle",
     "stacks": {
       "react": "React",
-      "widget": "Widget du téléphone"
+      "widget": "Widget du téléphone",
+      "doc": "Document (Markdown)",
+      "diagram": "Diagramme (Mermaid)",
+      "slides": "Diapositives (Markdown)"
     },
     "tryType": "Essayer",
     "tryTitle": "Départ {name}",
@@ -946,7 +1117,7 @@ const entries: Record<string, Entry> = {
       "starter": "Départ",
       "checks": "Vérifications en plus"
     },
-    "mustHint": "Les vérifications obligatoires tournent toujours : ça compile, n'importe que react, n'a ni réseau ni stockage et tient dans la taille limite.",
+    "mustHint": "Les vérifications obligatoires tournent toujours, par exemple : le code compile, les diagrammes se lisent, la taille convient.",
     "saveType": "Enregistrer le type",
     "typeSaved": "Type enregistré. Les chats l'utilisent dès leur prochaine demande.",
     "typeReset": "Type remis comme Studio le fournit",
@@ -986,6 +1157,27 @@ const entries: Record<string, Entry> = {
       "discard": "Annuler mes modifications",
       "codeNewer": "Le chat a fait la version {n} pendant vos modifications. Enregistrer place votre code par-dessus.",
       "unsaved": "Modifications non enregistrées"
+    },
+    "editText": "Modifier le texte",
+    "text": "Texte",
+    "share": {
+      "button": "Partager",
+      "link": "Lien",
+      "howLong": "Durée du lien",
+      "days": "{n} jours",
+      "about": "Toute personne ayant le lien peut ouvrir cette version sans se connecter. Lecture seule : pas de chats, pas de modifications, rien d'autre de Studio.",
+      "feed": "Il utilise le flux de la maison \"{name}\". Le lien garde une copie de ses chiffres au moment du partage.",
+      "make": "Créer un lien",
+      "made": "Lien créé",
+      "copy": "Copier",
+      "copied": "Lien copié",
+      "copyFailed": "La copie a échoué. Sélectionnez le lien et copiez-le à la main.",
+      "shows": "Montre la version {n}. Fonctionne jusqu'au {date}.",
+      "showsOlder": "Montre une version plus ancienne. Fonctionne jusqu'au {date}.",
+      "update": "Montrer plutôt la version {n}",
+      "updated": "Le lien montre maintenant la dernière version",
+      "stop": "Arrêter le partage",
+      "stopped": "Le lien ne fonctionne plus"
     }
   },
   "pt": {
@@ -993,7 +1185,7 @@ const entries: Record<string, Entry> = {
     "title": "Artefatos",
     "made": "Feitos",
     "types": "Tipos",
-    "none": "Ainda não há artefatos. Peça a qualquer chat um widget, um painel, um design de site ou um app React e ele aparece aqui.",
+    "none": "Ainda não há artefatos. Peça a qualquer chat um documento, um diagrama, slides, um widget, um painel, um design de site ou um app React e ele aparece aqui.",
     "intro": "Coisas que seus chats fazem para você ver e guardar: widgets do celular, painéis, designs de site e pequenos apps React. Cada um vem de um tipo, um modelo com regras, dados de exemplo e verificações. Peça a um chat ou abra Tipos e toque em Testar.",
     "loadFailed": "Os artefatos não carregaram. Verifique se o Studio está rodando e recarregue a página.",
     "actionFailed": "Não funcionou. Verifique se o Studio está rodando e tente de novo.",
@@ -1049,7 +1241,10 @@ const entries: Record<string, Entry> = {
     "current": "Atual",
     "stacks": {
       "react": "React",
-      "widget": "Widget do celular"
+      "widget": "Widget do celular",
+      "doc": "Documento (Markdown)",
+      "diagram": "Diagrama (Mermaid)",
+      "slides": "Slides (Markdown)"
     },
     "tryType": "Testar",
     "tryTitle": "Início de {name}",
@@ -1069,7 +1264,7 @@ const entries: Record<string, Entry> = {
       "starter": "Início",
       "checks": "Verificações extras"
     },
-    "mustHint": "As verificações obrigatórias sempre rodam: compila, só importa react, não usa rede nem armazenamento e cabe no limite de tamanho.",
+    "mustHint": "As verificações obrigatórias sempre rodam, por exemplo: o código compila, os diagramas são lidos e cabe no limite de tamanho.",
     "saveType": "Salvar tipo",
     "typeSaved": "Tipo salvo. Os chats o usam a partir do próximo pedido.",
     "typeReset": "Tipo voltou ao do Studio",
@@ -1109,6 +1304,27 @@ const entries: Record<string, Entry> = {
       "discard": "Desfazer minhas edições",
       "codeNewer": "O chat fez a versão {n} enquanto você editava. Ao salvar, seu código fica por cima.",
       "unsaved": "Edições não salvas"
+    },
+    "editText": "Editar texto",
+    "text": "Texto",
+    "share": {
+      "button": "Compartilhar",
+      "link": "Link",
+      "howLong": "Quanto tempo o link funciona",
+      "days": "{n} dias",
+      "about": "Quem tiver o link pode abrir esta versão sem entrar. Só olhar: sem chats, sem mudanças, nada mais do Studio.",
+      "feed": "Usa o feed da casa \"{name}\". O link guarda uma cópia dos números do momento em que você compartilha.",
+      "make": "Criar link",
+      "made": "Link criado",
+      "copy": "Copiar",
+      "copied": "Link copiado",
+      "copyFailed": "Não foi possível copiar. Selecione o link e copie à mão.",
+      "shows": "Mostra a versão {n}. Funciona até {date}.",
+      "showsOlder": "Mostra uma versão mais antiga. Funciona até {date}.",
+      "update": "Mostrar a versão {n}",
+      "updated": "O link agora mostra a versão mais nova",
+      "stop": "Parar de compartilhar",
+      "stopped": "O link não funciona mais"
     }
   },
   "ru": {
@@ -1116,7 +1332,7 @@ const entries: Record<string, Entry> = {
     "title": "Артефакты",
     "made": "Созданные",
     "types": "Типы",
-    "none": "Артефактов пока нет. Попросите любой чат сделать виджет, дашборд, дизайн сайта или приложение React, и он появится здесь.",
+    "none": "Артефактов пока нет. Попросите любой чат сделать документ, диаграмму, слайды, виджет, дашборд, дизайн сайта или приложение React, и он появится здесь.",
     "intro": "То, что ваши чаты делают, чтобы вы смотрели и хранили: виджеты телефона, дашборды, дизайны сайтов и небольшие приложения React. Каждый делается по типу: шаблону с правилами, примером данных и проверками. Попросите чат или откройте Типы и нажмите Попробовать.",
     "loadFailed": "Артефакты не загрузились. Проверьте, что Studio запущен, и обновите страницу.",
     "actionFailed": "Не получилось. Проверьте, что Studio запущен, и попробуйте снова.",
@@ -1172,7 +1388,10 @@ const entries: Record<string, Entry> = {
     "current": "Текущая",
     "stacks": {
       "react": "React",
-      "widget": "Виджет телефона"
+      "widget": "Виджет телефона",
+      "doc": "Документ (Markdown)",
+      "diagram": "Диаграмма (Mermaid)",
+      "slides": "Слайды (Markdown)"
     },
     "tryType": "Попробовать",
     "tryTitle": "Заготовка {name}",
@@ -1192,7 +1411,7 @@ const entries: Record<string, Entry> = {
       "starter": "Заготовка",
       "checks": "Доп. проверки"
     },
-    "mustHint": "Обязательные проверки идут всегда: код компилируется, импортирует только react, без сети и хранилища, в пределах размера.",
+    "mustHint": "Обязательные проверки идут всегда, например: код компилируется, диаграммы читаются, размер в пределах.",
     "saveType": "Сохранить тип",
     "typeSaved": "Тип сохранён. Чаты используют его со следующего запроса.",
     "typeReset": "Тип возвращён как в Studio",
@@ -1232,6 +1451,27 @@ const entries: Record<string, Entry> = {
       "discard": "Отменить мои правки",
       "codeNewer": "Пока вы правили, чат сделал версию {n}. При сохранении ваш код станет новее неё.",
       "unsaved": "Несохранённые правки"
+    },
+    "editText": "Править текст",
+    "text": "Текст",
+    "share": {
+      "button": "Поделиться",
+      "link": "Ссылка",
+      "howLong": "Сколько работает ссылка",
+      "days": "Дней: {n}",
+      "about": "Любой, у кого есть ссылка, откроет эту версию без входа. Только просмотр: без чатов, без изменений, ничего больше из Studio.",
+      "feed": "Он читает домашний источник \"{name}\". Ссылка хранит копию его данных на момент отправки.",
+      "make": "Создать ссылку",
+      "made": "Ссылка создана",
+      "copy": "Копировать",
+      "copied": "Ссылка скопирована",
+      "copyFailed": "Не удалось скопировать. Выделите ссылку и скопируйте вручную.",
+      "shows": "Показывает версию {n}. Работает до {date}.",
+      "showsOlder": "Показывает более старую версию. Работает до {date}.",
+      "update": "Показывать версию {n}",
+      "updated": "Ссылка теперь показывает новейшую версию",
+      "stop": "Закрыть доступ",
+      "stopped": "Ссылка больше не работает"
     }
   },
   "tr": {
@@ -1239,7 +1479,7 @@ const entries: Record<string, Entry> = {
     "title": "Artefaktlar",
     "made": "Yapılanlar",
     "types": "Türler",
-    "none": "Henüz artefakt yok. Herhangi bir sohbetten widget, pano, web sitesi tasarımı veya React uygulaması isteyin, buraya gelir.",
+    "none": "Henüz artefakt yok. Herhangi bir sohbetten belge, diyagram, slayt, widget, pano, web sitesi tasarımı veya React uygulaması isteyin, buraya gelir.",
     "intro": "Sohbetlerinizin bakıp saklamanız için yaptığı şeyler: telefon widgetları, panolar, web sitesi tasarımları ve küçük React uygulamaları. Her biri bir türden gelir: kuralları, örnek verisi ve kontrolleri olan bir şablon. Bir sohbetten isteyin ya da Türler'i açıp Dene'ye basın.",
     "loadFailed": "Artefaktlar yüklenmedi. Studio'nun çalıştığını kontrol edip sayfayı yenileyin.",
     "actionFailed": "Olmadı. Studio'nun çalıştığını kontrol edip yeniden deneyin.",
@@ -1295,7 +1535,10 @@ const entries: Record<string, Entry> = {
     "current": "Şu anki",
     "stacks": {
       "react": "React",
-      "widget": "Telefon widgetı"
+      "widget": "Telefon widgetı",
+      "doc": "Belge (Markdown)",
+      "diagram": "Diyagram (Mermaid)",
+      "slides": "Slaytlar (Markdown)"
     },
     "tryType": "Dene",
     "tryTitle": "{name} başlangıcı",
@@ -1315,7 +1558,7 @@ const entries: Record<string, Entry> = {
       "starter": "Başlangıç",
       "checks": "Ek kontroller"
     },
-    "mustHint": "Zorunlu kontroller her zaman çalışır: derlenir, yalnızca react içe aktarır, ağ ve depolama yok, boyut sınırına sığar.",
+    "mustHint": "Zorunlu kontroller her zaman çalışır, örneğin: kod derlenir, diyagramlar okunur, boyut sınırına sığar.",
     "saveType": "Türü kaydet",
     "typeSaved": "Tür kaydedildi. Sohbetler bir sonraki istekten itibaren kullanır.",
     "typeReset": "Tür Studio'nunkine döndü",
@@ -1355,6 +1598,27 @@ const entries: Record<string, Entry> = {
       "discard": "Düzenlemelerimi geri al",
       "codeNewer": "Siz düzenlerken sohbet {n}. sürümü yaptı. Kaydetmek kodunuzu onun üstüne koyar.",
       "unsaved": "Kaydedilmemiş düzenlemeler"
+    },
+    "editText": "Metni düzenle",
+    "text": "Metin",
+    "share": {
+      "button": "Paylaş",
+      "link": "Bağlantı",
+      "howLong": "Bağlantı ne kadar çalışsın",
+      "days": "{n} gün",
+      "about": "Bağlantıya sahip herkes bu sürümü giriş yapmadan açabilir. Yalnızca bakabilir: sohbet yok, değişiklik yok, Studio'dan başka bir şey yok.",
+      "feed": "\"{name}\" ev akışını kullanıyor. Bağlantı, paylaştığınız andaki sayıların bir kopyasını tutar.",
+      "make": "Bağlantı oluştur",
+      "made": "Bağlantı oluşturuldu",
+      "copy": "Kopyala",
+      "copied": "Bağlantı kopyalandı",
+      "copyFailed": "Kopyalanamadı. Bağlantıyı seçip elle kopyalayın.",
+      "shows": "Sürüm {n} gösteriliyor. {date} tarihine kadar çalışır.",
+      "showsOlder": "Daha eski bir sürüm gösteriliyor. {date} tarihine kadar çalışır.",
+      "update": "Bunun yerine sürüm {n} göster",
+      "updated": "Bağlantı artık en yeni sürümü gösteriyor",
+      "stop": "Paylaşımı durdur",
+      "stopped": "Bağlantı artık çalışmıyor"
     }
   },
   "ar": {
@@ -1362,7 +1626,7 @@ const entries: Record<string, Entry> = {
     "title": "العناصر",
     "made": "المصنوعة",
     "types": "الأنواع",
-    "none": "لا توجد عناصر بعد. اطلب من أي محادثة أداة أو لوحة بيانات أو تصميم موقع أو تطبيق React وستظهر هنا.",
+    "none": "لا توجد عناصر بعد. اطلب من أي محادثة مستندًا أو مخططًا أو شرائح أو أداة أو لوحة بيانات أو تصميم موقع أو تطبيق React وستظهر هنا.",
     "intro": "أشياء تصنعها محادثاتك لتراها وتحتفظ بها: أدوات الهاتف ولوحات البيانات وتصاميم المواقع وتطبيقات React صغيرة. كل منها يأتي من نوع: قالب فيه قواعد وبيانات نموذجية وفحوص. اطلب واحدًا من محادثة أو افتح الأنواع واضغط جرّبه.",
     "loadFailed": "لم تُحمَّل العناصر. تحقّق من أن Studio يعمل ثم أعد تحميل الصفحة.",
     "actionFailed": "لم ينجح ذلك. تحقّق من أن Studio يعمل ثم أعد المحاولة.",
@@ -1418,7 +1682,10 @@ const entries: Record<string, Entry> = {
     "current": "الحالية",
     "stacks": {
       "react": "React",
-      "widget": "أداة الهاتف"
+      "widget": "أداة الهاتف",
+      "doc": "مستند (Markdown)",
+      "diagram": "مخطط (Mermaid)",
+      "slides": "شرائح (Markdown)"
     },
     "tryType": "جرّبه",
     "tryTitle": "بداية {name}",
@@ -1438,7 +1705,7 @@ const entries: Record<string, Entry> = {
       "starter": "البداية",
       "checks": "فحوص إضافية"
     },
-    "mustHint": "تعمل الفحوص الإلزامية دائمًا: يُترجم، يستورد react فقط، بلا شبكة ولا تخزين، وضمن حد الحجم.",
+    "mustHint": "تعمل الفحوص الإلزامية دائمًا، مثل: الشيفرة تُترجم، والمخططات تُقرأ، والحجم ضمن الحد.",
     "saveType": "احفظ النوع",
     "typeSaved": "حُفظ النوع. تستخدمه المحادثات من طلبها التالي.",
     "typeReset": "أُعيد النوع كما في Studio",
@@ -1478,6 +1745,27 @@ const entries: Record<string, Entry> = {
       "discard": "تراجع عن تعديلاتي",
       "codeNewer": "أنشأت المحادثة الإصدار {n} أثناء تحريرك. الحفظ يضع شيفرتك فوقه.",
       "unsaved": "تعديلات غير محفوظة"
+    },
+    "editText": "تحرير النص",
+    "text": "النص",
+    "share": {
+      "button": "مشاركة",
+      "link": "الرابط",
+      "howLong": "مدة عمل الرابط",
+      "days": "{n} يومًا",
+      "about": "يمكن لأي شخص لديه الرابط فتح هذا الإصدار دون تسجيل الدخول. للعرض فقط: لا محادثات ولا تغييرات ولا شيء آخر من Studio.",
+      "feed": "يستخدم مصدر المنزل \"{name}\". يحتفظ الرابط بنسخة من أرقامه لحظة المشاركة.",
+      "make": "إنشاء رابط",
+      "made": "تم إنشاء الرابط",
+      "copy": "نسخ",
+      "copied": "تم نسخ الرابط",
+      "copyFailed": "تعذر النسخ. حدد الرابط وانسخه يدويًا.",
+      "shows": "يعرض الإصدار {n}. يعمل حتى {date}.",
+      "showsOlder": "يعرض إصدارًا أقدم. يعمل حتى {date}.",
+      "update": "اعرض الإصدار {n} بدلًا منه",
+      "updated": "يعرض الرابط الآن أحدث إصدار",
+      "stop": "إيقاف المشاركة",
+      "stopped": "لم يعد الرابط يعمل"
     }
   },
 }

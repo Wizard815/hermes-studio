@@ -7,9 +7,9 @@ const TOKEN = `x.${Buffer.from(JSON.stringify({ role: 'super_admin' })).toString
 
 const DASHBOARD = builtInType('dashboard')!
 const WIDGET = builtInType('widget')!
-const artifact = (id: string, type: string, title: string, content: string, extra: Record<string, unknown> = {}) => ({
+const artifact = async (id: string, type: string, title: string, content: string, extra: Record<string, unknown> = {}) => ({
   id, type, title, content, data: '', feed: '', chat: 'chat-1', by: 'agent', preview: null,
-  checks: checkArtifact(content, builtInType(type)!).results,
+  checks: (await checkArtifact(content, builtInType(type)!)).results, share: null,
   versions: [{ content, data: '', at: 1, by: 'agent', note: '' }], createdAt: 1, updatedAt: 2, ...extra,
 })
 
@@ -17,35 +17,45 @@ async function open(page: Page, fixture = 'artifacts') {
   const requests: Array<{ method: string; path: string; body: any }> = []
   const errors: string[] = []
   let artifacts = [
-    artifact('a_dash000001', 'dashboard', 'House GPUs', DASHBOARD.starter),
-    artifact('a_widg000001', 'widget', 'Water', WIDGET.starter, { updatedAt: 1 }),
+    await artifact('a_dash000001', 'dashboard', 'House GPUs', DASHBOARD.starter),
+    await artifact('a_widg000001', 'widget', 'Water', WIDGET.starter, { updatedAt: 1 }),
+    await artifact('a_docu000001', 'document', 'Backup plan', builtInType('document')!.starter, { updatedAt: 0 }),
+    await artifact('a_diag000001', 'diagram', 'House map', builtInType('diagram')!.starter, { updatedAt: 0 }),
+    await artifact('a_slid000001', 'slides', 'Backups', builtInType('slides')!.starter, { updatedAt: 0 }),
   ]
   page.on('pageerror', error => errors.push(error.message))
   // The init script also runs in the sealed frame, where localStorage throws (as it should).
   await page.addInitScript(token => { if (window !== window.top) return; localStorage.setItem('hermes_locale', 'en'); localStorage.setItem('hermes_api_key', token); (window as any).__APP_VERSION__ = 'test' }, TOKEN)
   await page.routeWebSocket('**/socket.io/**', () => {})
-  await page.route(url => url.pathname.startsWith('/api/'), route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const request = route.request()
     const url = new URL(request.url())
     const body = request.method() === 'GET' ? null : request.postDataJSON()
     if (request.method() !== 'GET') requests.push({ method: request.method(), path: url.pathname, body })
-    if (url.pathname === '/api/studio/artifacts') return route.fulfill({ json: { artifacts, types: BUILT_IN_TYPES, feeds: [], canEditTypes: true } })
+    if (url.pathname === '/api/studio/artifacts') return route.fulfill({ json: { artifacts, types: BUILT_IN_TYPES, feeds: [], canEditTypes: true, sharing: true } })
     const preview = /^\/api\/studio\/artifacts\/(a_\w+)\/preview$/.exec(url.pathname)
     if (preview) {
       const found = artifacts.find(a => a.id === preview[1])!
       const type = builtInType(found.type)!
-      const outcome = checkArtifact(found.content, type)
+      const outcome = await checkArtifact(found.content, type)
       return route.fulfill({ json: { stack: type.stack, compiled: outcome.compiled, passed: outcome.passed, checks: outcome.results, data: JSON.parse(type.sample), dataError: '' } })
     }
     if (/\/seen$/.test(url.pathname)) return route.fulfill({ json: { artifact: { ...artifacts[0], preview: { ok: body.ok, error: body.error, at: 3 } } } })
     if (/\/phone$/.test(url.pathname)) return route.fulfill({ json: { widget: { id: 'w_1', title: 'Water' } } })
+    const share = /^\/api\/studio\/artifacts\/(a_\w+)\/share$/.exec(url.pathname)
+    if (share) {
+      const found = artifacts.find(a => a.id === share[1])!
+      const next = { ...found, share: request.method() === 'DELETE' ? null : { path: `/shared/artifacts/${'k'.repeat(43)}`, createdAt: 1, expiresAt: Date.now() + body.days * 86_400_000, versionAt: found.versions.at(-1)!.at } }
+      artifacts = artifacts.map(a => a.id === next.id ? next as any : a)
+      return route.fulfill({ json: { artifact: next } })
+    }
     const one = /^\/api\/studio\/artifacts\/(a_\w+)$/.exec(url.pathname)
-    if (one && request.method() === 'GET') return route.fulfill({ json: { artifact: artifacts.find(a => a.id === one[1]) } })
+    if (one && request.method() === 'GET') return route.fulfill({ json: { artifact: artifacts.find(a => a.id === one[1]), sharing: true, shareBase: 'https://studio.example' } })
     if (one && request.method() === 'PUT') {
       const found = artifacts.find(a => a.id === one[1])!
       if (body.content?.includes('from "fs"')) return route.fulfill({ status: 422, json: { error: 'Not saved: it fails a check it must pass. imports: only "react" can be imported.' } })
       const next = { ...found, ...body, updatedAt: found.updatedAt + 10, versions: [...found.versions, { content: body.content ?? found.content, data: '', at: 5, by: 'person', note: body.note || '' }] }
-      next.checks = checkArtifact(next.content, builtInType(next.type)!).results
+      next.checks = (await checkArtifact(next.content, builtInType(next.type)!)).results
       artifacts = artifacts.map(a => a.id === next.id ? next : a)
       return route.fulfill({ json: { artifact: next } })
     }
@@ -61,7 +71,7 @@ async function open(page: Page, fixture = 'artifacts') {
 
 test('artifacts: a chat-made dashboard draws in a sealed frame and the outcome goes back to Studio', async ({ page }) => {
   const { requests, errors } = await open(page)
-  await expect(page.getByTestId('artifact-item')).toHaveCount(2)
+  await expect(page.getByTestId('artifact-item')).toHaveCount(5)
   const frame = page.frameLocator('[data-testid="artifact-iframe"]')
   await expect(frame.getByRole('heading', { name: 'House at a glance' })).toBeVisible()
   await expect(frame.getByRole('status')).toHaveText('1 down: Immich')
@@ -98,10 +108,10 @@ test('artifacts: a widget is sketched like the phone draws it and goes to the ph
   await page.screenshot({ path: test.info().outputPath('artifacts-widget.png'), fullPage: true })
 })
 
-test('artifacts: types list widget, dashboard, website design and React app, and a super admin edits one', async ({ page }) => {
+test('artifacts: types list every built-in type, and a super admin edits one', async ({ page }) => {
   const { requests } = await open(page)
   await page.getByTestId('artifacts-tab-types').click()
-  await expect(page.getByTestId('artifact-type-item')).toHaveText([/Widget/, /Dashboard/, /Website design/, /React app.*default/])
+  await expect(page.getByTestId('artifact-type-item')).toHaveText([/Widget/, /Dashboard/, /Website design/, /React app.*default/, /Document/, /Diagram/, /Slides/])
   await page.getByTestId('artifact-type-item').nth(1).click()
   await page.getByTestId('artifact-type-rules').locator('textarea').fill('Tables only.')
   await page.getByTestId('artifact-type-check-uses-data').click()
@@ -161,4 +171,92 @@ test('artifacts in the chat: the card opens the artifact beside the chat, and Co
   await page.getByTestId('artifact-pane-close').click()
   await expect(pane).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+test('artifacts: a document, a diagram and slides open beside the chat, take comments and are edited as text', async ({ page }) => {
+  const { requests, errors } = await open(page, 'artifact-chat-pane')
+  await expect(page.getByTestId('artifact-card')).toBeVisible({ timeout: 20_000 })
+  const show = (id: string) => page.evaluate(name => (window as any).artifactPaneFixture.open(name), id)
+  const frame = page.frameLocator('[data-testid="artifact-iframe"]')
+  const seen = () => requests.filter(r => r.path.endsWith('/seen')).map(r => ({ id: r.path.split('/').at(-2), ...r.body }))
+
+  await show('a_docu000001')
+  await expect(frame.getByRole('heading', { name: 'Moving the backups' })).toBeVisible()
+  await expect(frame.locator('.studio-diagram svg')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(seen).toContainEqual({ id: 'a_docu000001', ok: true, error: '' })
+  await page.getByTestId('artifact-comment-mode').click()
+  await frame.getByText('Copy once by hand').click()
+  await expect(page.getByTestId('artifact-pin-form')).toContainText('in "Steps"')
+  await page.getByTestId('artifact-pin-text').locator('textarea').fill('Open five files')
+  await page.getByTestId('artifact-pin-add').click()
+  await page.screenshot({ path: test.info().outputPath('artifacts-document.png') })
+  await page.getByTestId('artifact-comment-mode').click()
+  await page.getByTestId('artifact-pane-code').click()
+  const source = page.getByTestId('artifact-pane-source')
+  await expect(source).toContainText('Moving the backups', { timeout: 20_000 })
+  await source.locator('.view-lines').click()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.insertText('# My own plan')
+  await page.getByTestId('artifact-save-code').click()
+  await expect(frame.getByRole('heading', { name: 'My own plan' })).toBeVisible()
+
+  await show('a_diag000001')
+  await expect(frame.locator('.studio-diagram svg')).toBeVisible({ timeout: 20_000 })
+  await expect.poll(seen).toContainEqual({ id: 'a_diag000001', ok: true, error: '' })
+  await frame.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(frame.locator('#studio-at')).toHaveText('125%')
+  await frame.getByRole('button', { name: 'Fit the width' }).click()
+  await page.getByTestId('artifact-comment-mode').click()
+  await frame.getByText('Wall tablet').click()
+  await expect(page.getByTestId('artifact-pin-form')).toContainText('diagram piece "Wall tablet"')
+  await page.screenshot({ path: test.info().outputPath('artifacts-diagram.png') })
+
+  await show('a_slid000001')
+  await expect(frame.getByRole('heading', { name: 'Backups, in three slides' })).toBeVisible()
+  await expect.poll(seen).toContainEqual({ id: 'a_slid000001', ok: true, error: '' })
+  await page.getByTestId('artifact-comment-mode').click()
+  await frame.getByRole('button', { name: 'Next slide' }).click()
+  await expect(frame.locator('#studio-at')).toHaveText('2 of 3')
+  await frame.getByText('One copy, on one PC').click()
+  await page.getByTestId('artifact-pin-text').locator('textarea').fill('Say which PC')
+  await page.getByTestId('artifact-pin-add').click()
+  await expect(frame.locator('.studio-pin')).toHaveCount(1)
+  // A pin stays on its own slide; Studio's arrows work while commenting.
+  await frame.getByRole('button', { name: 'Next slide' }).click()
+  await expect(frame.locator('.studio-diagram svg')).toBeVisible()
+  await expect(frame.locator('.studio-pin')).toHaveCount(0)
+  await expect(frame.getByRole('button', { name: 'Next slide' })).toBeDisabled()
+  await page.screenshot({ path: test.info().outputPath('artifacts-slides.png') })
+  await page.getByTestId('artifact-notes-send').click()
+  expect((await page.evaluate(() => (window as any).artifactPaneFixture.sent))[0]).toMatch(/1\. On .*"One copy, on one PC".* \(slide 2, \d+% across/)
+  expect(errors).toEqual([])
+})
+
+test('artifacts: Share makes one link, points it at the newest version and stops it', async ({ page }) => {
+  const { requests } = await open(page, 'artifact-chat-pane')
+  await expect(page.getByTestId('artifact-card')).toBeVisible({ timeout: 20_000 })
+  await page.evaluate(() => (window as any).artifactPaneFixture.open('a_widg000001'))
+  await expect(page.getByTestId('artifact-widget')).toBeVisible()
+  await expect(page.getByTestId('artifact-pane-share')).toHaveCount(0)
+  await page.evaluate(() => (window as any).artifactPaneFixture.open('a_docu000001'))
+  await page.getByTestId('artifact-pane-share').click()
+  const share = page.getByTestId('artifact-share')
+  await expect(share).toContainText('without signing in')
+  await page.getByTestId('artifact-share-make').click()
+  await expect(page.getByTestId('artifact-share-link').locator('input')).toHaveValue(`https://studio.example/shared/artifacts/${'k'.repeat(43)}`)
+  await expect(share).toContainText('Shows version 1')
+  expect(requests.at(-1)).toMatchObject({ method: 'POST', body: { days: 30 } })
+  await page.screenshot({ path: test.info().outputPath('artifacts-share.png') })
+  await page.getByTestId('artifact-pane-code').click()
+  const source = page.getByTestId('artifact-pane-source')
+  await expect(source).toContainText('Moving the backups', { timeout: 20_000 })
+  await source.locator('.view-lines').click()
+  await page.keyboard.press('ControlOrMeta+A')
+  await page.keyboard.insertText('# Newer')
+  await page.getByTestId('artifact-save-code').click()
+  await page.getByTestId('artifact-share-update').click()
+  await expect(share).toContainText('Shows version 2')
+  await page.getByTestId('artifact-share-stop').click()
+  await expect(page.getByTestId('artifact-share-make')).toBeVisible()
+  await expect(page.getByTestId('artifact-share-link')).toHaveCount(0)
 })
