@@ -162,8 +162,17 @@ shown the test asks):
 
 Lite with an embedding model and no ranker model (`/getmytools embed NAME`,
 no `lite NAME`) is the embedding-only picker: one short embedding per ask,
-no ranker. Offline it got about 88% right (2.1 tools per ask) with example
-asks, as good as the CPU ranker pipeline at a fraction of the time.
+no ranker. Live on CPU (2026-12-23), with example asks:
+
+| Picker | dev | holdout | holdout2 | Time per ask |
+|---|---|---|---|---|
+| embedding only + example asks | 90% | 85% | 89% | one embedding (under a second once tool vectors are kept) |
+| 0.6B ranker + shortlist, descriptions | | 87% | 91% | 20-35 s |
+| 0.6B ranker + shortlist + example asks | | 89% | 89% | 20-35 s |
+
+The embedding-only picker ties the CPU ranker. Its weak spot: it can't say
+no, so asks no tool fits ("call my mom", "AMD stock price") get a close
+tool. Use the ranker if that matters more than speed.
 
 ### A ranker on a CPU
 
