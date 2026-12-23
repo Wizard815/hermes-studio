@@ -77,8 +77,12 @@ adb shell id   # uid=2000 is right, uid=0 is root
 adb unroot     # if it was root
 ```
 
-If root works, don't rely on this switch: the time limit only shortens the
-window. Fix the ROM first. Until then keep debugging off, use **Revoke USB
+If root works, turn off **Rooted debugging** in Developer options (LineageOS has
+it) and check again. Check once more after a restart. Anyone who can open
+Developer options can turn it back on, so keep a PIN on the device.
+
+If there is no such switch, or root still works, don't rely on this app: the time
+limit only shortens the window. Fix the ROM first. Until then keep debugging off, use **Revoke USB
 debugging authorizations** in Developer options, and keep admin logins off the
 device.
 
