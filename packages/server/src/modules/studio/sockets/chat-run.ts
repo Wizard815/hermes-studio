@@ -39,7 +39,7 @@ import { personNotificationSnapshot } from '../services/notifications/person-not
 import type { BusinessEvent } from '../services/webhooks/business-events'
 import { authenticatedPushActor, prepareRunPushSnapshot } from '../services/notifications/push-registration'
 import { bindRunPushTarget, type PushRunRef, getRunPushTarget } from '../repositories/run-push-store'
-import { ClarificationRuns } from '../services/clarification-runs'
+import { ClarificationError, ClarificationRuns } from '../services/clarification-runs'
 import { TaskPlanRuns, taskPlanRunInstruction } from '../services/task-plan-runs'
 import { runMcpCredentials } from '../services/auth/run-mcp-credentials'
 import { saveTaskPlan } from '../repositories/task-plan-store'
@@ -621,6 +621,28 @@ export class ChatRunSocket {
 
   requestClarification(contextId: string, profile: string, input: Record<string, unknown>, signal?: AbortSignal) {
     return this.clarificationRuns.request(contextId, profile, input, signal)
+  }
+
+  /**
+   * Studio's own question in a live chat: what the person picked, '' when they closed it
+   * or didn't answer, null when the chat can't show it (no live turn, or nobody sits at it).
+   */
+  async askInChat(sessionId: string, question: string, choices: string[], signal?: AbortSignal): Promise<string | null> {
+    const session = getSession(sessionId)
+    const unattended = ['group_chat', 'workflow', 'global_agent']
+    if (!session || unattended.includes(session.source || '') || unattended.includes(this.sessionMap.get(sessionId)?.source || '')) return null
+    // Runtimes name their turn differently; any of them ties the card to this turn.
+    const turn = () => {
+      const state = this.sessionMap.get(sessionId)
+      return state && { isWorking: state.isWorking, isAborting: state.isAborting, activeRunMarker: state.activeRunMarker || state.responseRun?.runMarker || state.runId }
+    }
+    try {
+      const result = await this.clarificationRuns.ask(sessionId, session.profile || 'default', turn, { question, choices }, signal)
+      return result.reason === 'response' ? result.response : result.reason === 'cancelled' ? null : ''
+    } catch (error) {
+      if (error instanceof ClarificationError) return null
+      throw error
+    }
   }
 
   beginGroupTaskPlanRun(sessionId: string, profile: string, runId: string, isCurrent: () => boolean, publish: (snapshot: import('../contracts/task-plan').TaskPlanSnapshot) => void) {

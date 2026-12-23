@@ -47,6 +47,24 @@ Every chat type (Hermes, Ekko, coding agents) has `ekko_studio_use_artifacts`:
 5. `get` (`id`): its content, failed checks and whether the page's preview
    drew or the error it hit. `list`: this chat's (`{"all": true}` for all).
 
+### Studio asks first
+
+An artifact is something to look at; a quick answer belongs in the chat. So
+when a model wants to make one, Studio shows a card in the chat: **Make it** or
+**Just answer here**.
+
+- **No card when you asked for one.** Your own message has to say it: "make an
+  artifact", "turn this into an artifact". Studio reads your message in code, so
+  a model can't claim you asked. "Make slides" or "write a guide" still gets
+  the card.
+- **One card per message.** The answer holds until you write again.
+- On **Just answer here**, no answer in five minutes, or a closed card, nothing
+  is made and the model writes a normal answer. Words you type on the card go
+  to the model.
+- Changing an artifact you already have never asks.
+- Group chats, workflows and background agents have nobody at the card, so they
+  make one only when the message or the instructions they got say "artifact".
+
 The answer gives a link (`/artifacts?open=<id>`) to hand to the person.
 
 ## Checks

@@ -2,10 +2,12 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import type { Context } from 'koa'
 import type { Artifact } from '../../../../../shared/artifacts'
-import { getArtifacts, GONE_PAGE, sharedCsp, sharedPage } from '../services/studio-artifacts'
+import { ArtifactAsk, getArtifacts, GONE_PAGE, sharedCsp, sharedPage } from '../services/studio-artifacts'
 import { chatNotes } from '../services/chat-notes/service'
 import { phoneToolChat } from '../services/android/phone-chat'
 import { getChatRunServer } from '../public/chat-run'
+import { lastPersonMessage } from '../services/session-tasks'
+import { ARTIFACT_LIMITS, DEFAULT_TYPE, oneLine } from '../../../../../shared/artifacts'
 
 /** Artifacts (docs/artifacts.md): the page's routes and the chats' tool. */
 
@@ -98,6 +100,26 @@ export const removeType = (ctx: Context) => respond(ctx, () => ({ type: getArtif
 
 // --- The chats' tool (ekko_studio_use_artifacts) ---------------------------------
 
+const ask = new ArtifactAsk({
+  message: lastPersonMessage,
+  card: async (chat, question, choices, signal) => await getChatRunServer()?.askInChat(chat, question, choices, signal) ?? null,
+})
+
+/**
+ * Asks at the first step that costs work: `type`, before the model writes anything, else `create`.
+ * A chat that already has an artifact may read a type's rules to change it, so there only `create` asks.
+ */
+async function allowed(ctx: Context, action: string, input: Record<string, any>, owner: number, chat: string) {
+  const service = getArtifacts()
+  if (action !== 'create' && !(action === 'type' && !service.list(owner, chat).length)) return { ok: true } as const
+  const type = service.type(oneLine(input.type ?? input.id, 32) || DEFAULT_TYPE)
+  const gone = new AbortController()
+  const onClose = () => gone.abort()
+  ctx.res.once('close', onClose)
+  try { return await ask.allowed(chat, { type: type.name, title: oneLine(input.title, ARTIFACT_LIMITS.title) }, gone.signal) }
+  finally { ctx.res.removeListener('close', onClose) }
+}
+
 /**
  * The calling chat: the run credential's, else the live turn's (`contextId`, Hermes agents), else
  * `sessionId`. It must be the caller's. Artifacts belong to the chat's person.
@@ -113,5 +135,8 @@ export const tool = (ctx: Context) => respond(ctx, async () => {
   }), ctx.state.user)
   const owner = Number(chat.studio_user_id ?? chat.user_id ?? ctx.state.user?.id)
   if (!Number.isFinite(owner)) ctx.throw(403, 'That chat has no Studio person to keep artifacts for')
-  return getArtifacts().run(String(ctx.params.action || ''), input, owner, chat.id)
+  const action = String(ctx.params.action || '')
+  const permission = await allowed(ctx, action, input, owner, chat.id)
+  if (!permission.ok) return { made: false, message: permission.message }
+  return getArtifacts().run(action, input, owner, chat.id)
 })

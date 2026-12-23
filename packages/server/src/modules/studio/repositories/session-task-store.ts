@@ -65,6 +65,22 @@ export function getSessionTasks(sessionId: string): SessionTasksSnapshot {
   return { session_id: sessionId, revision: state?.revision || 0, updated_at: state?.updated_at || 0, tasks }
 }
 
+/** What the person last wrote in a chat, commands left out. */
+export function lastPersonMessage(sessionId: string): { id: string; text: string } | null {
+  const row = getDb()?.prepare(`SELECT id, content FROM ${MESSAGES_TABLE} WHERE session_id = ?
+    AND role = 'user' AND COALESCE(display_role, role) = 'user' AND content NOT LIKE '/%' ORDER BY id DESC LIMIT 1`)
+    .get(sessionId) as { id: number; content: string } | undefined
+  if (!row) return null
+  let text = String(row.content ?? '')
+  // A message with attachments is kept as a list of blocks; only what they typed counts, not file names.
+  if (text.startsWith('[{')) {
+    try {
+      text = (JSON.parse(text) as Array<{ type?: string; text?: string }>).filter(block => block.type === 'text').map(block => block.text ?? '').join('\n')
+    } catch { /* plain text that starts like a list */ }
+  }
+  return { id: String(row.id), text }
+}
+
 const titleKey = (title: string) => title.normalize('NFKC').toLowerCase().replace(/\s+/g, '').trim()
 
 /** Revision checks and upserts commit together. Omitted goals are retained. */
