@@ -250,6 +250,15 @@ the assistants keep their own notes and older copies are saved.
 - **Stale nudge.** With no brief and two threads, or with 5 threads started
   since it was written (or 2 and a week old), the coordinator is told to
   check it and rewrite it.
+- **Lite writes its own part.** In Lite, Simple and Auto no coordinator model
+  runs, so when the brief goes stale Lite writes a "Now (Lite, date): ..."
+  part with the reranker. Busy thread titles, threads' "now" and asks from
+  the last two weeks are scored against what recent asks were about. The
+  best 4 are kept (busy and recent ones weigh more, near-copies dropped),
+  plus what finished lately. No chat model is used; with no ranker the
+  word scores pick. A brief you or a model wrote stays on top, and only
+  Lite's part below it is replaced, at most once an hour (when Lite starts
+  a thread or a thread reports back). Full projects keep the nudge instead.
 - **Routing.** Lite scores a thread on its "now" plus its brief, and All
   projects scores a project on its living brief and the Lately line, so
   messages follow what the project and its threads do now.
