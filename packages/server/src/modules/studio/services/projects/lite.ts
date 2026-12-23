@@ -879,3 +879,67 @@ export function wrongThread(input: string): { more: string } | null {
   const more = m[1].replace(/^(it'?s|its|it is|that'?s|for|meant for|goes to|should go to|to)\s+/i, '').trim()
   return { more }
 }
+
+/**
+ * Lite's memory of one thread, kept by code (no model): the person's last asks that went to
+ * it, and the words of every ask with a slow fade, so a thread that drifted from its brief is
+ * still found by what it is about now. Saved with the project.
+ */
+export interface ThreadMemory { asks: Array<{ text: string; at: number }>; words: Record<string, number>; at: number }
+/** How many recent asks a thread keeps, and how many words. */
+export const MEMORY_ASKS = 6
+export const MEMORY_WORDS = 40
+
+export function rememberAsk(memory: ThreadMemory | undefined, text: string, at: number): ThreadMemory {
+  const asks = [...(memory?.asks || []), { text: String(text || '').replace(/\s+/g, ' ').trim().slice(0, 240), at }].slice(-MEMORY_ASKS)
+  const weights: Record<string, number> = {}
+  // Older words fade (x0.85 per ask), so the thread's current topic wins.
+  for (const [word, weight] of Object.entries(memory?.words || {})) if (weight * 0.85 >= 0.2) weights[word] = weight * 0.85
+  for (const word of new Set(words(text))) weights[word] = (weights[word] || 0) + 1
+  const kept = Object.entries(weights).sort((a, b) => b[1] - a[1]).slice(0, MEMORY_WORDS)
+  return { asks, words: Object.fromEntries(kept.map(([word, weight]) => [word, Math.round(weight * 100) / 100])), at }
+}
+
+/** `/wrong`: take a message back out of a thread's memory (its ask, and one count of its words). */
+export function forgetAsk(memory: ThreadMemory | undefined, text: string): ThreadMemory | undefined {
+  if (!memory) return memory
+  const said = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 240)
+  const index = memory.asks.map(item => item.text).lastIndexOf(said)
+  if (index < 0) return memory
+  const weights = { ...memory.words }
+  for (const word of new Set(words(text))) {
+    const left = (weights[word] || 0) - 1
+    if (left >= 0.2) weights[word] = Math.round(left * 100) / 100
+    else delete weights[word]
+  }
+  return { asks: memory.asks.filter((_, at) => at !== index), words: weights, at: memory.at }
+}
+
+/** A saved thread memory read back safely (bad entries dropped, sizes capped). */
+export function normalizeThreadMemory(raw: unknown): ThreadMemory | undefined {
+  if (!raw || typeof raw !== 'object') return undefined
+  const value = raw as Record<string, unknown>
+  const asks = (Array.isArray(value.asks) ? value.asks : [])
+    .filter((item): item is { text: unknown; at: unknown } => !!item && typeof item === 'object')
+    .map(item => ({ text: String(item.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 240), at: Number(item.at) || 0 }))
+    .filter(item => item.text)
+    .slice(-MEMORY_ASKS)
+  const kept = Object.entries(value.words && typeof value.words === 'object' ? value.words as Record<string, unknown> : {})
+    .filter(([word, weight]) => /^[a-z0-9]{3,40}$/.test(word) && Number.isFinite(Number(weight)) && Number(weight) > 0)
+    .sort((a, b) => Number(b[1]) - Number(a[1]))
+    .slice(0, MEMORY_WORDS)
+  if (!asks.length && !kept.length) return undefined
+  return { asks, words: Object.fromEntries(kept.map(([word, weight]) => [word, Math.min(99, Number(weight))])), at: Number(value.at) || 0 }
+}
+
+/** The text a thread is scored on: brief, recent asks, its key words, its latest reply (2,000 characters). */
+export function memoryDocText(brief: string, memory: ThreadMemory | undefined, reply = '', stage = ''): string {
+  const parts = [String(brief || '').slice(0, 700)]
+  if (stage) parts.push(`Stage: ${stage}.`)
+  if (memory?.asks.length) parts.push(`Recent asks: ${memory.asks.slice().reverse().map(item => item.text).join(' / ')}`)
+  const top = Object.entries(memory?.words || {}).sort((a, b) => b[1] - a[1]).slice(0, 20).map(([word]) => word)
+  if (top.length) parts.push(`About now: ${top.join(' ')}`)
+  if (reply) parts.push(`Latest: ${reply.replace(/\s+/g, ' ').slice(0, 400)}`)
+  return parts.join('\n').slice(0, 2000)
+}
+

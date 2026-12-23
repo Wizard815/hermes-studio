@@ -48,6 +48,8 @@ import { projectRoutes } from '../modules/studio/routes/projects'
 import { chatMessageRoutes } from '../modules/studio/routes/chat-messages'
 import { savedContextRoutes } from '../modules/studio/routes/saved-context'
 import { chatNoteRoutes } from '../modules/studio/routes/chat-notes'
+import { chatToolRoutes } from '../modules/studio/routes/chat-tools'
+import { agentKeyRoutes } from '../modules/studio/routes/agent-keys'
 import { chatBoardRoutes } from '../modules/studio/routes/chat-board'
 import { federationPublicRoutes, peerRoutes } from '../modules/studio/routes/peers'
 import { runLimitRoutes } from '../modules/studio/routes/run-limits'
@@ -57,6 +59,8 @@ import { mcpGatewayRoutes } from '../modules/studio/routes/mcp-gateway'
 import { uiSkillsRoutes } from '../modules/studio/routes/ui-skills'
 import { watcherRoutes } from '../modules/studio/routes/watcher'
 import { approvalAlertPublicRoutes, approvalAlertRoutes } from '../modules/studio/routes/approval-alerts'
+import { widgetRoutes } from '../modules/studio/routes/widgets'
+import { artifactRoutes } from '../modules/studio/routes/artifacts'
 import { vscodeRoutes } from '../modules/studio/routes/vscode'
 import { screenRoutes } from '../modules/studio/routes/screen'
 import { modelApiRoutes } from '../modules/studio/routes/model-api'
@@ -188,6 +192,8 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(chatMessageRoutes.routes())
   app.use(savedContextRoutes.routes())
   app.use(chatNoteRoutes.routes())
+  app.use(chatToolRoutes.routes())
+  app.use(agentKeyRoutes.routes())
   app.use(chatBoardRoutes.routes())
   app.use(peerRoutes.routes())
   app.use(runLimitRoutes.routes())
@@ -197,6 +203,8 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(uiSkillsRoutes.routes())
   app.use(watcherRoutes.routes())
   app.use(approvalAlertRoutes.routes())
+  app.use(widgetRoutes.routes())
+  app.use(artifactRoutes.routes())         // docs/artifacts.md
   app.use(vscodeRoutes.routes())
   app.use(screenRoutes.routes())
   app.use(hermesApiRoutes.routes())

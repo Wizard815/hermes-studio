@@ -24,6 +24,7 @@ import (
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/agent"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/getmytools"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 )
@@ -375,8 +376,61 @@ func (r *REPL) Hooks() agent.Hooks {
 				r.write("  " + mark + " " + t.Text + "\n")
 			}
 		},
-		Ask: r.ask,
+		Ask:       r.ask,
+		AskSecret: r.askSecret,
 	}
+}
+
+// askSecret has the person type a key the agent asked for. What they type is
+// hidden, kept out of the history and goes straight to the vault.
+func (r *REPL) askSecret(ctx context.Context, s agent.SecretAsk) (string, error) {
+	r.mu.Lock()
+	r.endThink()
+	r.freshLine()
+	r.write("\n" + r.gold("🔑 ") + r.bold("The agent asks for a key: "+s.Name) + "\n")
+	if s.Why != "" {
+		r.write("    for: " + s.Why + "\n")
+	}
+	if s.Where != "" {
+		r.write("    where to get it: " + s.Where + "\n")
+	}
+	r.write(r.dim("  Paste it and press Enter. It is hidden, kept encrypted in the vault, and the model never sees it. Enter alone says no.") + "\n")
+	r.asking = true
+	r.mu.Unlock()
+	defer func() {
+		r.mu.Lock()
+		r.asking = false
+		r.mu.Unlock()
+	}()
+	line, err := r.readSecret(r.gold("key › "))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(line), nil
+}
+
+// readSecret reads one line without showing it.
+func (r *REPL) readSecret(prompt string) (string, error) {
+	if !r.tty {
+		return r.readLine(prompt)
+	}
+	if r.bar != nil {
+		r.mu.Lock()
+		r.bar.secret = true
+		r.mu.Unlock()
+		defer func() {
+			r.mu.Lock()
+			r.bar.secret = false
+			r.mu.Unlock()
+		}()
+		return r.bar.readLine(prompt)
+	}
+	r.inMu.Lock()
+	defer r.inMu.Unlock()
+	fmt.Fprint(r.Out, prompt)
+	b, err := term.ReadPassword(r.fd)
+	fmt.Fprintln(r.Out)
+	return string(b), err
 }
 
 // bashHead shows a bash call: what it is for in plain words when the model
@@ -1200,6 +1254,8 @@ func (r *REPL) command(line string) (string, bool) {
 		default:
 			say("%s", r.red("Use /markdown on or off."))
 		}
+	case "getmytools", "gmt":
+		r.getMyTools(rest, say)
 	case "coordinator":
 		switch rest {
 		case "":
@@ -1273,4 +1329,192 @@ func (r *REPL) command(line string) (string, bool) {
 		say("%s", r.red("No command /"+name+". /help lists them."))
 	}
 	return "", false
+}
+
+// getMyTools is /getmytools: no words toggles it; on, off, status, forget, max N, model NAME.
+func (r *REPL) getMyTools(rest string, say func(string, ...any)) {
+	a := r.A
+	cfg := a.Cfg
+	word, arg, _ := strings.Cut(rest, " ")
+	arg = strings.TrimSpace(arg)
+	state := func() string {
+		if !cfg.GetMyToolsOn() {
+			return "off: the MCP servers' tools are in the model's list"
+		}
+		if len(a.MCP) == 0 {
+			return "on, but no MCP server is connected, so there is nothing to hold back"
+		}
+		held := a.GetMyToolsHeld()
+		s := fmt.Sprintf("on: the model holds the basic tools and asks get_tool for the %d house tools", a.MCPToolCount())
+		if len(held) > 0 {
+			s += "; handed in this chat: " + strings.Join(held, ", ")
+		}
+		return s
+	}
+	envWins := func(on bool) bool {
+		if on != cfg.GetMyToolsOn() {
+			say("%s", r.red("Saved, but STUDIO_CLI_GETMYTOOLS in the environment says otherwise and wins."))
+			return true
+		}
+		return false
+	}
+	switch word {
+	case "", "toggle", "on", "off":
+		on := !cfg.GetMyTools.On
+		if word == "on" || word == "off" {
+			on = word == "on"
+		}
+		if err := a.SetGetMyTools(on); err != nil {
+			say("%s", r.red("Could not be saved: "+err.Error()))
+			return
+		}
+		if !envWins(on) {
+			say("getmytools is %s.", state())
+		}
+	case "status":
+		model := cfg.GetMyTools.Model
+		if model == "" {
+			model = "the chat's model (" + a.Model + ")"
+		}
+		from := "set on this machine"
+		if a.GetMyToolsFrom != "" {
+			from = "following " + a.GetMyToolsFrom + "'s Settings → Tools (/getmytools on|off sets it here instead)"
+		} else if a.Studio != nil {
+			from += " (/getmytools studio follows the linked Studio's setting)"
+		}
+		picker := "full: " + model + " reads the whole toolbox and picks"
+		if cfg.GetMyToolsLite() {
+			picker = "lite: ranker " + cfg.GetMyTools.RankerModel + " scores every tool, code picks"
+			if cfg.GetMyTools.RankerCheck != "" {
+				picker += " (check ranker " + cfg.GetMyTools.RankerCheck + ")"
+			}
+			if cfg.GetMyTools.EmbedModel != "" {
+				n := cfg.GetMyTools.Shortlist
+				if n <= 0 {
+					n = 12
+				}
+				picker += fmt.Sprintf(", after %s narrows it to %d", cfg.GetMyTools.EmbedModel, n)
+			}
+		} else if strings.EqualFold(cfg.GetMyTools.Mode, "lite") {
+			picker += " (lite is set but has no ranker model: /getmytools ranker NAME)"
+		}
+		say("getmytools is %s.\n  Picker %s · up to %d tools per ask · memory %s\n  %s", state(), picker, cfg.GetMyToolsMax(), map[bool]string{true: "off", false: "on"}[cfg.GetMyTools.NoMemory], from)
+	case "full":
+		cfg.GetMyTools.Mode, cfg.GetMyTools.Local = "full", true
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools picks with a chat model that reads the whole toolbox.", say)
+	case "lite":
+		if arg != "" {
+			cfg.GetMyTools.RankerModel = arg
+		}
+		if cfg.GetMyTools.RankerModel == "" {
+			say("%s", r.red("Lite needs a ranker model: /getmytools lite NAME (a /v1/rerank model, like a Qwen3 or bge reranker)."))
+			return
+		}
+		cfg.GetMyTools.Mode, cfg.GetMyTools.Local = "lite", true
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools picks with the ranker "+cfg.GetMyTools.RankerModel+"; code makes the call, no chat model.", say)
+	case "ranker":
+		cfg.GetMyTools.RankerModel, cfg.GetMyTools.Local = arg, true
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker model saved.", say)
+	case "ranker-url", "rankerurl":
+		cfg.GetMyTools.RankerURL, cfg.GetMyTools.Local = arg, true
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Ranker address saved (empty = the chat's model server).", say)
+	case "embed":
+		cfg.GetMyTools.EmbedModel, cfg.GetMyTools.Local = arg, true
+		msg := "Lite narrows the toolbox with " + arg + " first, then ranks the top tools."
+		if arg == "" {
+			msg = "No embedding step: the ranker scores every tool."
+		}
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), msg, say)
+	case "shortlist":
+		n, err := strconv.Atoi(arg)
+		if err != nil || n < 3 || n > 100 {
+			say("%s", r.red("Use /getmytools shortlist 3 to 100."))
+			return
+		}
+		cfg.GetMyTools.Shortlist, cfg.GetMyTools.Local = n, true
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), fmt.Sprintf("The ranker sees the %d closest tools.", n), say)
+	case "check":
+		cfg.GetMyTools.RankerCheck, cfg.GetMyTools.Local = arg, true
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "Check ranker saved (empty = none).", say)
+	case "studio", "follow":
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err := a.FollowStudio(ctx)
+		cancel()
+		if err != nil {
+			say("%s", r.red(err.Error()))
+			return
+		}
+		say("getmytools follows %s: %s.", a.GetMyToolsFrom, state())
+	case "settings", "setup":
+		say("The getmytools settings page needs the text bar. Use /getmytools on|off|status|forget|full|lite NAME|ranker NAME|max N|model NAME|memory on|off.")
+	case "max":
+		n, err := strconv.Atoi(arg)
+		if err != nil || n < 1 || n > 5 {
+			say("%s", r.red("Use /getmytools max 1 to 5."))
+			return
+		}
+		cfg.GetMyTools.Max, cfg.GetMyTools.Local = n, true
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), fmt.Sprintf("getmytools hands up to %d tools per ask.", n), say)
+	case "model":
+		cfg.GetMyTools.Model, cfg.GetMyTools.Local = arg, true
+		what := arg
+		if arg == "" {
+			what = "the chat's model"
+		}
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools picks with "+what+".", say)
+	case "memory":
+		if arg != "on" && arg != "off" {
+			say("%s", r.red("Use /getmytools memory on or off."))
+			return
+		}
+		cfg.GetMyTools.NoMemory = arg == "off"
+		r.saidSaved(cfg.SetKey("getmytools", cfg.GetMyTools), "getmytools memory is "+arg+".", say)
+	case "forget":
+		if err := a.GetMyToolsForget(); err != nil {
+			say("%s", r.red(err.Error()))
+			return
+		}
+		say("getmytools forgot what it learned.")
+	case "tools":
+		// The shelf by app: tool counts and top tags; with a word, that app's or tag's tools.
+		all := a.GetMyToolsShelf()
+		if len(all) == 0 {
+			say("No house tools: no MCP server is connected.")
+			return
+		}
+		if arg == "" {
+			for _, g := range getmytools.Groups(all) {
+				say("%-12s %3d tools  %s", g.App, len(g.Tools), strings.Join(g.TopTags(6), ", "))
+			}
+			say("%s", r.dim("/getmytools tools APP or TAG lists them; set your own tags in getmytools.tags (tool glob -> tags)."))
+			return
+		}
+		list := getmytools.Narrow(all, getmytools.Filter{App: arg})
+		if len(list) == 0 {
+			list = getmytools.Narrow(all, getmytools.Filter{Tag: arg})
+		}
+		if len(list) == 0 {
+			list = getmytools.Narrow(all, getmytools.Filter{Skill: arg})
+		}
+		if len(list) == 0 {
+			say("%s", r.red("No app, tag or skill called "+arg+"."))
+			return
+		}
+		for _, g := range getmytools.Groups(list) {
+			say("%s", g.App)
+			for _, t := range g.Tools {
+				say("  %-34s %s", t.Orig, strings.Join(t.Tags, ", "))
+			}
+		}
+	default:
+		say("%s", r.red("Use /getmytools (turns it on or off), or /getmytools on, off, status, settings, studio, forget, tools [APP|TAG], full, lite NAME, ranker NAME, ranker-url URL, check NAME, embed NAME, shortlist N, max N, model NAME, memory on|off."))
+	}
+}
+
+func (r *REPL) saidSaved(err error, ok string, say func(string, ...any)) {
+	if err != nil {
+		say("%s", r.red("Could not be saved: "+err.Error()))
+		return
+	}
+	say("%s", ok)
 }

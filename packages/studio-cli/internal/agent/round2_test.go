@@ -204,6 +204,10 @@ func fakeStudio(t *testing.T, seen *[]string) *httptest.Server {
 			w.WriteHeader(401)
 			return
 		}
+		if r.URL.Path == "/api/hermes/config" { // getmytools follows the Studio's card at start; not a chat call
+			fmt.Fprint(w, `{"tools":{}}`)
+			return
+		}
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		b, _ := json.Marshal(body)

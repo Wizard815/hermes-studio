@@ -123,6 +123,7 @@ import { personCollaborationPendingCount } from '../repositories/person-stage-st
 import { observeChatRunWebhookEvent as publishChatRunWebhookEvent, type ChatRunWebhookAgent } from '../services/webhooks'
 import { getRunLimits, observeRunLimitEvent } from '../services/run-limits'
 import { savedContexts } from '../services/saved-context/service'
+import { getMyToolsCommand } from '../services/getmytools'
 import { observeWatcherChatEvent } from '../services/watcher'
 import { observeApprovalAlertChatEvent } from '../services/approval-alerts'
 import type { RunLimitHit } from '../../../../../shared/run-limits'
@@ -1204,6 +1205,11 @@ export class ChatRunSocket {
           }
           if (!shared && typeof data.input === 'string' && /^\/ctx(?:\s|$)/i.test(data.input.trim())) {
             await this.savedContextCommand(socket, data.session_id, data.input.trim().slice('/ctx'.length), data.queue_id, socketUser ?? null, runProfile)
+            if (!state.isWorking) this.dequeueNextQueuedRun(socket, data.session_id, runProfile)
+            return
+          }
+          if (!shared && typeof data.input === 'string' && /^\/getmytools(?:\s|$)/i.test(data.input.trim())) {
+            await this.getMyToolsChatCommand(socket, data.session_id, data.input.trim().slice('/getmytools'.length), data.queue_id, socketUser ?? null, runProfile)
             if (!state.isWorking) this.dequeueNextQueuedRun(socket, data.session_id, runProfile)
             return
           }
@@ -3476,6 +3482,21 @@ export class ChatRunSocket {
     persistSessionCommandMessage(sessionId, state, result.message)
     this.emitToSession(socket, sessionId, 'session.command', {
       event: 'session.command', command: 'limits', action: 'limits', ok: result.ok,
+      terminal: !state.isWorking, message: result.message, queue_id: queueId,
+    })
+  }
+
+  /** `/getmytools` in a chat: the profile's tool picker switch (docs/getmytools.md). */
+  private async getMyToolsChatCommand(socket: Socket, sessionId: string, args: string, queueId: string | undefined, caller: { role?: string | null } | null, profile: string) {
+    let result: { ok: boolean; message: string }
+    try { result = await getMyToolsCommand(profile || 'default', args, caller?.role === 'super_admin') } catch (error) {
+      result = { ok: false, message: error instanceof Error ? error.message : String(error) }
+    }
+    const state = getOrCreateSession(this.sessionMap, sessionId)
+    persistSessionCommandMessage(sessionId, state, `/getmytools${args.trim() ? ` ${args.trim()}` : ''}`)
+    persistSessionCommandMessage(sessionId, state, result.message)
+    this.emitToSession(socket, sessionId, 'session.command', {
+      event: 'session.command', command: 'getmytools', action: 'getmytools', ok: result.ok,
       terminal: !state.isWorking, message: result.message, queue_id: queueId,
     })
   }

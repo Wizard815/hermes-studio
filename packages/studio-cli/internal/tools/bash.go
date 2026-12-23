@@ -131,6 +131,8 @@ func (e *Env) saveOutput(full string) string {
 }
 
 func (e *Env) forModel(out string, lost int) string {
+	// Keys handed to commands never come back to the model (docs/agent-keys.md).
+	out = e.Scrub(out)
 	// What the model sees of one command follows the same budget as a file read.
 	limit := bashToModel
 	if e.ReadMax > 0 {
@@ -154,9 +156,14 @@ func (e *Env) forModel(out string, lost int) string {
 // Bash is the main tool.
 func Bash(env *Env) *Tool {
 	type in struct {
-		Command    string `json:"command"`
-		Timeout    int    `json:"timeout"`
-		Background bool   `json:"background"`
+		Command    string   `json:"command"`
+		Timeout    int      `json:"timeout"`
+		Background bool     `json:"background"`
+		Keys       []string `json:"keys"`
+	}
+	keysHelp := ""
+	if env.Keys != nil {
+		keysHelp = " To use a saved key (an API token, a password), name it in keys: it is put in the command's environment as $NAME, and its value is masked in the output. Never print a key or write it into a file; never ask the person to paste one into the chat (use the keys tool's ask)."
 	}
 	return &Tool{
 		Kind: KindExec,
@@ -164,15 +171,19 @@ func Bash(env *Env) *Tool {
 			"Run a bash command on this machine. This is your main tool: use it to look around (ls, grep -rn, find, sed -n, git), "+
 				"build, test, call APIs (curl, jq) and use any installed program. The working folder carries over between calls (cd sticks); "+
 				"shell variables do not. Do several lookups in one call (cmd1; echo ==; cmd2). Long output is cut in the middle and saved to a file. "+
-				"For a server or anything that keeps running or takes minutes, set background true; check it with bash_job, and wait for it with bash_job action wait (not with sleep).",
-			`{"type":"object","properties":{"description":{"type":"string","description":"Three to eight plain words on what this does, for the person watching. Example: List the files in docs."},"command":{"type":"string","description":"The bash command or script."},"timeout":{"type":"integer","description":"Seconds before it is stopped. Default 120, at most 1800."},"background":{"type":"boolean","description":"Start it and come back at once."}},"required":["command"]}`),
+				"For a server or anything that keeps running or takes minutes, set background true; check it with bash_job, and wait for it with bash_job action wait (not with sleep)."+keysHelp,
+			`{"type":"object","properties":{"description":{"type":"string","description":"Three to eight plain words on what this does, for the person watching. Example: List the files in docs."},"command":{"type":"string","description":"The bash command or script."},"timeout":{"type":"integer","description":"Seconds before it is stopped. Default 120, at most 1800."},"background":{"type":"boolean","description":"Start it and come back at once."},"keys":{"type":"array","items":{"type":"string"},"description":"Saved keys this command needs, by name (see the keys tool), e.g. [\"HA_TOKEN\"]; use them as $HA_TOKEN."}},"required":["command"]}`),
 		Summary: func(args json.RawMessage) string {
 			var a in
 			_ = json.Unmarshal(args, &a)
+			s := a.Command
 			if a.Background {
-				return a.Command + "  (background)"
+				s += "  (background)"
 			}
-			return a.Command
+			if len(a.Keys) > 0 {
+				s += "  (keys: " + strings.Join(a.Keys, ", ") + ")"
+			}
+			return s
 		},
 		Run: func(ctx context.Context, args json.RawMessage) Result {
 			var a in
@@ -182,8 +193,22 @@ func Bash(env *Env) *Tool {
 			if strings.TrimSpace(a.Command) == "" {
 				return Errorf("command is empty")
 			}
+			var keys map[string]string
+			if len(a.Keys) > 0 {
+				if env.Keys == nil {
+					return Errorf("there is no key vault here; run the command without keys")
+				}
+				if env.Box != nil && env.Box.ws != nil {
+					return Errorf("keys can't go into a Workshop room: ask the person to run this one themselves")
+				}
+				var err error
+				if keys, err = env.Keys(ctx, a.Keys, a.Command); err != nil {
+					return Errorf("Not run: %v.", err)
+				}
+				env.Hand(keys)
+			}
 			if a.Background {
-				return env.startJob(a.Command)
+				return env.startJob(a.Command, keys)
 			}
 			timeout := a.Timeout
 			if timeout <= 0 {
@@ -192,22 +217,45 @@ func Bash(env *Env) *Tool {
 			if timeout > 1800 {
 				timeout = 1800
 			}
-			return env.run(ctx, a.Command, time.Duration(timeout)*time.Second)
+			return env.run(ctx, a.Command, time.Duration(timeout)*time.Second, keys)
 		},
 	}
 }
 
-func (e *Env) run(ctx context.Context, command string, timeout time.Duration) Result {
+// keyEnv is a command's environment with keys added.
+func keyEnv(base []string, keys map[string]string) []string {
+	if len(keys) == 0 {
+		return base
+	}
+	out := make([]string, 0, len(base)+len(keys))
+	for _, kv := range base {
+		name, _, _ := strings.Cut(kv, "=")
+		if _, ok := keys[name]; !ok {
+			out = append(out, kv)
+		}
+	}
+	names := make([]string, 0, len(keys))
+	for k := range keys {
+		names = append(names, k)
+	}
+	sort.Strings(names)
+	for _, k := range names {
+		out = append(out, k+"="+keys[k])
+	}
+	return out
+}
+
+func (e *Env) run(ctx context.Context, command string, timeout time.Duration, keys map[string]string) Result {
 	cwd := e.Cwd()
 	tctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var cmd *exec.Cmd
 	if e.Box != nil {
-		cmd = e.Box.exec(tctx, cwd, script(command), timeout)
+		cmd = e.Box.exec(tctx, cwd, script(command), timeout, keys)
 	} else {
 		cmd = exec.CommandContext(tctx, "bash", "-c", script(command))
 		cmd.Dir = cwd
-		cmd.Env = append(os.Environ(), "STUDIO_CLI=1", "TERM=dumb", "PAGER=cat", "GIT_PAGER=cat", "NO_COLOR=1")
+		cmd.Env = keyEnv(append(os.Environ(), "STUDIO_CLI=1", "TERM=dumb", "PAGER=cat", "GIT_PAGER=cat", "NO_COLOR=1"), keys)
 	}
 	out := &capped{limit: bashKeep}
 	cmd.Stdout, cmd.Stderr = out, out
@@ -263,7 +311,7 @@ func (e *Env) run(ctx context.Context, command string, timeout time.Duration) Re
 	return Result{Text: strings.TrimRight(text, "\n") + "\n[" + strings.Join(foot, " · ") + "]", IsError: exit != 0}
 }
 
-func (e *Env) startJob(command string) Result {
+func (e *Env) startJob(command string, keys map[string]string) Result {
 	e.mu.Lock()
 	e.jobSeq++
 	seq := e.jobSeq
@@ -275,11 +323,11 @@ func (e *Env) startJob(command string) Result {
 		pidFile = fmt.Sprintf("/tmp/.studio-cli-job-%d", seq)
 		// setsid starts a new process and leaves at once when it leads its group, which made a job look ended
 		// while it still ran, with its output lost. -w waits for it (util-linux); busybox's setsid has no -w and needs none.
-		cmd = e.Box.exec(nil, e.Cwd(), "w=; setsid -w true 2>/dev/null && w=-w; exec setsid $w bash -c 'echo $$ > "+pidFile+"; exec bash -c \"$1\"' _ "+shellQuote(command), 0)
+		cmd = e.Box.exec(nil, e.Cwd(), "w=; setsid -w true 2>/dev/null && w=-w; exec setsid $w bash -c 'echo $$ > "+pidFile+"; exec bash -c \"$1\"' _ "+shellQuote(command), 0, keys)
 	} else {
 		cmd = exec.Command("bash", "-c", command)
 		cmd.Dir = e.Cwd()
-		cmd.Env = append(os.Environ(), "STUDIO_CLI=1", "TERM=dumb", "PAGER=cat", "NO_COLOR=1")
+		cmd.Env = keyEnv(append(os.Environ(), "STUDIO_CLI=1", "TERM=dumb", "PAGER=cat", "NO_COLOR=1"), keys)
 	}
 	out := &capped{limit: bashKeep}
 	cmd.Stdout, cmd.Stderr = out, out

@@ -54,7 +54,13 @@ phone. The intent contract both ways is in [docs/omi.md](../../docs/omi.md).
   be installed in Termux first (`packages/studio-cli/termux/install.sh`); the
   button says so when it is missing.
 
-Roadmap: calendar/reminders, tasks and Kanban, home-screen widgets.
+- **Home screen widgets:** widgets you make in Studio (Settings → Android app →
+  Widgets: templates, or describe your own and the house model fills it in):
+  a counter, a checklist (kept in Studio or a Vikunja list), your next event, a
+  countdown, a note, or waiting approvals. Uses the same pairing as approval
+  alerts; see [docs/widgets.md](../../docs/widgets.md).
+
+Roadmap: calendar/reminders, tasks and Kanban.
 
 Build: GitHub Actions workflow `Android APK` (see `.github/workflows/android-apk.yml`)
 builds a debug APK on every change under `packages/android/`; download it from the

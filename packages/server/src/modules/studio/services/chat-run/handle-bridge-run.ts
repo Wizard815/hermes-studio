@@ -20,6 +20,7 @@ import { scheduleSessionTitle } from './session-title'
 import { recordBridgeModelUsage } from '../usage/bridge-model-usage'
 import { chatAutoApproves, givenTrustAction as bridgeTrustAction, recordWatcherEvent, watcherTrusts } from '../watcher'
 import { getToolLoad, toolLoadNoticeText } from '../tool-load'
+import { chatTools } from '../chat-tools/service'
 import { persistSessionCommandMessage } from './session-command'
 import type {
   PrimaryAgentBridgeClient as AgentBridgeClient,
@@ -429,6 +430,16 @@ function bridgeContextMatches(
   return true
 }
 
+/** The chat's Connectors switches as bridge toolset names (docs/chat-tools.md); none if unreadable. */
+function chatToolsOff(sessionId: string): string[] {
+  try {
+    return chatTools().bridgeNames(sessionId)
+  } catch (err) {
+    logger.warn(err, '[chat-run-socket] chat tools off list unreadable for %s', sessionId)
+    return []
+  }
+}
+
 async function ensureBridgeFixedContext(args: {
   sessionId: string
   profile: string
@@ -442,7 +453,8 @@ async function ensureBridgeFixedContext(args: {
   backgroundDelegationEnabled?: boolean
   isCurrent?: () => boolean
 }): Promise<number | undefined> {
-  const cached = bridgeContextMatches(args.state, args)
+  const toolsOff = chatToolsOff(args.sessionId)
+  const cached = bridgeContextMatches(args.state, args) && (args.state.bridgeContext?.toolsOff ?? '') === toolsOff.join(',')
     ? getCachedBridgeContextOverhead(args.state)
     : undefined
   if (!args.refresh && cached != null) return cached
@@ -460,10 +472,12 @@ async function ensureBridgeFixedContext(args: {
         ...(args.backgroundDelegationEnabled !== undefined
           ? { background_delegation_enabled: args.backgroundDelegationEnabled }
           : {}),
+        tools_off: toolsOff,
       },
     )
     if (args.isCurrent && !args.isCurrent()) return undefined
     cacheBridgeContext(args.state, estimate, args.workspace)
+    if (args.state.bridgeContext) args.state.bridgeContext.toolsOff = toolsOff.join(',')
     const fixedContextTokens = getCachedBridgeContextOverhead(args.state)
     bridgeLogger.info({
       sessionId: args.sessionId,
@@ -854,6 +868,8 @@ async function handleBridgeRunImpl(
         ...(resolvedProvider ? { provider: resolvedProvider } : {}),
         ...(workspace ? { workspace } : {}),
         permission_mode: permissionMode,
+        // Connectors switches (docs/chat-tools.md): the bridge rebuilds this idle chat's tools when they change.
+        tools_off: chatToolsOff(session_id),
         // Creation fallback when this chat is the first operation for the
         // cached AgentSession (for example if context estimation was skipped).
         background_delegation_enabled: backgroundDelegationEnabled,

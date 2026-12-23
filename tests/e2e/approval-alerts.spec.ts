@@ -47,6 +47,11 @@ async function openFixture(page: Page, options: { inApp?: boolean } = {}) {
         return route.fulfill({ json: { prefs } })
       case '/api/studio/approval-alerts/pairing':
         return route.fulfill({ json: { code: 'ABCD-EF23', expiresAt: Date.now() + 600_000 } })
+      // The widgets card shares this settings page (docs/widgets.md).
+      case '/api/studio/widgets':
+        return route.fulfill({ json: { widgets: [], templates: [], modelReady: false } })
+      case '/api/studio/widgets/preview':
+        return route.fulfill({ json: { widgets: [] } })
       case '/api/studio/approval-alerts/test':
         return route.fulfill({ json: { item: {}, connected: devices.filter(d => d.connected).length } })
     }

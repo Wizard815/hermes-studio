@@ -217,6 +217,7 @@ class AgentPool(_pool.AgentPool):
         provider: str | None = None,
         background_delegation_enabled: bool | None = None,
         gateway_runtime: dict[str, Any] | None = None,
+        tools_off: list[str] | None = None,
     ) -> AgentSession:
         _sync_pool_patches()
         return super().get_or_create(
@@ -226,6 +227,7 @@ class AgentPool(_pool.AgentPool):
             provider,
             background_delegation_enabled,
             gateway_runtime=gateway_runtime,
+            tools_off=tools_off,
         )
 
     def start_chat(self, *args: Any, **kwargs: Any) -> RunRecord:

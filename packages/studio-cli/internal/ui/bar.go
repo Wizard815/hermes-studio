@@ -68,6 +68,7 @@ type bar struct {
 	paste   bool
 	pending []byte // an unfinished key sequence or UTF-8 rune
 	panel   *panel // /settings, when it is open
+	secret  bool   // a key is being typed: shown as dots, never echoed or kept
 
 	lines chan string
 	errs  chan error
@@ -552,10 +553,26 @@ func (b *bar) enter() {
 	b.buf, b.cur, b.menu = nil, 0, nil
 	b.changed()
 	r := b.r
+	if b.secret {
+		// A key: never in the history, never on screen.
+		r.freshLine()
+		r.write(r.cyan(b.label) + r.dim(fmt.Sprintf("(hidden, %d characters)", len([]rune(line)))) + "\n")
+		select {
+		case b.lines <- line:
+		default:
+		}
+		return
+	}
 	switch strings.TrimSpace(line) {
 	case "/settings", "/setup", "/config":
 		if !r.busy {
 			b.openPanel()
+			return
+		}
+	case "/getmytools settings", "/getmytools setup", "/gmt settings":
+		if !r.busy {
+			b.openPanel()
+			b.panel.open("getmytools")
 			return
 		}
 	}
@@ -670,6 +687,7 @@ var commands = []command{
 	{"markdown", "replies styled or as written", true},
 	{"theme", "colours", true},
 	{"coordinator", "may chats on this PC read and ask each other", true},
+	{"getmytools", "turn the tool picker on or off (house tools behind get_tool); settings, status", true},
 	{"cd", "change the working folder", true},
 	{"init", "have the model write AGENTS.md for this folder", false},
 	{"exit", "leave", false},
@@ -739,6 +757,10 @@ func (b *bar) options(name string) []item {
 		return list(nil, append([]string{"off"}, config.Efforts...)...)
 	case "markdown", "coordinator":
 		return list(nil, "on", "off")
+	case "getmytools", "gmt":
+		return list(map[string]string{"on": "house tools behind get_tool", "off": "house tools in the list", "status": "on or off, what was handed",
+			"settings": "full or lite, models, tools per ask, memory", "studio": "follow the linked Studio's Settings → Tools", "forget": "wipe what it learned", "tools": "the house tools by app and tag",
+			"full": "a chat model reads the whole toolbox and picks", "lite": "a ranker scores the tools, code picks"}, "on", "off", "status", "settings", "full", "lite", "studio", "tools", "forget")
 	case "theme":
 		return list(nil, ThemeNames()...)
 	case "compact":
@@ -1057,6 +1079,9 @@ func (b *bar) draw() {
 	}
 	menu, sel, most, note := b.menu, b.sel, menuMax, ""
 	label, typed := b.label, string(b.buf)
+	if b.secret {
+		typed = strings.Repeat("•", len(b.buf))
+	}
 	if p := b.panel; p != nil {
 		rows := p.shown()
 		if b.panel == nil { // the page closed itself

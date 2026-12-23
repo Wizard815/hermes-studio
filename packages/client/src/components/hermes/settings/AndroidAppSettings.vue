@@ -9,6 +9,7 @@ import {
   STUDIO_OWN_ALERTS_EVENT, type ApprovalAlertsStatus, type PairingCode, type StudioOwnAlertsState,
 } from '@/api/studio/approval-alerts'
 import { routeIncludes, type ApprovalDevice } from '../../../../../shared/approval-alerts'
+import WidgetsSettings from './WidgetsSettings.vue'
 
 /** Settings → Android app (docs/approval-alerts.md): pair Studio Own for approval notifications. */
 const { t, locale } = useI18n()
@@ -245,6 +246,8 @@ function when(at: number) {
       <li>{{ t('androidApp.step3') }}</li>
       <li>{{ t('androidApp.step4') }}</li>
     </ol>
+
+    <WidgetsSettings />
   </section>
 </template>
 

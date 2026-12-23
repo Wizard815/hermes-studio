@@ -107,7 +107,7 @@ const forgeOptions = computed(() => [
   { label: t('projects.forge.github'), value: 'github' },
   { label: t('projects.forge.home'), value: 'forge' },
 ])
-const projectForm = reactive({ show: false, editing: '' as string, name: '', folder: '', instructions: '', forge: '' as '' | 'github' | 'forge', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3 as number | null, coordinatorMode: 'lite' as CoordinatorMode, liteModel: '', saving: false })
+const projectForm = reactive({ show: false, editing: '' as string, name: '', folder: '', instructions: '', brief: '', forge: '' as '' | 'github' | 'forge', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3 as number | null, coordinatorMode: 'lite' as CoordinatorMode, liteModel: '', saving: false })
 const modeOptions = computed(() => (['full', 'lite', 'simple', 'auto'] as const).map(value => ({ label: t(`liteCoordinators.mode.${value}`), value })))
 
 // --- Lite coordinators: the overall chat and the switches (docs/lite-coordinators.md) ---
@@ -131,13 +131,13 @@ async function openOverall() {
 }
 
 function openNewProject() {
-  Object.assign(projectForm, { show: true, editing: '', name: '', folder: '', instructions: '', forge: '', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3, coordinatorMode: 'lite', liteModel: '', saving: false })
+  Object.assign(projectForm, { show: true, editing: '', name: '', folder: '', instructions: '', brief: '', forge: '', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3, coordinatorMode: 'lite', liteModel: '', saving: false })
 }
 
 function openEditProject(project: Project) {
   Object.assign(projectForm, {
     show: true, editing: project.id, name: project.name, folder: project.folder,
-    instructions: project.instructions, forge: project.forge || '', defaultAgent: project.defaultAgent, defaultModel: project.defaultModel || '',
+    instructions: project.instructions, brief: project.brief?.text || '', forge: project.forge || '', defaultAgent: project.defaultAgent, defaultModel: project.defaultModel || '',
     worktrees: project.worktrees !== false, wakeCoordinator: project.wakeCoordinator !== false, autoResolveDays: project.autoResolveDays ?? 3, coordinatorMode: project.coordinatorMode || 'full', liteModel: project.liteModel || '', saving: false,
   })
 }
@@ -146,7 +146,7 @@ async function saveProject() {
   if (!projectForm.name.trim()) return
   projectForm.saving = true
   try {
-    const input = { name: projectForm.name, folder: projectForm.folder, instructions: projectForm.instructions, ...(projectForm.editing || projectForm.forge ? { forge: projectForm.forge } : {}), defaultAgent: projectForm.defaultAgent, defaultModel: projectForm.defaultModel.trim(), ...(!projectForm.editing && projectForm.repo.trim() ? { repo: projectForm.repo.trim() } : {}), worktrees: projectForm.worktrees, wakeCoordinator: projectForm.wakeCoordinator, autoResolveDays: projectForm.autoResolveDays ?? 3, coordinatorMode: projectForm.coordinatorMode, liteModel: projectForm.liteModel.trim() }
+    const input = { name: projectForm.name, folder: projectForm.folder, instructions: projectForm.instructions, ...(projectForm.brief.trim() ? { brief: projectForm.brief.trim() } : {}), ...(projectForm.editing || projectForm.forge ? { forge: projectForm.forge } : {}), defaultAgent: projectForm.defaultAgent, defaultModel: projectForm.defaultModel.trim(), ...(!projectForm.editing && projectForm.repo.trim() ? { repo: projectForm.repo.trim() } : {}), worktrees: projectForm.worktrees, wakeCoordinator: projectForm.wakeCoordinator, autoResolveDays: projectForm.autoResolveDays ?? 3, coordinatorMode: projectForm.coordinatorMode, liteModel: projectForm.liteModel.trim() }
     const saved = projectForm.editing ? await updateProject(projectForm.editing, input) : await createProject(input)
     projectForm.show = false
     await refresh()
@@ -448,6 +448,9 @@ defineExpose({ refresh })
         </NFormItem>
         <NFormItem :label="t('projects.form.instructions')" :feedback="t('projects.form.instructionsHint')">
           <NInput v-model:value="projectForm.instructions" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }" :maxlength="8000" />
+        </NFormItem>
+        <NFormItem v-if="projectForm.editing" :label="t('projects.form.livingBrief')" :feedback="t('projects.form.livingBriefHint')">
+          <NInput v-model:value="projectForm.brief" type="textarea" :autosize="{ minRows: 2, maxRows: 8 }" :maxlength="1500" data-testid="project-form-brief" />
         </NFormItem>
         <NFormItem :label="t('projects.forge.label')" :feedback="t('projects.forge.hint')">
           <NSelect v-model:value="projectForm.forge" :options="forgeOptions" data-testid="project-form-forge" />

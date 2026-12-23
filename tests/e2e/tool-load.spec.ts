@@ -10,6 +10,7 @@ async function openFixture(page: Page, options: { toolSearch?: string } = {}) {
   let notice = { sessionId: 'chat-1', profile: 'rea', total: 252, deferred: 247, toolSearchActive: true, toolSearch: 'auto', threshold: 80, at: Date.now(), dismissed: false }
   let toolSearch: unknown = { enabled: options.toolSearch || 'auto' }
   let threshold = 80
+  let getmytools: unknown = { enabled: 'off', model: '', max: 3 }
   let bashHelp = { enabled: true, profiles: {} as Record<string, boolean>, allowed: true, script: '/app/dist/homelab-skills/bash-batch/scripts/studio-batch', command: 'studio-batch' }
   page.on('pageerror', error => errors.push(error.message))
   await page.addInitScript(token => { localStorage.setItem('hermes_locale', 'en'); localStorage.setItem('hermes_api_key', token); localStorage.setItem('hermes_active_profile_name', 'rea'); (window as any).__APP_VERSION__ = 'test' }, SUPER_ADMIN_TOKEN)
@@ -32,8 +33,12 @@ async function openFixture(page: Page, options: { toolSearch?: string } = {}) {
       return route.fulfill({ json: { settings: bashHelp } })
     }
     if (url.pathname === '/api/hermes/config') {
-      if (request.method() === 'PUT') toolSearch = request.postDataJSON().values.tool_search
-      return route.fulfill({ json: request.method() === 'PUT' ? { success: true } : { tools: { tool_search: toolSearch } } })
+      if (request.method() === 'PUT') {
+        const values = request.postDataJSON().values
+        if (values.tool_search) toolSearch = values.tool_search
+        if (values.getmytools) getmytools = values.getmytools
+      }
+      return route.fulfill({ json: request.method() === 'PUT' ? { success: true } : { tools: { tool_search: toolSearch, getmytools } } })
     }
     return route.fulfill({ json: {} })
   })
@@ -108,5 +113,35 @@ test('Settings → Tools switches shell batching help for the active profile (do
   await toggle.click()
   await expect(toggle).toHaveAttribute('aria-checked', 'false')
   await expect.poll(() => requests.find(r => r.path === '/api/studio/bash-help')?.body).toEqual({ profile: 'rea', enabled: false })
+  expect(errors).toEqual([])
+})
+
+test('Settings → Tools turns getmytools on for the active profile and sets its picker (docs/getmytools.md)', async ({ page }) => {
+  const { requests, errors } = await openFixture(page)
+  await page.goto('/__tool_load__')
+  const card = page.getByTestId('getmytools-settings')
+  await expect(card).toContainText('getmytools for rea')
+  const toggle = page.getByTestId('getmytools-switch')
+  await expect(toggle).toHaveAttribute('aria-checked', 'false')
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-checked', 'true')
+  await expect.poll(() => requests.filter(r => r.body?.values?.getmytools).map(r => [r.profile, r.body.values.getmytools]))
+    .toEqual([['rea', { enabled: 'on', model: '', max: 3, mode: 'full', ranker_model: '', ranker_url: '', ranker_check: '' }]])
+  const model = page.getByTestId('getmytools-model').locator('input')
+  await model.fill('gemma-4-26b-a4b')
+  await model.blur()
+  await expect.poll(() => requests.filter(r => r.body?.values?.getmytools).at(-1)?.body.values.getmytools)
+    .toMatchObject({ enabled: 'on', model: 'gemma-4-26b-a4b', max: 3, mode: 'full' })
+  // Lite: a ranker scores, code picks. The ranker rows replace the picker model row.
+  await expect(page.getByTestId('getmytools-ranker')).toHaveCount(0)
+  await page.getByTestId('getmytools-kind-lite').click()
+  await expect(card).toContainText('Lite needs a ranker model')
+  await expect(page.getByTestId('getmytools-model')).toHaveCount(0)
+  const ranker = page.getByTestId('getmytools-ranker').locator('input')
+  await ranker.fill('qwen3-reranker-0.6b')
+  await ranker.blur()
+  await expect.poll(() => requests.filter(r => r.body?.values?.getmytools).at(-1)?.body.values.getmytools)
+    .toEqual({ enabled: 'on', model: 'gemma-4-26b-a4b', max: 3, mode: 'lite', ranker_model: 'qwen3-reranker-0.6b', ranker_url: '', ranker_check: '' })
+  await expect(card).not.toContainText('Lite needs a ranker model')
   expect(errors).toEqual([])
 })

@@ -150,6 +150,7 @@ type PromptInput struct {
 	Addons     string              // the add-on prompts that are on (prompts.Text)
 	Down       []string            // MCP servers that were set up but did not answer
 	MCPDirect  bool
+	GetMyTools bool // the servers' tools sit behind get_tool
 	Skills     []Skill
 	Note       string // the clean room and Studio lines
 	Extra      string // --append-system-prompt, or the caller's (Studio's) own prompt
@@ -216,7 +217,9 @@ func SystemPrompt(in PromptInput) string {
 				fmt.Fprintf(&b, "  What it says it is for: %s\n", about)
 			}
 		}
-		if in.MCPDirect {
+		if in.GetMyTools {
+			b.WriteString("Their tools are not in your tool list yet: they sit behind get_tool. When a job needs one, call get_tool with what you want to do and on what (\"turn off the kitchen lights\"); it hands you one to three tools, which join your list as mcp__<server>__<tool> (use_tool runs them too). put_back the ones you are done with. Your other tools (bash, files, web …) are always there.\n")
+		} else if in.MCPDirect {
 			b.WriteString("Their tools are in your tool list as mcp__<server>__<tool>.\n")
 		} else {
 			b.WriteString("Find a tool's arguments with mcp_tools, then run it with mcp_call.\n")

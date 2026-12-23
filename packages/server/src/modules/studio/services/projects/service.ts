@@ -41,10 +41,14 @@ import {
   type ProjectThreadStatus,
   projectForge,
   type ProjectForge,
+  type ProjectBrief,
+  BRIEF_MAX,
+  BRIEF_HISTORY,
+  THREAD_NOW_MAX,
 } from './store'
 import { forgeConfig, onForge } from '../forge'
 import { PrStatusReader, type PrResult } from './pr-status'
-import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, wrongThread, sharesWords, wordScores, rankerMove, rankerCopRules, type CopMove, type LiteAsk, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick } from './lite'
+import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, wrongThread, sharesWords, wordScores, rankerMove, rankerCopRules, type CopMove, type LiteAsk, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick, rememberAsk, forgetAsk, memoryDocText } from './lite'
 import { readCoordination, setOverallSession } from './coordination'
 
 /** What Prompt Shield does with the person's own marked message: hold (default) or mark (route by words only). */
@@ -290,6 +294,61 @@ export function threadPrompt(project: Pick<Project, 'name' | 'instructions'> & {
   ].filter(Boolean).join('\n\n')
 }
 
+/** A living brief is stale after this long with new threads since, or after this many new threads. */
+export const BRIEF_STALE_MS = 7 * 24 * 3600_000
+export const BRIEF_STALE_THREADS = 5
+
+/**
+ * Where the project has been lately, built by code from its threads (no model, so it works in
+ * Lite too): what is busy now, what finished in the last two weeks, and the words its recent
+ * asks were about. Always current, because it is made fresh every time.
+ */
+export function projectLately(project: Pick<Project, 'threads'>, now = Date.now()): string {
+  const open = project.threads.filter(thread => !thread.resolved)
+  const busy = open.filter(thread => now - thread.updatedAt <= 7 * 24 * 3600_000).sort((a, b) => b.updatedAt - a.updatedAt)
+  const quiet = open.length - busy.length
+  const finished = project.threads.filter(thread => thread.resolved && now - (thread.resolvedAt || thread.updatedAt) <= 14 * 24 * 3600_000).sort((a, b) => b.resolvedAt - a.resolvedAt)
+  const weights = new Map<string, number>()
+  for (const thread of project.threads) {
+    const age = now - (thread.memory?.at || 0)
+    if (!thread.memory || age > 14 * 24 * 3600_000) continue
+    const fade = age <= 2 * 24 * 3600_000 ? 1 : 0.5
+    for (const [word, weight] of Object.entries(thread.memory.words)) weights.set(word, (weights.get(word) || 0) + weight * fade)
+  }
+  const about = [...weights.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15).map(([word]) => word)
+  const parts: string[] = []
+  if (busy.length) parts.push(`Busy this week: ${busy.slice(0, 8).map(thread => thread.title).join('; ')}${busy.length > 8 ? ` (and ${busy.length - 8} more)` : ''}.`)
+  if (quiet) parts.push(`${quiet} open thread${quiet === 1 ? '' : 's'} quiet for over a week.`)
+  if (finished.length) parts.push(`Finished in the last two weeks: ${finished.slice(0, 6).map(thread => thread.title).join('; ')}${finished.length > 6 ? ` (and ${finished.length - 6} more)` : ''}.`)
+  if (about.length) parts.push(`Recent asks were about: ${about.join(' ')}.`)
+  return parts.join(' ')
+}
+
+/** Threads started since the living brief was written, and whether it is time to rewrite it. */
+export function briefStale(project: Pick<Project, 'threads' | 'brief' | 'createdAt'>, now = Date.now()): { stale: boolean; since: number } {
+  const at = project.brief?.at || 0
+  const since = project.threads.filter(thread => thread.createdAt > at).length
+  if (!project.brief) return { stale: since >= 2, since }
+  return { stale: since >= BRIEF_STALE_THREADS || (since >= 2 && now - at >= BRIEF_STALE_MS), since }
+}
+
+/** The living-brief lines for a coordinator or thread's context. */
+export function briefLines(project: Pick<Project, 'threads' | 'brief' | 'createdAt'>, role: 'coordinator' | 'thread', now = Date.now()): string[] {
+  const lines: string[] = []
+  const day = (at: number) => new Date(at).toISOString().slice(0, 10)
+  if (project.brief) lines.push(`Where the project is now (living brief, by ${project.brief.by}, ${day(project.brief.at)}; it wins over the instructions where they say what the project is doing):\n${project.brief.text}`)
+  const lately = projectLately(project, now)
+  if (lately) lines.push(`Lately (made from the threads): ${lately}`)
+  const { stale, since } = briefStale(project, now)
+  if (role === 'coordinator') {
+    lines.push('Keep the living brief current: when the project moves on (say from building apps to deploying and running them), rewrite it with update_brief (text, under 1,500 characters: what the project is for now, what is live, what is next). The old version is kept. update_brief with thread sets one thread\'s "now" when it drifted from its brief.')
+    if (stale) lines.push(project.brief ? `The living brief may be out of date: ${since} thread${since === 1 ? '' : 's'} started since it was written. Check it against the threads and rewrite it if the project moved on.` : `This project has no living brief yet and ${since} threads. Write one with update_brief.`)
+  } else {
+    lines.push('When your work changes what the project is doing (a new phase, something now live), say so with update_brief (text) for the project, or update_brief with your own thread id for what this thread is doing now. Don\'t rewrite it for small steps.')
+  }
+  return lines
+}
+
 /**
  * Per-turn context for a chat in a project (appended like Studio's other
  * context blocks). The coordinator gets the thread list and its tools; a
@@ -307,6 +366,7 @@ export function projectContextBlock(project: ProjectView | Project, role: 'coord
     if (forgeLine(project)) lines.push(forgeLine(project))
     if (project.wakeCoordinator) lines.push('You get a <studio_project_event> turn when a thread finishes or needs the person; act on it then, rather than waiting to be asked.')
     if (project.instructions) lines.push(`Project instructions:\n${project.instructions}`)
+    lines.push(...briefLines(project, 'coordinator'))
     lines.push(...memoryLines(project.memory))
     if (project.artifacts?.length) lines.push(`Artifacts (${project.artifacts.length}): ${project.artifacts.slice(-10).map(item => `${item.title} (${item.ref})`).join('; ')}`)
     lines.push('Save lasting facts about this project (decisions, paths, preferences) with remember (text); forget (memory id) removes a wrong one. Threads see the memory too.')
@@ -322,7 +382,7 @@ export function projectContextBlock(project: ProjectView | Project, role: 'coord
         const view = thread as ProjectThread & Partial<Pick<ThreadView, 'liveStatus' | 'stage'>>
         const status = view.liveStatus ?? view.status
         const stage = view.stage ?? threadStage({ ...view, liveStatus: status })
-        lines.push(`- ${thread.id} · ${thread.title} · ${thread.agent}${thread.model ? `/${thread.model}` : ''} · ${stage} (${status})${thread.branch ? ` · ${thread.branch}` : ''}${thread.pr ? ` · ${thread.pr}` : ''}`)
+        lines.push(`- ${thread.id} · ${thread.title} · ${thread.agent}${thread.model ? `/${thread.model}` : ''} · ${stage} (${status})${thread.branch ? ` · ${thread.branch}` : ''}${thread.pr ? ` · ${thread.pr}` : ''}${thread.now ? ` · now: ${thread.now.text.slice(0, 160)}` : ''}`)
       }
     } else {
       lines.push('No open threads.')
@@ -336,6 +396,9 @@ export function projectContextBlock(project: ProjectView | Project, role: 'coord
     lines.push(`This chat is ${threadId ? `thread ${threadId}` : 'a thread'} of the Studio project "${project.name}" (project id ${project.id}).`)
     if (forgeLine(project)) lines.push(forgeLine(project))
     if (project.instructions) lines.push(`Project instructions:\n${project.instructions}`)
+    lines.push(...briefLines(project, 'thread'))
+    const own = project.threads.find(thread => thread.id === threadId)
+    if (own?.now) lines.push(`What this thread is doing now (by ${own.now.by}): ${own.now.text}`)
     lines.push(...memoryLines(project.memory))
     if (threadId) lines.push(`To reach the coordinator, call ekko_studio_use_project with action message_coordinator and {"project": "${project.id}", "from": "${threadId}", "text": "..."}; to reach another thread, message_thread with "thread" set to its id.`)
   }
@@ -496,8 +559,10 @@ export class ProjectService {
     }
   }
 
-  async update(id: string, change: { name?: unknown; folder?: unknown; instructions?: unknown; forge?: unknown; defaultAgent?: unknown; defaultModel?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown; coordinatorMode?: unknown; liteModel?: unknown }): Promise<ProjectView> {
+  async update(id: string, change: { name?: unknown; folder?: unknown; instructions?: unknown; brief?: unknown; forge?: unknown; defaultAgent?: unknown; defaultModel?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown; coordinatorMode?: unknown; liteModel?: unknown }): Promise<ProjectView> {
     if (change.coordinatorMode !== undefined && !['full', 'lite', 'simple', 'auto'].includes(String(change.coordinatorMode))) fail('The coordinator mode is full, lite, simple or auto', 400)
+    // The person's own edit of the living brief: a new version, the old one kept.
+    if (typeof change.brief === 'string' && change.brief.trim() && change.brief.trim() !== (await this.store.find(id))?.brief?.text) await this.updateBrief(id, { text: change.brief }, 'person')
     const project = await this.store.update(id, current => ({
       ...current,
       ...(change.name !== undefined ? { name: clean(change.name, PROJECT_NAME_MAX) || current.name } : {}),
@@ -627,7 +692,11 @@ export class ProjectService {
     return { project, view, thread }
   }
 
-  async messageThread(idOrName: string, threadId: string, text: unknown): Promise<{ ok: true }> {
+  /**
+   * `remember`: the words Lite keeps in the thread's memory for this message (the person's
+   * own words, or the coordinator's message); left out for notes between threads.
+   */
+  async messageThread(idOrName: string, threadId: string, text: unknown, remember = ''): Promise<{ ok: true }> {
     const body = clean(text, THREAD_BRIEF_MAX)
     if (!body) fail('The message is empty', 400)
     const { project, thread } = await this.thread(idOrName, threadId)
@@ -644,7 +713,17 @@ export class ProjectService {
         threads: current.threads.map(item => item.id !== thread.id ? item : { ...item, paneId, status: 'starting', failed: false, updatedAt: now }),
       }))
     }
+    if (remember.trim()) await this.rememberSend(project.id, thread.id, remember)
     return { ok: true }
+  }
+
+  /** Lite's thread memory: what was sent to it, kept with the project so a restart keeps it. */
+  private async rememberSend(projectId: string, threadId: string, text: string): Promise<void> {
+    const now = this.now()
+    await this.store.update(projectId, current => ({
+      ...current,
+      threads: current.threads.map(item => item.id !== threadId ? item : { ...item, memory: rememberAsk(item.memory, text, now) }),
+    })).catch(() => null)
   }
 
   /** The thread's latest messages, for the coordinator (it sees results, not every step). */
@@ -722,6 +801,33 @@ export class ProjectService {
     const item: ProjectMemory = { id: `m${randomUUID().slice(0, 6)}`, text: body, by: clean(by, 80) || 'person', createdAt: this.now() }
     await this.store.update(project.id, current => ({ ...current, memory: [...current.memory, item] }))
     return item
+  }
+
+  /**
+   * Rewrite the living brief (or, with `thread`, that thread's "now"). The old brief is kept in
+   * its history (last 10), so a bad rewrite can be put back. A thread may set only its own "now".
+   */
+  async updateBrief(idOrName: string, input: { text?: unknown; thread?: unknown }, by = 'person'): Promise<{ brief?: ProjectBrief; thread?: string; now?: string }> {
+    const project = await this.store.find(idOrName)
+    if (!project) fail('Project not found', 404)
+    const body = clean(input.text, BRIEF_MAX + 1)
+    const threadId = clean(input.thread, 64)
+    const max = threadId ? THREAD_NOW_MAX : BRIEF_MAX
+    if (body.length > max) fail(`Keep it under ${max} characters`, 400)
+    const at = this.now()
+    if (threadId) {
+      if (!project.threads.some(item => item.id === threadId)) fail(`No thread ${threadId} in this project`, 404)
+      if (by.startsWith('thread ') && by !== `thread ${threadId}`) fail('A thread can set only its own "now"', 403)
+      await this.store.update(project.id, current => ({ ...current, threads: current.threads.map(item => item.id !== threadId ? item : body ? { ...item, now: { text: body, by, at } } : { ...item, now: undefined }) }))
+      return { thread: threadId, now: body }
+    }
+    if (!body) fail('Write the brief (text)', 400)
+    const next = await this.store.update(project.id, current => {
+      const history = current.brief ? [...current.brief.history, { text: current.brief.text, by: current.brief.by, at: current.brief.at }].slice(-BRIEF_HISTORY) : []
+      return { ...current, brief: { text: body, by, at, history } }
+    })
+    await this.liteLog(project.id, `The living brief was rewritten by ${by}.`)
+    return { brief: next.brief }
   }
 
   async forget(idOrName: string, memoryId: string): Promise<{ removed: true }> {
@@ -1354,7 +1460,7 @@ export class ProjectService {
         return { held: true, note: `Not sent yet. Lite's word rules ${names.length ? `point to ${names.join(' or ')}` : `don't match ${thread.id}`} for the person's last message. Read ${thread.id}${names.length ? ` and ${other.join(', ')}` : ''} with read_thread first. If ${thread.id} is right, call message_thread again with "confirm": true; otherwise send it to the right thread, or ask the person with numbered choices.` }
       }
     }
-    return this.messageThread(project.id, threadId, text)
+    return this.messageThread(project.id, threadId, text, String(text ?? ''))
   }
 
   /** For Full: what Lite's word rules would do with the person's message, in one line (null: nothing useful). */
@@ -1395,6 +1501,10 @@ export class ProjectService {
       try {
         await this.messageThread(project.id, bad.id, `Please ignore my last message ("${sent.text.slice(0, 200)}"): it was meant for another thread. Carry on with what you were doing.`)
       } catch { /* the thread may be gone; the message still moves */ }
+      await this.store.update(project.id, current => ({
+        ...current,
+        threads: current.threads.map(item => item.id !== bad.id ? item : { ...item, memory: forgetAsk(item.memory, sent.text) }),
+      })).catch(() => null)
     }
     await this.liteLog(project.id, `The person said ${bad ? `${bad.id} (${bad.title})` : 'that thread'} was the wrong thread; moving the message.`, '')
     const docs = this.threadDocs(view).filter(doc => doc.id !== sent.threadId)
@@ -1426,10 +1536,15 @@ export class ProjectService {
     return Date.now() - held.at < 10 * 60_000 ? held.text : null
   }
 
+  /**
+   * What Lite knows of each open thread: its brief, the asks sent to it and their key words
+   * (its memory, saved with the project), and its latest reply. Stage words are left out on
+   * purpose: "done" or "review" in every doc would match the person's own words.
+   */
   private threadDocs(project: ProjectView): LiteDoc[] {
     return project.threads.filter(thread => !thread.resolved).map(thread => {
       const last = thread.sessionId && getSession(thread.sessionId) ? getRecentSessionMessages(thread.sessionId, 2).map(row => messageText(row.content)).join(' ').slice(0, 600) : ''
-      return { id: thread.id, title: thread.title, text: `${thread.brief.slice(0, 1200)} ${last}` }
+      return { id: thread.id, title: thread.title, text: memoryDocText(thread.now ? `${thread.now.text} ${thread.brief}` : thread.brief, thread.memory, last) }
     })
   }
 
@@ -1453,21 +1568,34 @@ export class ProjectService {
     }).join('\n')
   }
 
-  /** The person's other Studio chats the cop may pass a message to (newest first, coordinator chats left out). */
-  private async otherChats(fromSessionId: string, caller: { id?: string | number | null; role?: string | null }): Promise<Array<{ id: string; title: string }>> {
+  /**
+   * The person's other Studio chats the cop may pass a message to (newest first, coordinator
+   * chats left out), each with its last message (300 characters) so the short list is picked
+   * by what a chat is about now, not only its title.
+   */
+  private async otherChats(fromSessionId: string, caller: { id?: string | number | null; role?: string | null }): Promise<Array<{ id: string; title: string; text?: string }>> {
     try {
       const coordinators = new Set((await this.store.list()).map(item => item.coordinatorSessionId))
       const listed = this.deps.chats ? await this.deps.chats.list(fromSessionId, caller) : (await import('../chat-messages/service')).chatMessenger().list({ from: fromSessionId, limit: 60 }, caller).chats
-      return listed.filter(chat => chat.id !== fromSessionId && !coordinators.has(chat.id)).slice(0, 60).map(chat => ({ id: chat.id, title: chat.title || chat.id }))
+      return listed.filter(chat => chat.id !== fromSessionId && !coordinators.has(chat.id)).slice(0, 60).map(chat => ({ id: chat.id, title: chat.title || chat.id, text: this.chatLast(chat.id) }))
     } catch {
       return []
     }
   }
 
-  /** The 15 chats closest to the message, for the model's short list (code checks see them all). */
-  private closestChats(text: string, chats: Array<{ id: string; title: string }>): Array<{ id: string; title: string }> {
+  /** A chat's last message, for Lite's chat memory ('' when it has none or can't be read). */
+  private chatLast(id: string): string {
+    try {
+      return getSession(id) ? getRecentSessionMessages(id, 1).map(row => messageText(row.content)).join(' ').replace(/\s+/g, ' ').slice(0, 300) : ''
+    } catch {
+      return ''
+    }
+  }
+
+  /** The 15 chats closest to the message (title and last message), for the model's short list (code checks see them all). */
+  private closestChats<T extends { id: string; title: string; text?: string }>(text: string, chats: T[]): T[] {
     if (chats.length <= 15) return chats
-    const order = new Map(scoreDocs(text, chats.map(chat => ({ id: chat.id, title: chat.title, text: '' }))).map((item, index) => [item.id, index]))
+    const order = new Map(scoreDocs(text, chats.map(chat => ({ id: chat.id, title: chat.title, text: chat.text || '' }))).map((item, index) => [item.id, index]))
     return [...chats].sort((a, b) => (order.get(a.id) ?? 999) - (order.get(b.id) ?? 999)).slice(0, 15)
   }
 
@@ -1669,7 +1797,7 @@ export class ProjectService {
     if (thread.liveStatus === 'blocked') return `“${thread.title}” is waiting for you on its screen. Answer it in the thread; the coordinator never types into a waiting thread.`
     const marked = from === 'person' ? text : `From your person, sent through ${from}:\n${text}`
     try {
-      await this.messageThread(project.id, thread.id, marked)
+      await this.messageThread(project.id, thread.id, marked, text)
     } catch (error) {
       return `Could not reach “${thread.title}”: ${error instanceof Error ? error.message : String(error)}`
     }
@@ -1829,7 +1957,7 @@ export class ProjectService {
         ...projects.map(item => ({
           id: item.id,
           title: item.name,
-          text: [item.instructions.slice(0, 600), ...item.threads.filter(thread => !thread.resolved).map(thread => thread.title), ...item.tasks.filter(task => task.column !== 'done').map(task => task.title), ...item.memory.slice(-10).map(memory => memory.text)].join(' '),
+          text: [item.brief?.text.slice(0, 800) || '', projectLately(item).slice(0, 600), item.instructions.slice(0, 600), ...item.threads.filter(thread => !thread.resolved).map(thread => thread.title), ...item.tasks.filter(task => task.column !== 'done').map(task => task.title), ...item.memory.slice(-10).map(memory => memory.text)].join(' '),
         })),
         ...remote.map(item => ({ id: `remote:${item.peer}:${item.id}`, title: remoteName(item), text: item.text })),
       ]

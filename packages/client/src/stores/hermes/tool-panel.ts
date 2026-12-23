@@ -24,6 +24,16 @@ export interface WorkspaceDiffPanelState {
 
 export const useToolPanelStore = defineStore('hermes-tool-panel', () => {
   const workspaceDiff = ref<WorkspaceDiffPanelState | null>(null)
+  /** The artifact shown beside the chat (docs/artifacts.md); `rev` goes up when the chat changes it. */
+  const artifact = ref<{ id: string; rev: number } | null>(null)
+
+  function openArtifact(id: string): void {
+    artifact.value = { id, rev: artifact.value?.id === id ? artifact.value.rev + 1 : 0 }
+  }
+
+  function closeArtifact(): void {
+    artifact.value = null
+  }
   let requestGeneration = 0
 
   async function openWorkspaceDiff(file: WorkspaceRunChangeFileSummary, workspace = ''): Promise<void> {
@@ -75,6 +85,9 @@ export const useToolPanelStore = defineStore('hermes-tool-panel', () => {
 
   return {
     workspaceDiff,
+    artifact,
+    openArtifact,
+    closeArtifact,
     openWorkspaceDiff,
     openInlineWorkspaceDiff,
     closeWorkspaceDiff,

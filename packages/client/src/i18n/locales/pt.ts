@@ -19,6 +19,9 @@ import { herdrAppMessages } from '../herdr-app-messages'
 import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
 import { chatNotesMessages } from '../chat-notes-messages'
+import { chatToolsMessages } from '../chat-tools-messages'
+import { agentKeysMessages } from '../agent-keys-messages'
+import { getMyToolsMessages } from '../getmytools-messages'
 import { chatBoardMessages } from '../chat-board-messages'
 import { liteCoordinatorMessages } from '../lite-coordinators-messages'
 import { watcherMessages } from '../watcher-messages'
@@ -27,6 +30,8 @@ import { orbMessages } from '../orb-messages'
 import { omiMessages } from '../omi-messages'
 import { llmWikiMessages } from '../llm-wiki-messages'
 import { approvalAlertMessages } from '../approval-alerts-messages'
+import { widgetMessages } from '../widgets-messages'
+import { artifactMessages } from '../artifacts-messages'
 import { systemMessages } from '../system-messages'
 import { chatImportMessages } from '../chat-import-messages'
 import { testLabMessages } from '../test-lab-messages'
@@ -70,6 +75,9 @@ export default {
   ...commandCenterMessages['pt'],
   ...runLimitsMessages['pt'],
   ...chatNotesMessages['pt'],
+  ...chatToolsMessages['pt'],
+  ...agentKeysMessages['pt'],
+  ...getMyToolsMessages['pt'],
   ...chatBoardMessages['pt'],
   ...liteCoordinatorMessages['pt'],
   ...watcherMessages['pt'],
@@ -85,6 +93,8 @@ export default {
   ...omiMessages['pt'],
   ...llmWikiMessages['pt'],
   ...approvalAlertMessages['pt'],
+  ...widgetMessages['pt'],
+  ...artifactMessages['pt'],
   ...systemMessages['pt'],
   ...chatImportMessages['pt'],
   ...testLabMessages['pt'],

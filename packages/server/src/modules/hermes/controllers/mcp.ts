@@ -27,6 +27,16 @@ export async function listServers(ctx: Context) {
   }
 }
 
+/** The chat Connectors list (docs/chat-tools.md): toolsets and MCP servers the profile has on. */
+export async function chatTools(ctx: Context) {
+  try {
+    ctx.body = await bridgeMcpAction('mcp_chat_tools', {}, getProfile(ctx))
+  } catch (err: any) {
+    ctx.status = 503
+    ctx.body = { error: err.message || 'Hermes bridge not available' }
+  }
+}
+
 /**
  * Secrets for a new server (a token or API key) go to the profile's .env, never
  * into config.yaml: the config holds only `${MCP_X_API_KEY}`, which Hermes fills
