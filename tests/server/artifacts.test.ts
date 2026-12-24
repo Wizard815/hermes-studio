@@ -474,3 +474,12 @@ describe('Artifacts: links that open without a login', () => {
     expect(sharedCsp('doc')).not.toContain('allow-same-origin')
   })
 })
+
+it('a saved artifact with a warning points the model at update, so it does not make a second copy', async () => {
+  const { service } = await setup()
+  const warned = await service.run('create', { type: 'slides', title: 'Garage', content: '# One\n\nText\n\n---\n\nNo heading here' }, 7, 'c1') as any
+  expect(warned.checks.join(' ')).toContain('slide-titles')
+  expect(warned.next).toContain(`update with id ${warned.id}`)
+  const clean = await service.run('create', { type: 'slides', title: 'Garage', content: '# One\n\nText\n\n---\n\n# Two\n\nText' }, 7, 'c1') as any
+  expect(clean.next).toBeUndefined()
+})

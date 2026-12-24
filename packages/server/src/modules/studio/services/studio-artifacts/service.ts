@@ -53,6 +53,7 @@ function report(artifact: Artifact, results: CheckResult[]) {
     link: linkTo(artifact.id),
     versions: artifact.versions.length,
     checks: failed.length ? failed.map(r => `${r.level === 'must' ? 'MUST' : 'should'} ${r.id}: ${r.detail}`) : ['all passed'],
+    ...(failed.length ? { next: `To fix or change it, call update with id ${artifact.id}; create would leave your person with a second copy.` } : {}),
     preview: artifact.preview ? (artifact.preview.ok ? 'drew without errors' : `error while drawing: ${artifact.preview.error}`) : 'not opened yet',
   }
 }
