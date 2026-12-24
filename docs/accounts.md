@@ -64,7 +64,7 @@ The page hides what a user can't use, but the server decides.
 ## Limits to know about
 
 - All agents that run outside a sandbox share Studio's one Linux user. That is why those permissions are marked risky.
-- Set `AUTH_JWT_SECRET`. Without it, the `.token` file in Studio's data folder signs logins, and anyone who can read that file can sign in as you.
+- Set `AUTH_JWT_SECRET`. Without it, the `.token` file in Studio's data folder signs logins, and anyone who can read that file can sign in as you. Put `AUTH_JWT_SECRET=` with the output of `openssl rand -hex 32` in the `.env` next to the compose file, and recreate the container. Everyone signs in again once.
 - There is no per-model access list. A user can pick any model their own providers offer.
 
 ## Upgrading

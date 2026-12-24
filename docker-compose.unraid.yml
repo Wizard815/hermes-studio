@@ -40,6 +40,8 @@ services:
       - PATH=/opt/data/.hermes-web-ui/coding-agent/npm/bin:/opt/data/.local/bin:/opt/hermes/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
       - STUDIO_GADGET_HOST=0.0.0.0
       - STUDIO_GADGET_PORT=8765
+      # Signs logins (docs/accounts.md). Unset: the .token file in the data folder does.
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}
       - ARGOS_URL=${ARGOS_URL:-}
       - ARGOS_API_KEY=${ARGOS_API_KEY:-}
       - STUDIO_COMMIT_SUMMARY_MODEL=${STUDIO_COMMIT_SUMMARY_MODEL:-}
