@@ -2859,6 +2859,7 @@ export default {
     newName: '新名稱',
     newNamePlaceholder: '小寫字母、數字、連字號',
     cloneFromCurrent: '從目前設定檔複製',
+    copyKeys: '複製主設定檔的 API 金鑰',
     cloneCleanupNotice: '複製時會自動略過獨占型平台憑證（Weixin / Telegram / Slack 等），避免與來源設定檔衝突',
     cloneStrippedCredentials: '已清理 {count} 項獨占憑證：{list}',
     cloneDisabledPlatforms: '已停用 {count} 個平台：{list}',

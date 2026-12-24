@@ -11,10 +11,11 @@ Set it up under **Settings → Account Management**: People, Groups and Default 
 
 ## Give someone an account
 
-1. Make a **new, empty** profile for them. Never clone your own: a clone copies its `.env` and every key in it.
+1. Make a **new** profile for them, with **Clone** and **Copy the main profile’s API keys** both off. Either one copies your `.env`, and their agent could then use your keys. A profile made before this switch existed already has the copy: check its `.env`.
 2. Create the user and give them that profile.
 3. If the page warns that the profile has no sandbox, press **Turn on sandbox**. Until then their agents do not run at all.
-4. Add a group if they need more than the defaults.
+4. Give them a model. Each account has its own list of model providers ([model-api.md](model-api.md#provider-ownership-and-migration)), so a new account starts with none and every chat fails with "Model is not available". Put them in a group with **Models and providers**, sign in as them, add the provider (for example Argos) with a key made for them, then take the permission away again. The provider stays.
+5. Add a group if they need more than the defaults.
 
 An MCP server or key you put in a profile can be used by everyone who has the profile. Only add what you would hand to that person.
 
@@ -53,7 +54,7 @@ The page hides what a user can't use, but the server decides.
 
 - All agents that run outside a sandbox share Studio's one Linux user. That is why those permissions are marked risky.
 - Set `AUTH_JWT_SECRET`. Without it, the `.token` file in Studio's data folder signs logins, and anyone who can read that file can sign in as you.
-- There is no per-model access list. A user can pick any model their profile offers.
+- There is no per-model access list. A user can pick any model their own providers offer.
 
 ## Upgrading
 

@@ -2875,6 +2875,7 @@ export default {
     newName: 'New Name',
     newNamePlaceholder: 'Lowercase letters, numbers, hyphens',
     cloneFromCurrent: 'Clone from current profile',
+    copyKeys: 'Copy the main profile’s API keys',
     cloneCleanupNotice: 'Cloning automatically skips exclusive platform credentials (Weixin / Telegram / Slack, etc.) to avoid conflicts with the source profile',
     cloneStrippedCredentials: 'Stripped {count} exclusive credential(s): {list}',
     cloneDisabledPlatforms: 'Disabled {count} platform(s): {list}',

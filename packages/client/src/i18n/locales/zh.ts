@@ -2910,6 +2910,7 @@ export default {
     newName: '新名称',
     newNamePlaceholder: '小写字母、数字、连字符',
     cloneFromCurrent: '从当前配置克隆',
+    copyKeys: '复制主配置的 API 密钥',
     cloneCleanupNotice: '克隆时会自动跳过独占型平台凭据（Weixin / Telegram / Slack 等），避免与源配置冲突',
     cloneStrippedCredentials: '已清理 {count} 项独占凭据：{list}',
     cloneDisabledPlatforms: '已禁用 {count} 个平台：{list}',

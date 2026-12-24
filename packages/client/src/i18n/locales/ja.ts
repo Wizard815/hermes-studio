@@ -2416,6 +2416,7 @@ export default {
     newName: '新しい名前',
     newNamePlaceholder: '新しい名前を入力',
     cloneFromCurrent: '現在のプロファイルから複製',
+    copyKeys: 'メインプロファイルの API キーをコピー',
     cloneCleanupNotice: '複製時、独占型プラットフォーム認証情報（Weixin / Telegram / Slack など）は自動的にスキップされ、ソースプロファイルとの競合を回避します',
     cloneStrippedCredentials: '{count} 件の独占認証情報を削除しました：{list}',
     cloneDisabledPlatforms: '{count} 個のプラットフォームを無効化しました：{list}',

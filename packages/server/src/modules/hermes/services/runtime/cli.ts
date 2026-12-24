@@ -635,9 +635,11 @@ export async function getProfile(name: string): Promise<HermesProfileDetail> {
 /**
  * Create a new profile
  */
-export async function createProfile(name: string, clone?: boolean): Promise<string> {
+export async function createProfile(name: string, clone?: boolean, copyKeys = true): Promise<string> {
   const args = ['profile', 'create', name]
   if (clone) args.push('--clone')
+  // Without this, Hermes copies the main profile's .env into every new profile (docs/accounts.md).
+  else if (!copyKeys) args.push('--no-credentials')
 
   try {
     const { stdout, stderr } = await execHermesWithBin(resolveHermesBin(), args, {

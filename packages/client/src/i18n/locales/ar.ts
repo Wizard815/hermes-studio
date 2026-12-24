@@ -2911,6 +2911,7 @@ export default {
     newName: 'الاسم الجديد',
     newNamePlaceholder: 'أحرف إنجليزية صغيرة وأرقام وشرطات',
     cloneFromCurrent: 'استنساخ من البروفايل الحالي',
+    copyKeys: 'نسخ مفاتيح API من الملف الشخصي الرئيسي',
     cloneCleanupNotice: 'يتخطى الاستنساخ تلقائياً بيانات الاعتماد الحصرية للمنصات (Weixin / Telegram / Slack، وغيرها) لتجنّب التعارض مع البروفايل المصدر',
     cloneStrippedCredentials: 'تم إزالة {count} من بيانات الاعتماد الحصرية: {list}',
     cloneDisabledPlatforms: 'تم تعطيل {count} منصة: {list}',

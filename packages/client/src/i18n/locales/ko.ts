@@ -2416,6 +2416,7 @@ export default {
     newName: '새 이름',
     newNamePlaceholder: '새 이름을 입력하세요',
     cloneFromCurrent: '현재 프로필에서 복제',
+    copyKeys: '기본 프로필의 API 키 복사',
     cloneCleanupNotice: '복제 시 독점형 플랫폼 자격 증명(Weixin / Telegram / Slack 등)은 자동으로 건너뛰어 원본 프로필과의 충돌을 방지합니다',
     cloneStrippedCredentials: '독점 자격 증명 {count}개 제거됨: {list}',
     cloneDisabledPlatforms: '플랫폼 {count}개 비활성화됨: {list}',

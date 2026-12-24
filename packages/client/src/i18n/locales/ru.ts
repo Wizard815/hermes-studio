@@ -2685,6 +2685,7 @@ export default {
     newName: 'Новое название',
     newNamePlaceholder: 'Строчные буквы, цифры, дефис',
     cloneFromCurrent: 'Клонировать из текущего профиля',
+    copyKeys: 'Скопировать API-ключи основного профиля',
     cloneCleanupNotice: 'При клонировании автоматически пропускаются эксклюзивные учётные данные платформ (Weixin / Telegram / Slack и др.), чтобы избежать конфликта с исходным профилем',
     cloneStrippedCredentials: 'Очищено {count} эксклюзивных учётных данных: {list}',
     cloneDisabledPlatforms: 'Отключено платформ: {count} — {list}',

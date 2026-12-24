@@ -11064,6 +11064,9 @@
                   "clone": {
                     "type": "boolean"
                   },
+                  "copyKeys": {
+                    "type": "boolean"
+                  },
                   "name": {
                     "type": "string"
                   }
