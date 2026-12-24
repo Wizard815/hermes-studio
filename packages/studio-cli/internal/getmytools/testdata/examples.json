@@ -1,0 +1,2426 @@
+{
+ "atlas__action_log": [
+  "What did the agents actually do to Atlas while I was out at the storage unit yesterday?",
+  "Show me the last few things that got refused on the truck, I want to see why the fridge call failed.",
+  "Pull up the recent activity on Atlas, newest first, anything weird in there?",
+  "Did anyone touch the truck's file share or lock state since the site survey last Tuesday?",
+  "Give me a rundown of recent tool calls on the truck, done or blocked, I'm auditing before the handover.",
+  "Scroll back through what the assistant did on Atlas this week and tell me what's still running."
+ ],
+ "atlas__emergency_mode": [
+  "Keep the truck checking in on short wakes if it dips under 15 percent, down to 3 percent, in case it gets stranded.",
+  "Set the low-battery check-in behaviour so Atlas still reports while it's crawling toward empty.",
+  "Turn on the deep-battery keepalive mode for the truck, I'm leaving it parked at the cabin over the weekend.",
+  "Stop the emergency short-wake check-ins, battery's on the charger now, back to normal schedule.",
+  "Enable emergency check-in mode below 15 percent so I get a ping even if it's almost dead.",
+  "Atlas is sitting at 4 percent in the barn, flip on the emergency wake mode so it doesn't just go silent."
+ ],
+ "atlas__energy_check": [
+  "How long will the house battery last running the truck's hotspot overnight?",
+  "Do the maths for me: fridge plus the 4G share on the truck battery, how many hours before it's flat?",
+  "Check the battery draw if I leave the file share up all weekend, is it worth it?",
+  "Run the numbers on running the truck's systems off the house bank at the shop, done by code not vibes.",
+  "If I keep the sync going every 15 minutes, what's the battery cost over a week?",
+  "Work out the runtime for the hotspot at full load, I want the real figure before I commit."
+ ],
+ "atlas__fob": [
+  "Remote start the truck, it's parked and the hood's down, I need heat in the cab.",
+  "Hit the fob and unlock the doors, my hands are full of network gear.",
+  "Lock the truck up, I'm heading inside to finish the rack build.",
+  "Start the truck remotely so the inverter fan kicks on before I load up.",
+  "Unlock the cab please, I left the key fob in the house again.",
+  "Press the fob and lock everything, we're done for the night."
+ ],
+ "atlas__hotspot": [
+  "Share the truck's 4G on its Wi-Fi, the shop Wi-Fi is down and I need the uplink.",
+  "Kill the truck's hotspot, I'm burning too much monthly data.",
+  "Let the guests on the Truck-Share network use the truck's 4G too.",
+  "Turn the 4G share back on, I need the NAS reachable from the laptop.",
+  "Enable the truck's Wi-Fi sharing so the cameras can phone home from the site.",
+  "Hotspot off please, we're back on fibre."
+ ],
+ "atlas__lights_set": [
+  "Turn the truck's bed lights on, I'm pulling cable in the dark.",
+  "Kill the amber marker lights, the neighbours are complaining.",
+  "Switch on the cargo bay channel, hood's closed and we're not moving.",
+  "Turn off the light bar channel, I think it locked out because of road speed.",
+  "Pop the reverse lights on for a second so the guy backing in sees me.",
+  "Lights on the roof rack channel please, then off once I've found the fuse box."
+ ],
+ "atlas__mechanic_mode_on": [
+  "Put the truck into mechanic mode, I'm under the dash and I don't want agents flipping things.",
+  "Lock it down and shut everything off, mechanic mode on, I'm working on the wiring.",
+  "Turn on mechanic mode so the assistant stops touching anything while I swap the battery isolator.",
+  "Mechanic mode please, then I'll clear it from the dashboard when I'm done.",
+  "I'm doing the alternator swap, engage the restricted mode where it only locks and turns things off.",
+  "Switch on mechanic mode, the agents shouldn't be able to unlock the doors while my hands are in there."
+ ],
+ "atlas__share_mode": [
+  "Open Truck Share for the guests, leave it up until I turn it off.",
+  "Give the friends on the Truck-Share Wi-Fi access to the media folder for the next 6 hours.",
+  "Start guest file sharing, 30 minutes is plenty for Marcus to grab the backups.",
+  "Share mode on, unlimited within the 720 minute cap, we're having people over Saturday.",
+  "Turn off Truck Share, the party's over and I don't want the folder exposed.",
+  "Open the share for 120 minutes so Dana can pull the render files off the truck."
+ ],
+ "atlas__sync_now": [
+  "Sync with home now, Overseer and Home Assistant should be current before I leave.",
+  "Push the file changes up and pull the home config down, do it now.",
+  "Sync immediately, I just fixed the dashboard and I want it reflected at the house.",
+  "Trigger a sync with home, but mind the 4G data limits, we're near the cap.",
+  "Run the sync now, Overseer's been stale since the storm knocked the line out.",
+  "Sync home and files right away, I'm heading out on the road in ten minutes."
+ ],
+ "auto__auto_fleet": [
+  "Give me the whole rundown \u2014 is everything up right now?",
+  "Quick check on all my boxes, codebox, the Sophos and RaidLab, anything struggling?",
+  "What's the busiest machine in the house tonight, CPU or memory wise?",
+  "Show me every disk that's filling up across the lab, I think one of them is at 90 percent.",
+  "Any machine down since I got home from work this evening?",
+  "Which rig is running hottest, the NAS or the little PC in the office?"
+ ],
+ "auto__auto_history": [
+  "Has the firewall been throwing errors for the past month or has it just started last week?",
+  "Pull up what's happened to RaidLab over the last few weeks, anything repeating?",
+  "Did that container crash more than once in June? Show me the pattern.",
+  "Anything the lab fixed automatically in the last 30 days I never noticed?",
+  "Tell me the trouble history for the upstairs PC, my mom said it froze twice.",
+  "Was there a spike of problems across everything after the power cut on the 14th?"
+ ],
+ "auto__auto_look": [
+  "Run a recheck on codebox, I want fresh numbers not the cached ones.",
+  "Collect the logs from the Nextcloud container on the NAS and tell me what they say.",
+  "Benchmark the RaidLab disks again, see if the speed came back after the rebuild.",
+  "Do a health look on the Sophos before I let Marta use the VPN tonight.",
+  "Grab logs from the Plex service, something's buffering since Sunday.",
+  "Recheck the proxy box, it felt slow when I loaded the dashboard an hour ago."
+ ],
+ "auto__auto_machine": [
+  "Open up the details page for the Sophos firewall, what's its current state?",
+  "What actions are sitting on codebox's list right now?",
+  "Tell me everything about the little HP in the guest room, temps and services.",
+  "Is the RaidLab okay at this exact moment, or is there something pending?",
+  "What's the latest status on the media PC and what can be done to it?",
+  "Show me the current snapshot for the backup server including anything waiting on me."
+ ],
+ "auto__auto_problems": [
+  "What's broken across the whole lab right now, worst first?",
+  "List every open issue and what you'd do about each one.",
+  "Anything flagged red anywhere today?",
+  "Give me the problem queue sorted by severity, I've got ten minutes.",
+  "Which machines have open issues and which ones did you already handle?",
+  "Are there any problems still waiting because nobody answered?"
+ ],
+ "auto__auto_propose_fix": [
+  "Offer me the restart fix for the frozen container, I'll approve it myself.",
+  "Queue up a proposed fix for the full disk on RaidLab, don't run it yet.",
+  "Put the firmware update for the Sophos in front of me so I can say yes.",
+  "Propose whatever you'd suggest for the temp warning on the office PC.",
+  "Line up a fix for those repeated log errors on codebox and wait for my go-ahead.",
+  "Send me the proposed cleanup for the old snapshots, nothing happens without my click."
+ ],
+ "bmo__bmo_list_runs": [
+  "What test runs have kicked off lately? I want to see the newest ones first.",
+  "Give me a rundown of my recent Godot runs \u2014 anything still sitting in a weird state?",
+  "Did that sprite import test I ran Tuesday finish, or is it still going?",
+  "List the last few runs with their frame rates and who launched them.",
+  "Show me recent runs so I can spot which ones logged errors.",
+  "Anything new on the dashboard since I closed the laptop this morning? Pull up the run list."
+ ],
+ "bmo__bmo_run_report": [
+  "Pull the full report for run 4821 \u2014 I want the error lines and the peak memory.",
+  "How much RAM did that container actually use at peak, and which process ate it?",
+  "Give me a summary of my current run: frame rate low point, warnings, everything.",
+  "What errors showed up in the last test, with the actual log lines?",
+  "Summarize run 4807 for me \u2014 CPU cores, memory, and the slowest process time.",
+  "I need the numbers from that run Marcus started: average FPS, lowest FPS, and any warnings."
+ ],
+ "bmo__bmo_start_run": [
+  "Spin up a throwaway container and test the demo game so I can check it still imports.",
+  "Start a fresh run against the feature/inventory-ui branch, I need to see if it boots.",
+  "Fire off a quick test run on the current repo state, don't bother with anything fancy.",
+  "Kick off a new Godot run in a clean container \u2014 I want a dashboard link when it's ready.",
+  "Run the built-in demo, no repo needed, just tell me if it's ready within a minute.",
+  "Start a test container on the hotfix/player-movement branch and make it my active run."
+ ],
+ "bmo__bmo_stop_run": [
+  "Kill the current run, I'm done looking at it.",
+  "Tear down that container now \u2014 I already grabbed the logs.",
+  "End the run and clean up the container, keep the screenshots though.",
+  "Shut down run 4819, I don't need it burning a slot anymore.",
+  "Stop the test run please, logs and frame samples can stay on the dashboard.",
+  "Nuke the live container for that run, we're done debugging the audio bug."
+ ],
+ "bmo__bmo_use_run": [
+  "Switch my current run to the one Elena started from the dashboard, it's called lab-import-check.",
+  "Make run 4830 my active one, I want to poke at the run Sam kicked off.",
+  "Point me back at that live run from yesterday instead of this throwaway.",
+  "Set the current run to the container in the office server room, id 4812.",
+  "I want to work in the other live run \u2014 switch to it.",
+  "Change my active run over to the one Priya launched on the main branch this afternoon."
+ ],
+ "faith__board_brief": [
+  "Give me the morning brief",
+  "What's on my board today?",
+  "Has anyone written a brief for me yet?",
+  "Catch me up on my board before I start work",
+  "Read me the top of my board",
+  "Anything I need to look at first thing today?"
+ ],
+ "faith__board_log": [
+  "What did I do on Tuesday?",
+  "Show me my work log from last week",
+  "Did I actually log the router firmware swap?",
+  "What did I get done yesterday?",
+  "Pull up my notes from the weekend",
+  "Have I written anything about the NAS build recently?"
+ ],
+ "faith__board_log_add": [
+  "Log that I patched Proxmox to 8.3",
+  "Add a note: replaced the gate hinge pin",
+  "Log it \u2014 flashed the new ESPHome firmware on the attic sensor",
+  "Put 'ordered replacement sump pump' on my log",
+  "Quick entry: cleaned the dust out of the rack",
+  "Add to my log that Maya's bike chain is fixed"
+ ],
+ "faith__board_news": [
+  "Any news from the family feeds?",
+  "What's new in the homelab headlines?",
+  "Show me the latest from the feeds",
+  "Anything interesting on Proxmox or TrueNAS news today?",
+  "Read me the top stories",
+  "Did anything come in about the ZFS update while I was out?"
+ ],
+ "faith__board_project_add": [
+  "Add a project called Rack tidy-up",
+  "Put 'Replace the roof tiles' on my board",
+  "New project: solar backup for the freezer",
+  "Add a project for the greenhouse irrigation build",
+  "Start a project called Home lab UPS swap",
+  "Add Nora's reading challenge as a project"
+ ],
+ "faith__board_project_update": [
+  "Move Vaultwarden migration to active",
+  "Star the garden irrigation project",
+  "Set the next step for the media server rebuild to label the spare drives",
+  "Archive the old Plex to Jellyfin project",
+  "Rename Server rack to Rack tidy-up",
+  "Put the attic insulation job on pause"
+ ],
+ "faith__board_projects": [
+  "What's on my board?",
+  "Which projects are blocked right now?",
+  "Show me my active stuff",
+  "What are my next steps this week?",
+  "Anything starred on my board?",
+  "What did I last log on the network refresh?"
+ ],
+ "faith__board_uptime": [
+  "Is Jellyfin up?",
+  "Any services down right now?",
+  "Check the uptime dashboard for me",
+  "Did the NAS come back online?",
+  "Which monitors are red today?",
+  "Is Pi-hole still responding?"
+ ],
+ "faith__board_weather": [
+  "Will it rain Saturday?",
+  "What's the weather like right now?",
+  "Do I need the roof rack this weekend?",
+  "Forecast for the camping trip",
+  "Is it going to frost tonight?",
+  "How windy is it for the sail?"
+ ],
+ "faith__calendar_add": [
+  "Add piano lessons every Thursday at 4",
+  "Put the house move on the calendar for June 12",
+  "Block Saturday morning for the rack rebuild",
+  "Add Maya's birthday party at 2pm on the 21st",
+  "Add an all-day event: home insurance renewal",
+  "Book Tom in for the dentist next Tuesday at 9"
+ ],
+ "faith__calendar_events": [
+  "What's on this week?",
+  "Anything on the calendar Friday?",
+  "Do we have plans Saturday night?",
+  "Show me the wall calendar for the next fortnight",
+  "What's happening during school half-term?",
+  "Who's busy next Monday?"
+ ],
+ "faith__camera_look": [
+  "Who's at the door?",
+  "Is the car in the driveway?",
+  "Check the garage cam for the delivery van",
+  "Is the dog out in the yard?",
+  "Any motion on the back patio cam?",
+  "Can you see the kids' bikes on the front camera?"
+ ],
+ "faith__faith_ask": [
+  "Ask FAITH what's for dinner tonight",
+  "What's on the shopping list?",
+  "Ask the house assistant when the boiler filter is due",
+  "What does FAITH say about the septic tank service?",
+  "Ask FAITH to remind us to top up the water butt",
+  "What's the meal plan for Wednesday?"
+ ],
+ "faith__goals_read": [
+  "What are my goals this quarter?",
+  "Read my goals file",
+  "Where am I at against my mission?",
+  "What's my current focus?",
+  "What challenges am I tracking?",
+  "What ideas have I parked?"
+ ],
+ "faith__goals_update": [
+  "Add renew the ham radio licence to my goals",
+  "Rewrite my mission statement to focus on the build and the family",
+  "Add a challenge: no screens after 10pm",
+  "Update my goals file, move the career switch out of goals",
+  "Add an idea: build a temperature dashboard for the lab",
+  "Change my where-I-am-now line to say the network is done"
+ ],
+ "faith__home_control": [
+  "Turn off the office light",
+  "Set the downstairs thermostat to 21",
+  "Lock the front door",
+  "Close the garage door",
+  "Pause what's playing in the living room",
+  "Toggle the garden floodlight"
+ ],
+ "faith__home_find": [
+  "Which lights have I got in the loft?",
+  "Find the front door lock",
+  "List the climate entities in the house",
+  "What sensors are down in the crawl space?",
+  "Find any water leak sensors",
+  "Show me the smart plugs in the garage"
+ ],
+ "faith__home_state": [
+  "What's the humidity in the wine cellar?",
+  "Is the basement sump sensor happy?",
+  "Check the temperature in the server room",
+  "What's the battery on the back door sensor?",
+  "Is the greenhouse vent open?",
+  "What's the UPS load right now?"
+ ],
+ "faith__inventory_add_location": [
+  "Add a shelf called Network spares in the office",
+  "Create a location Attic bin 3 inside the attic",
+  "Add a box for CAT5 leftovers on the garage shelf",
+  "Make a location for the shed workbench",
+  "Add Pantry top shelf inside the pantry",
+  "Create a bin called Raspberry Pi parts under the workbench"
+ ],
+ "faith__inventory_item": [
+  "Where's the spare hard drive?",
+  "Show me the full details for the label maker",
+  "How many CAT6 patch cables have I got?",
+  "Where did I put the paraffin heater?",
+  "What's the quantity on the printer toner?",
+  "Pull up the notes on the NAS enclosure"
+ ],
+ "faith__inventory_locations": [
+  "Where do we keep the extra Christmas decorations?",
+  "Show me how full every shelf in the garage is.",
+  "What rooms are in Homebox and how many items are in each?",
+  "Which storage box holds the most stuff right now?",
+  "Is there a location for board games, or should I make one?",
+  "Where are the winter coats stored, and how much room is left there?"
+ ],
+ "faith__inventory_search": [
+  "Do we have any more AA batteries anywhere in the house?",
+  "Find the ladder \u2014 where did we put it?",
+  "Search Homebox for anything tagged 'camping' and tell me what we own.",
+  "Do we still have a spare bike helmet for Eli?",
+  "Look up the coffee grinder and tell me which shelf it's on.",
+  "Search for the extension cords in the basement storage, I need one for the lights."
+ ],
+ "faith__inventory_tags": [
+  "What tags do we use to sort the inventory?",
+  "List all the tags in Homebox so I can pick one for the new tools.",
+  "Do we have a 'fragile' tag already, or am I making a new one?",
+  "Show me the tag names \u2014 I want to label the school stuff.",
+  "Which tags exist for seasonal stuff, like Halloween or Christmas?",
+  "Give me the full tag list from the container, please."
+ ],
+ "faith__inventory_update": [
+  "Move the tent to the garage loft shelf and note that the peg bag is missing.",
+  "Change the milk quantity to 0 and archive it, we're done.",
+  "Add the 'kids-outdoor' tag to the sled and the snow pants.",
+  "Rename that item to 'Robin's winter boots (black)' so I can find it.",
+  "Set the toilet paper count to 12 and move it to the hallway closet.",
+  "Mark the old blender as gone and leave a note that we replaced it."
+ ],
+ "faith__meal_plan": [
+  "Put chili on the plan for Friday night.",
+  "Add leftover pizza as a note for Tuesday, nobody's cooking.",
+  "Plan the spaghetti recipe for Sunday dinner.",
+  "Schedule tacos for Thursday the 12th.",
+  "Add 'eat out with Grandma' as a plain note for Saturday.",
+  "Move the soup recipe onto Wednesday's plan please."
+ ],
+ "faith__meals": [
+  "What are we eating this week?",
+  "Show me the meal plan for the next five days.",
+  "Is anything planned for tomorrow night?",
+  "What did we have on Monday the 3rd?",
+  "Check the plan from today through Sunday, I'm doing the shopping.",
+  "Do we have any free evenings before the holidays?"
+ ],
+ "faith__message_send": [
+  "Tell the family chat that dinner's in ten minutes.",
+  "Message Maya: her pharmacy pickup code is 4417.",
+  "Ping everyone who's home \u2014 the laundry's done.",
+  "Send the parents a note that Leo got picked up safely at 4.",
+  "Tell Tom his car's still in the visitor spot.",
+  "Message Nora in her FAITH chat: practice moved to 5:30."
+ ],
+ "faith__note_board": [
+  "What's on the kitchen wall screen?",
+  "Read me the notes on the family calendar.",
+  "Is there anything up on the board about the weekend?",
+  "Show the wall screen notes so I can see what needs doing.",
+  "What's left on the board since I cleared it Tuesday?",
+  "Check the notes \u2014 did anyone write down the plumber's time?"
+ ],
+ "faith__note_board_add": [
+  "Put 'Out of milk' on the wall screen.",
+  "Add a note: Robin has football practice at 5 Thursday.",
+  "Write on the board that the recycling bins go out tonight.",
+  "Post 'Grandma visiting Saturday \u2014 extra place setting' for everyone.",
+  "Add 'garage sale this weekend, cash in the jar' to the family screen.",
+  "Note on the board: wifi password changed, ask Dad."
+ ],
+ "faith__note_board_done": [
+  "Take the 'out of milk' note off the wall, I bought some.",
+  "Clear the recycling note, bins are out.",
+  "Remove the note about the plumber, he came and went.",
+  "Cross the 'sign the school form' note off the screen.",
+  "Delete the wall note that said the car's in the shop \u2014 it's home.",
+  "That garage sale note is done, take it down please."
+ ],
+ "faith__photos_album_add": [
+  "Put the beach photos from July in a 'Summer 2024' album.",
+  "Make an album called Leo's First Birthday and add those cake shots.",
+  "Add these four pictures to the 'Grandpa's Visit' album.",
+  "Create an album for the Norway trip and drop the fjord photos in.",
+  "Send the snow day photos into the kids' winter album.",
+  "Make a 'Christmas 2023' album in Immich with the tree and present pictures."
+ ],
+ "faith__photos_look": [
+  "Which of these has grandma holding the baby?",
+  "Look at these four and tell me which one is sharpest.",
+  "Is the dog in any of these photos? Which?",
+  "Tell me what's happening in the second picture.",
+  "Which one shows the red jacket? I can't tell.",
+  "Are there any people in the third photo, and who?"
+ ],
+ "faith__photos_people": [
+  "Who are the faces Immich knows in my library?",
+  "List the people names from the photo recognition.",
+  "Does Immich know my sister's face yet?",
+  "Show me the recognized faces so I can label them.",
+  "Which family members are tagged in the photo library?",
+  "Give me the names Immich uses for faces, please."
+ ],
+ "faith__photos_search": [
+  "Find photos of the beach from last summer.",
+  "Search my library for birthday cake pictures.",
+  "Show me anything with the dog in the snow.",
+  "Find photos taken at Nora's school play.",
+  "Look for pictures of Mom and the kids at the lake.",
+  "Search Immich for the wedding photos from 2019."
+ ],
+ "faith__photos_show": [
+  "Show me those three beach photos on the TV.",
+  "Put these four on the living room screen in this order.",
+  "Display the birthday ones, biggest and best first.",
+  "Show the lake pictures to the kids on the wall.",
+  "Pull up those two dog photos so I can pick one.",
+  "Show these on the kitchen screen while we eat."
+ ],
+ "faith__points_award": [
+  "Give Leo 2 points for emptying the dishwasher.",
+  "Award Nora a point for finishing her reading log.",
+  "Two points to Eli for putting his shoes away without being asked.",
+  "Give the 'made his bed' activity points to Leo this morning.",
+  "Reward Nora 1 point for helping Maya with the groceries.",
+  "Give Eli a point for brushing his teeth without a fight."
+ ],
+ "faith__points_balance": [
+  "How many points do the kids have right now?",
+  "Check Leo's balance, he wants to know what he's up to.",
+  "What's Nora's point total?",
+  "Show everyone's points so I can plan the reward day.",
+  "Has Eli got enough for the extra screen time?",
+  "Look up how many points Maya has, just checking."
+ ],
+ "faith__points_claim": [
+  "I took out the recycling, can I get my points?",
+  "Nora says she did the bathroom \u2014 ask for the points please.",
+  "Leo finished his homework without being told, claiming those points.",
+  "I folded the laundry, is that a point job?",
+  "Eli made his bed, put in a claim for me.",
+  "Nora wants to claim points for walking the dog."
+ ],
+ "faith__project_thread_message": [
+  "Tell the garden thread to also price up some raised beds.",
+  "Ask the holiday thread to look at flights for two people in June.",
+  "Give the shed project thread one more job: check the roof for leaks.",
+  "Tell the party thread to add a vegan option to the food list.",
+  "Ask the car thread whether we need new winter tyres yet.",
+  "Send the home office thread a follow-up: measure the closet before buying shelves."
+ ],
+ "faith__project_thread_read": [
+  "What's the latest on the garden project thread?",
+  "Read the last messages from the holiday planning thread.",
+  "Any updates on the shed build since I last looked?",
+  "Catch me up on the birthday party thread.",
+  "Read the car repair thread and mark it as seen.",
+  "What did the home office thread finish with?"
+ ],
+ "faith__project_thread_resolve": [
+  "Mark the garage shelf rebuild thread as done, we finished it Saturday.",
+  "Put away that throwaway thread about the NVR drive swap \u2014 just delete it, I don't need it.",
+  "Reopen the kitchen sink leak thread, it's dripping again under the cabinet.",
+  "Tidy up the Proxmox 8 upgrade thread, nothing else is needed there.",
+  "Un-resolve the front porch Halloween lights thread, we're still working on it.",
+  "Put the Zigbee dongle thread away, that's sorted now."
+ ],
+ "faith__projects_list": [
+  "What's on my project board right now?",
+  "Show me anything waiting on me across the project threads.",
+  "Which project threads still need my eyes?",
+  "Give me a rundown of the house projects and where each one stands.",
+  "Anything sitting in review on my project list?",
+  "List my open threads so I can pick something to knock out tonight."
+ ],
+ "faith__recipe_get": [
+  "Pull up the ingredients and steps for the Slow Sunday Bolognese.",
+  "What do I need to make Grandma's apple cake? Show me the whole thing.",
+  "Get me the recipe for chicken-tikka-masala, I'm cooking it tonight.",
+  "Show me the steps on recipe 42, the chipotle chili one.",
+  "What's in the sheet pan salmon recipe? Just the ingredient list is fine.",
+  "Open up the vegan lasagna recipe so I can follow it while baking."
+ ],
+ "faith__recipe_import": [
+  "Add this one to Mealie: https://smittenkitchen.com/2024/chocolate-galette",
+  "Grab that sourdough focaccia recipe from the baker's blog and put it in my cookbook.",
+  "Import this link into Mealie for me please.",
+  "This food blog has a great pad thai \u2014 pull it in from the URL.",
+  "Save the recipe at that address to my Mealie recipes.",
+  "Mealie can read the page itself, so import this cinnamon roll post."
+ ],
+ "faith__recipes_search": [
+  "What pasta recipes do I have saved in Mealie?",
+  "Search my cookbook for something gluten-free.",
+  "Do I have a slow cooker pulled pork recipe in there?",
+  "Find me recipes under 30 minutes, I'm short on time tonight.",
+  "Look up anything Indian-ish in Mealie.",
+  "Search for my taco night recipes."
+ ],
+ "faith__reward_grant": [
+  "Give Maya the LEGO set reward, she's earned it.",
+  "Cash out Theo's points for movie night and hand it over now.",
+  "I'm the parent here \u2014 take Nora's points and give her the $10 game card.",
+  "Grant Sam the extra 30 minutes of screen time, deduct the points.",
+  "Lily's ready for the ice cream trip reward, spend her points.",
+  "Hand Eli the trampoline voucher and take it out of his balance."
+ ],
+ "faith__reward_redeem": [
+  "Ben wants to spend his points on the bike light, can you check if he's good?",
+  "My son is asking to trade his points for a sleepover \u2014 is that okay?",
+  "Ivy wants to redeem for the puzzle; approve it if she has enough banked.",
+  "Can Marcus use his points for the new comic? Loop in Dad too.",
+  "Jules is asking about 500 points for the drone, is that doable?",
+  "Kid wants to cash in points for pizza night \u2014 approve it please."
+ ],
+ "faith__rewards_list": [
+  "What jobs earn points around here?",
+  "Show me the reward menu the kids can pick from.",
+  "How many points is taking out the trash worth?",
+  "List the point-earning chores and what each one pays.",
+  "What can my kids buy with their points right now?",
+  "Show me the rewards catalog with the point costs."
+ ],
+ "faith__shopping_add": [
+  "Add eggs to the shopping list.",
+  "Put a loaf of sourdough on the list.",
+  "We're out of milk, add that please.",
+  "Add two bags of basmati rice to the grocery list.",
+  "Toss dish soap on the list.",
+  "Add a bag of charcoal for Saturday's BBQ."
+ ],
+ "faith__shopping_done": [
+  "Cross off the milk, we already bought it.",
+  "Tick off the rice from the list.",
+  "Mark the dish soap as bought.",
+  "I picked up the charcoal, remove it from the list.",
+  "Check off the onions on the default list.",
+  "We got coffee beans, tick those off."
+ ],
+ "faith__shopping_list": [
+  "What's on the shopping list?",
+  "Show me the grocery list before I head to Costco.",
+  "Do we still need anything for Tuesday's meals?",
+  "Read out the default list please.",
+  "What's left on the list after this morning's run?",
+  "Check the list for anything missing before the party Friday."
+ ],
+ "faith__skill_load": [
+  "Walk me through the big grocery planning job step by step.",
+  "Load the instructions for the weekly meal planning workflow.",
+  "I need the guide for building a new Home Assistant automation \u2014 pull it up.",
+  "Open the skill for organizing the family photo library.",
+  "How do we do the pantry inventory reset? Load that procedure.",
+  "Give me the steps for setting up the kids' points system."
+ ],
+ "faith__studio_chat_read": [
+  "Read the latest messages in my Studio chat 8842.",
+  "What did Hermes say last in that chat about the NVR?",
+  "Open the newest part of Studio chat id 117.",
+  "Show me the tail end of the conversation about the calendar sync.",
+  "Catch me up on chat 3390 \u2014 what did it do last?",
+  "Read the latest replies in the pantry inventory script chat."
+ ],
+ "faith__studio_chats": [
+  "Which Studio chats do I have open?",
+  "Find my Studio chats about the cameras.",
+  "List my recent Hermes Studio conversations.",
+  "Any chats matching 'Proxmox backup'?",
+  "Show me my Studio chat history from this week.",
+  "What Studio chats are still running?"
+ ],
+ "faith__studio_project_message": [
+  "Tell the Homelab project coordinator to hand the VLAN work to the second Studio.",
+  "Ask the Renovations project's coordinator whether the paint job is scheduled.",
+  "Send the Media Server project a job: install the new NVMe and rebuild the array.",
+  "Ask the family calendar coordinator to sync the kids' activity times.",
+  "Message the Photos project coordinator to dedupe the 2023 library.",
+  "Ping the Garden project's coordinator and ask what it needs from me this week."
+ ],
+ "faith__studio_project_task": [
+  "Add a task to the Homelab board: replace the failing drive in the NAS \u2014 notes should include the serial numbers and that it's a 12TB WD Red.",
+  "Put 'fix the porch camera' on the House project board with the details in the notes.",
+  "Add a task to the Kitchen project's board for regluing the backsplash tiles.",
+  "Queue a task on the Photos board to label all the school pictures by year.",
+  "Add a board task for the Calendar project: build reminders for soccer on Tuesdays.",
+  "Drop a task into the Network project board about the new AP firmware rollout."
+ ],
+ "faith__studio_projects": [
+  "What Studio projects do I have going?",
+  "Show me my coding projects and their open threads.",
+  "Which Studio project threads need my input?",
+  "List my Hermes Studio projects with their stages.",
+  "Anything in review across my Studio projects?",
+  "Give me a status rundown of all my Studio projects."
+ ],
+ "faith__studio_start": [
+  "Start a new Studio chat to write a script that backs up Mealie nightly to the NAS.",
+  "Kick off a Studio chat that builds me a Home Assistant dashboard for the kids' points.",
+  "Spin up a new chat to clean up the photo library by date and face.",
+  "Start a Studio session that plans the week's meals from the shopping list.",
+  "New chat please: set up uptime checks for all my containers.",
+  "Have Hermes start a fresh chat to draft the fall garden plan."
+ ],
+ "odysseus__ai_draft_email_reply": [
+  "Use the AI reply thing to write back to Marcus about the TrueNAS pool that degraded last Tuesday.",
+  "Can you auto-compose a response to Priya's message about the Nginx Proxy Manager cert renewal?",
+  "Fire up the AI reply draft for the ISP rep's email about our static IP change.",
+  "Let the AI write a polite pushback to Dana's vendor about the PoE switch backorder.",
+  "Give me an AI-generated reply to the neighbor asking why the basement server is so loud.",
+  "AI-draft a short answer to the school asking whether Sam can join the networking club."
+ ],
+ "odysseus__archive_email": [
+  "Toss that UPS warranty confirmation into the Archive, I don't need it cluttering the inbox.",
+  "Move the Docker release notes email from Uncle Ray into Archive.",
+  "Archive the receipt for the 10GbE NIC I bought in March.",
+  "That Home Assistant 2024.7 changelog is done reading, put it in the Archive folder.",
+  "Archive the Proxmox mailing list digest from the 14th for me.",
+  "Send the closed ticket confirmation from the landlord's plumber email over to Archive."
+ ],
+ "odysseus__block_sender": [
+  "Yeah I approve, block that crypto-casino sender and everything from that domain.",
+  "Add 'no-reply@cheapvpn-deals.example' to the block list, definitely not subscribing.",
+  "Block both scammy 'your domain is expiring' senders, I've had enough.",
+  "Permanently block that newsletter address from the fake invoice emails.",
+  "I give permission to block the two phishing senders you flagged this morning.",
+  "Block the sender on that 'Nigerian datacenter investor' thread, please."
+ ],
+ "odysseus__bulk_email": [
+  "Mark every unread Proxmox mailing list message as read in one go.",
+  "Archive all the Jellyfin beta announcement emails from the last month at once.",
+  "Star all unresponded emails from vendors so I remember to reply later.",
+  "Move every 'your invoice is attached' email from last quarter into Archive in one shot.",
+  "Flag all unread messages from the Home Assistant forum as unread-again so I get a clean count.",
+  "Bulk-delete the 40 promo emails that came in during Black Friday week."
+ ],
+ "odysseus__delete_email": [
+  "Trash that 'you won a free rackmount' email, don't even need it.",
+  "Delete the duplicate UPS alert that came in twice yesterday.",
+  "Expunge that one permanently, I don't want it sitting in Trash.",
+  "Get rid of the empty 'no subject' message from last night.",
+  "Nuke the test emails I sent myself while setting up postfix.",
+  "That 'verify your account now' thing is garbage, delete it."
+ ],
+ "odysseus__download_attachment": [
+  "Pull down the PDF invoice from the Colocation quote and read it to me.",
+  "Download that network topology diagram Dana attached so I can look at it.",
+  "Grab the CSV export from the Grafana backup email and tell me what's in it.",
+  "Save the TrueNAS support bundle attachment to disk and summarize the logs.",
+  "Download the attached warranty RMA form and check the deadline date.",
+  "Fetch the spreadsheet from the ISP rep's email, I want the bandwidth numbers."
+ ],
+ "odysseus__draft_email": [
+  "Start a new draft to Marcus asking if he'll co-sign the rack space renewal.",
+  "Compose a draft email to the landlord about the humidity in the basement, don't send it.",
+  "Open a fresh draft to Dana proposing a Sunday maintenance window for Unraid.",
+  "Write me a draft note to Priya's team about the VLAN changes, leave it unsent.",
+  "New draft to the HOA about the outdoor antenna, just save it as a draft.",
+  "Create a draft email to the ISP complaining about the outage on the 3rd."
+ ],
+ "odysseus__draft_email_reply": [
+  "Make a reply draft for that email from Marcus, I'll finish it tonight.",
+  "Draft up a response to Dana's message but don't send anything yet.",
+  "Start a reply draft on the Proxmox ticket email so I can edit it later.",
+  "Create a reply draft to the colocation quote email, keep it as a draft.",
+  "Set up a reply draft for Priya's question about the backup schedule.",
+  "Give me a reply draft on that warranty email from last week, no sending."
+ ],
+ "odysseus__generate_image": [
+  "Make me a little logo for the homelab, a stylized owl with a server rack.",
+  "Generate a picture of a cozy basement server closet with blue LED glow.",
+  "Draw a cartoon of a grumpy cat sitting on top of the Pi-hole box.",
+  "Create a banner image for the media server that says 'Jellyfin Nights'.",
+  "Make a stylized illustration of my network diagram as a fantasy map.",
+  "Generate a wallpaper-style image of a lighthouse made of networking gear."
+ ],
+ "odysseus__list_email_accounts": [
+  "Which mailboxes do I actually have set up in here?",
+  "Show me the email accounts configured, I forgot the alias address.",
+  "What accounts are hooked up for sending from the homelab?",
+  "List my configured inboxes so I can pick the right one.",
+  "Do I have the personal account and the domain one both added?",
+  "Check what email addresses Odysseus knows about."
+ ],
+ "odysseus__list_emails": [
+  "What's sitting unread in the inbox right now?",
+  "Show me anything I haven't answered yet.",
+  "Give me a rundown of the current inbox, nothing fancy.",
+  "Anything new waiting on me since yesterday evening?",
+  "List the unanswered messages so I can triage them.",
+  "What's in the inbox that I still need to deal with?"
+ ],
+ "odysseus__manage_email_state": [
+  "Star the TrueNAS upgrade thread so I can find it again.",
+  "Unstar that old colo renewal email, it's handled.",
+  "Flip that invoice email back to unread, I want a reminder.",
+  "Mark the Home Assistant thread as important for me.",
+  "Undo the favorite I accidentally set on the spam message.",
+  "Toggle the read state on Dana's last message for me."
+ ],
+ "odysseus__manage_memory": [
+  "Remember that the NAS lives in the basement closet behind the water heater.",
+  "Save a memory that the ISP static IP is 24.99.113.7 and the gateway is .1.",
+  "Look up what I stored about the Proxmox cluster nodes.",
+  "Add a note that Sam's room has the only wired drop that works.",
+  "Fix the memory about the Grafana port, it's 3001 now not 3000.",
+  "Delete the old memory about the router firmware I already upgraded."
+ ],
+ "odysseus__manage_rag": [
+  "Index my network documentation folder so you can answer questions from it.",
+  "What directories are you currently pulling context from?",
+  "Add the TrueNAS manuals folder to the indexed docs.",
+  "Drop the old 2022 backup notes folder from the index, it's stale.",
+  "Show me which files and folders are indexed right now.",
+  "Index the wiring diagrams in the garage folder for future questions."
+ ],
+ "odysseus__mark_email_read": [
+  "Mark that Zabbix alert email as read, I already saw it on my phone.",
+  "Set the Proxmox digest back to unread so it pings me again.",
+  "Flag the whole 'server room humidity' thread as read for me.",
+  "Unread that email from Dana, I need to look at it tonight.",
+  "Mark the vendor's follow-up as seen without opening anything else.",
+  "Check off that newsletter as read, I'm not reading it."
+ ],
+ "odysseus__read_email": [
+  "Open that email from the colocation facility and tell me what it says.",
+  "Read me the full message from Marcus about the switch failure.",
+  "What did Priya actually write in that long thread?",
+  "Pull up the body of the UPS notification from last night.",
+  "Read the invoice email from the electrician word for word.",
+  "Show me the complete content of the Proxmox support reply."
+ ],
+ "odysseus__reply_to_email": [
+  "Just reply to Dana: yes, Sunday at 9am works for the maintenance window.",
+  "Send Marcus a quick yes on the rack space renewal, go ahead and send it.",
+  "Reply to the ISP: we're seeing packet loss since Tuesday, please escalate.",
+  "Tell Priya the backups finished clean and we're good to close the ticket.",
+  "Answer the landlord's email now saying the basement humidity is fixed.",
+  "Reply to the vendor confirming the PO number, send it right away."
+ ],
+ "odysseus__scan_email_unsubscribes": [
+  "Find all the newsletters I can unsubscribe from in one pass.",
+  "Scan recent messages for unsubscribe links, my inbox is a mess of promos.",
+  "Which of these mailing lists are worth dropping?",
+  "Look through the newest few hundred emails for stuff I should stop receiving.",
+  "Check for low-value senders I never open anymore.",
+  "Sweep the inbox and list the subscription emails you can find."
+ ],
+ "odysseus__scan_spam": [
+  "Check the inbox for anything that looks like phishing.",
+  "Are any of these messages legit or are they scam attempts?",
+  "Scan recent mail for spoofed invoice scams.",
+  "Anything suspicious in there targeting my domain registrar login?",
+  "Review the last batch of emails for spam and tell me what's fake.",
+  "I got a weird 'domain expiring' email, is it a phish?"
+ ],
+ "odysseus__search_emails": [
+  "Find every email from Marcus about the 10GbE upgrade.",
+  "Search for anything mentioning the Proxmox 8.2 upgrade.",
+  "Where's that email with the colo quote from last spring?",
+  "Look up messages about the Pi-hole blocking issue.",
+  "Find the thread where Dana talked about the Unraid parity check.",
+  "Search for invoices from the rack vendor in the last six months."
+ ],
+ "odysseus__send_email": [
+  "Shoot Karen at karen.brennan82@gmail.com a quick note that the temp probe in the server closet is finally reading 68 again.",
+  "Email the landlord at m.torres@harborviewprop.com saying I'll be home Saturday the 14th so the plumber can get in.",
+  "Send a message to the homelab mailing list at lab-notes@groups.io with the subject 'Proxmox 8.4 upgrade went fine' and a short summary of what I changed.",
+  "Can you fire off an email to dad.holleran@outlook.com telling him the fiber install got pushed to next Tuesday?",
+  "Draft and send an email to sarah.wu@northlightdesign.com with the Plex invite link and the new port forward I set up Thursday.",
+  "Email the HOA board at hoa@maplecrest.org asking why the mailbox cluster is locked again and when they plan on new keys."
+ ],
+ "odysseus__unsubscribe_email": [
+  "I'm getting three of those ChumpChange promos a day now, go ahead and drop me from their list.",
+  "There's a mailto unsubscribe buried in yesterday's NordVPN message, run it for me.",
+  "Unsubscribe the Proxmox-user digest, the daily posts are killing my inbox.",
+  "Find the opt-out link in that Bed Bath & Beyond receipt email and cancel it, I never want that mailer again.",
+  "I signed up for a free VPN trial on the 3rd and forgot to cancel, please opt me out before they start charging.",
+  "Kill the Nest product newsletter, it's still sending weekly even though I turned alerts off in the app."
+ ],
+ "orb__omi_daily_summary": [
+  "Give me the rundown from yesterday \u2014 I was elbow-deep in the basement rack.",
+  "What did Omi make of today? Just the headline and the open questions.",
+  "Recap the call I had with the electrician on March 3rd about the subpanel.",
+  "Did I actually make any decisions about the UPS setup? Summarize the day.",
+  "Catch me up on today, I was driving most of it.",
+  "What's the newest recap Omi has? No date, just the latest one."
+ ],
+ "orb__omi_recent_conversations": [
+  "What have I been talking about lately? Just the titles.",
+  "List my last few conversations, I want to see what Omi picked up.",
+  "Did I talk to the landlord recently? Show me the recent chats.",
+  "Quick scan of my latest convos \u2014 anything about the transfer switch?",
+  "What's the newest thing Omi recorded me discussing?",
+  "Show me the last handful of conversations from this week."
+ ],
+ "orb__omi_search_memories": [
+  "Do I remember the model number of that PoE switch anywhere?",
+  "Search my notes for what Kev said about the fiber install date.",
+  "Find anything where I mentioned the garage rack running hot.",
+  "What's the ISP name I keep mentioning? Look it up in my memories.",
+  "Search memories for the backup retention talk with Dana.",
+  "Anything I've said about the well pump pressure tank?"
+ ],
+ "orb__orb_add_log": [
+  "Log that I finally swapped the fan in the NAS.",
+  "Add a note: patched Proxmox up to 8.4.",
+  "Put a line on the media server project saying the Plex library scan is fixed.",
+  "Note that I vacuumed the dust out of the basement rack today.",
+  "Log: replaced the dead CMOS battery on the firewall box.",
+  "Write a quick entry that I load-tested the generator transfer switch."
+ ],
+ "orb__orb_add_task": [
+  "Add a task to renew the Let's Encrypt wildcard cert next month.",
+  "Put 'order spare SSDs for the Synology' on my list.",
+  "Add a to-do: label the patch cables in the office closet.",
+  "Make a task to set up weekly Backblaze backups, due Friday.",
+  "Track 'test the UPS failover' as a new task, high priority.",
+  "Add a reminder task to call Spectrum about the static IP."
+ ],
+ "orb__orb_chore_done": [
+  "Check off the NAS drive scrub, I ran it this morning.",
+  "I changed the dehumidifier filter \u2014 mark that one done.",
+  "Mark 'vacuum the rack fans' as done for today.",
+  "Log the weekly Unifi controller backup as complete.",
+  "Just cleaned the dust filters, tick that chore off.",
+  "Mark the quarterly UPS battery test finished."
+ ],
+ "orb__orb_complete_task": [
+  "Close out 'update Grafana' \u2014 it's finished.",
+  "Mark the Tailscale subnet route task as done.",
+  "I finished rewriting the Caddy config, complete that task.",
+  "Check off 'image the new NUC' on the homelab refresh list.",
+  "That 'flush stale ARP entries' task is done, close it out.",
+  "Complete the 'migrate Jellyfin to NVMe' task, it's shipped."
+ ],
+ "orb__orb_get_project": [
+  "Pull up everything on the basement rack rebuild project.",
+  "Show me the fiber upgrade project \u2014 logs and open tasks.",
+  "What's the state of the security camera project? Full detail please.",
+  "Open the Home Assistant overhaul entry for me.",
+  "Show me the newest notes and tasks on the well pump monitoring project.",
+  "Give me the whole story on the media server project."
+ ],
+ "orb__orb_list_chores": [
+  "What recurring maintenance is due soon?",
+  "Anything overdue on my chores?",
+  "Show me the chore schedule and when things were last done.",
+  "What needs doing in the rack this week, recurring-wise?",
+  "List the chores with days left until they're due.",
+  "Which chores have I been slacking on?"
+ ],
+ "orb__orb_list_lists": [
+  "Which of my task lists actually sync to Vikunja?",
+  "Show me the lists Orb knows about and the open task count on each.",
+  "Do I have any local-only lists that aren't on the CalDAV server?",
+  "What lists are tied to the homelab project?",
+  "Check my lists before I add something \u2014 where should this land?",
+  "Give me an overview of my task lists and their sync status."
+ ],
+ "orb__orb_list_logs": [
+  "What did I actually work on last week?",
+  "Show me the recent notes on the network refresh project.",
+  "Pull up the newest log lines from the solar and battery project.",
+  "What have I logged for the camera install lately?",
+  "Give me a running log of what got done on the firewall box.",
+  "Any log entries since the storm last Tuesday?"
+ ],
+ "orb__orb_list_projects": [
+  "What's on my project board right now?",
+  "Show me everything sitting in the active column.",
+  "Which projects are blocked waiting on me?",
+  "List the projects with their next steps.",
+  "Anything shipped recently? Show me the board.",
+  "What's paused? I've forgotten half of it."
+ ],
+ "orb__orb_list_tasks": [
+  "What tasks are due this week?",
+  "Show me open tasks, soonest due first.",
+  "What's on my plate that has no due date?",
+  "List everything open on the homelab project's list.",
+  "Give me the task ids for anything due before Friday.",
+  "What undated tasks are piling up?"
+ ],
+ "orb__orb_move_project": [
+  "Move the rack rebuild to active, I'm starting on it.",
+  "Bump the well pump project over to next.",
+  "Mark the camera install as blocked.",
+  "Move the media server migration into shipped.",
+  "Put the garage access point project on pause until spring.",
+  "Set the solar monitoring project back to active."
+ ],
+ "orb__orb_set_agent_status": [
+  "Tell Orb the Hermes agent on cert automation is blocked and needs me.",
+  "The studio agent finished its turn on the backup script \u2014 mark it done.",
+  "Mark the log-parsing agent as working on the dashboard task.",
+  "The research agent for the NAS replacement stopped responding.",
+  "Set the agent on the VLAN cleanup task to idle.",
+  "Report that the coding agent wrapped up its turn."
+ ],
+ "orb__orb_set_task_priority": [
+  "Bump 'fix the DHCP lease exhaustion' to high.",
+  "Make the gutter sensor task low priority.",
+  "Set the firmware upgrade task to the highest priority you've got.",
+  "Drop the priority on 'clean up old snapshots', it can wait.",
+  "Raise the priority on 'replace the failing drive in the array'.",
+  "Find the 'label the patch cables' task and set it to normal."
+ ],
+ "orb__orb_start_task": [
+  "I'm starting on the Nginx Proxy Manager rewrite.",
+  "Mark the UPS wiring task as in progress.",
+  "Kick off 'configure the camera VLAN' \u2014 I'm on it.",
+  "Set the 'test the failover script' task to started.",
+  "Beginning the attic access point install now.",
+  "Mark 'order the 10GbE SFP+s' as underway."
+ ],
+ "orb__orb_studio_activity": [
+  "Send a Studio activity note that the agent started the config audit.",
+  "Share that the Hermes agent hit a rate limit fetching the news feed.",
+  "Post an activity entry: finished indexing the wiki.",
+  "Let Orb know the agent is waiting on approval to run a shell command.",
+  "Share a blurb that the summarizer agent ran over today's transcripts.",
+  "Log an agent activity entry about the failed Docker pull."
+ ],
+ "orb__orb_studio_approval": [
+  "Raise an approval alert \u2014 the agent wants to reboot the switch.",
+  "Clear that pending approval, I said no in Studio.",
+  "I approved the agent restarting Jellyfin, close the alert.",
+  "Put up an approval request for deleting the old backup snapshots.",
+  "Reject the pending approval about editing the firewall rules.",
+  "That approval alert got withdrawn, mark it cleared."
+ ],
+ "orb__project_chats": [
+  "What's the latest in the Hermes chat tied to the rack rebuild?",
+  "Show me the newest messages from the chat on the camera project.",
+  "Pull up the discussion in the chat linked to the backup project.",
+  "Any new messages in the Hermes chat for the solar monitoring work?",
+  "What did the chat on the media server project say most recently?",
+  "Show me linked chats for the network refresh project."
+ ],
+ "orb__proxy_sites": [
+  "Which sites is Nginx Proxy Manager actually serving right now, and where does each one forward?",
+  "What's the LAN address I should use for Jellyfin from the living room TV?",
+  "List all the Technitium DNS names I've got set up so I can clean up the old ones.",
+  "Is the Immich subdomain pointing at the right container port? Show me the proxy config.",
+  "Can you pull up which of my proxy hosts have HTTPS enabled and which are plain http?",
+  "What domain does the Omi dashboard live under again?"
+ ],
+ "orb__read_page": [
+  "Read that Hacker News article about the new Docker release and give me a summary.",
+  "Here's a link to the Proxmox 9 announcement, can you pull the text and tell me if it affects my cluster?",
+  "Summarize this blog post about self-hosted backups for me before I click it.",
+  "Read the first chunk of that article on the Unraid forum and see if it's worth updating.",
+  "What does this CVE write-up actually say? Link's in my notes from yesterday.",
+  "Grab the text of this phoronix piece and tell me the key benchmarks."
+ ],
+ "orb__server_containers": [
+  "Show me everything running on the server, anything with an update available?",
+  "Is the Omi container actually up? Check the Docker list for me.",
+  "Which containers are stopped right now that shouldn't be?",
+  "Give me the list of images and versions so I can see if Plex is out of date.",
+  "What's the link to open the NPM admin panel from your container list?",
+  "Any containers sitting there unused I could remove to free up space?"
+ ],
+ "orb__studio_decide": [
+  "Approve the agent's reorganization of the media folder, I saw the summary.",
+  "Reject that Hermes task that renamed all my photos, that's wrong.",
+  "Go approve the pending Studio work item titled 'Clean up downloads folder' for me.",
+  "Did the journal-summarizing agent finish? If so, sign off on it.",
+  "That blog draft the agent wrote looks fine, push it through in Studio.",
+  "Deny the workId 4471 request, the agent tagged everything as work by mistake."
+ ],
+ "orb__studio_pending_approvals": [
+  "What's sitting in Hermes Studio waiting for my sign-off?",
+  "Any agent work queued up for approval right now?",
+  "Show me the pending Studio items and which agent made each one.",
+  "Is that file-cleanup agent done and waiting on me?",
+  "List what the Hermes agents have queued that needs a yes or no.",
+  "Check if there's anything in Studio I approved last week but never clicked through."
+ ],
+ "orb__system_status": [
+  "How's the host looking? CPU, memory, disk space, the works.",
+  "Is the box overloaded? Check the System tab for me.",
+  "How long has the server been up, and is memory getting tight?",
+  "Which container is eating the most RAM right now?",
+  "Are my disks getting full? Pull the storage numbers.",
+  "The NAS felt slow tonight, check the load averages and per-container usage."
+ ],
+ "orb__upstream_commits": [
+  "What's new in the Home Assistant repo upstream that I haven't pulled?",
+  "Show me the recent commits on my custom nginx-config repo, both mine and upstream.",
+  "Has the Omi repo pushed anything interesting this week?",
+  "List the newest commits on the Uptime Kuma fork so I know what I'm merging.",
+  "Did upstream change anything in the docker-compose files for that repo?",
+  "What commits landed since I last synced the AdGuardHome fork?"
+ ],
+ "orb__upstream_decide": [
+  "Approve the UpstreamManager request for the Plex repo, it's just version bumps.",
+  "Deny request 12, I don't want upstream touching my custom auth patch.",
+  "Only merge the docs and CI parts of that request, skip the compose changes.",
+  "Go ahead and approve the pending upstream merge for the Hermes agent repo.",
+  "Reject that Upkeep request that conflicts with my local theme edits.",
+  "Sign off on the partial merge, just the docker folder components please."
+ ],
+ "orb__upstream_fetch": [
+  "Fetch the latest from the Omi repo now, don't wait for the daily check.",
+  "Check upstream for new commits on my Unraid templates repo.",
+  "Pull upstream right now for the WireGuard config repo, I think something shipped.",
+  "Sync the Hermes Studio fork against upstream immediately.",
+  "Run a fetch on the Nginx Proxy Manager repo so I can see if I'm behind.",
+  "Update the upstream status for the AdGuard lists repo, fetch it fresh."
+ ],
+ "orb__upstream_repos": [
+  "Which repos does UpstreamManager track, and are any behind?",
+  "Show me my upstream repo list with last fetch times.",
+  "Any repos sitting in a conflict state that I need to deal with?",
+  "What's the repo id for the Omi fork? I need it for the other tools.",
+  "List the tracked repos and tell me which ones have new upstream commits.",
+  "Did the daily check flag any of my repos as behind?"
+ ],
+ "orb__upstream_requests": [
+  "What merge requests does UpstreamManager have waiting?",
+  "Show me the pending upstream approval requests and what they'd change.",
+  "Any requests with conflicts I should look at before approving?",
+  "What components are in that request for the Immich repo?",
+  "List all the open UpstreamManager requests, including denied ones.",
+  "Which repo has the request that's been sitting there since Tuesday?"
+ ],
+ "orb__upstream_run_daily": [
+  "Run the UpstreamManager daily check right now instead of waiting.",
+  "Kick off the daily fetch across all repos, I added two new ones.",
+  "Do a full upstream sweep now and create requests for anything new.",
+  "Run the daily check manually, I want fresh statuses before lunch.",
+  "Trigger the daily UpstreamManager job for me.",
+  "Fetch every tracked repo and make requests like the daily run does."
+ ],
+ "orb__uptime_status": [
+  "Is everything on my status page green? Check Uptime Kuma.",
+  "Any monitors down right now? Include the pending ones.",
+  "What's the 24-hour uptime for the Jellyfin monitor?",
+  "Show me all monitors and flag which ones are set to ignore.",
+  "The internet felt weird earlier, check the ping times on the monitors.",
+  "Is the Omi service monitor showing any downtime this week?"
+ ],
+ "orb__wiki_daily_log": [
+  "Add to today's daily note that I worked on the basement network cabling.",
+  "Log in the wiki that I spent this morning fixing the backup scripts.",
+  "Put a line under Worked on for today: replaced the failing drive in the NAS.",
+  "Note in today's journal that I upgraded Plex to 1.41.",
+  "Add 'Set up Technitium DNS rewrite rules' to today's worked-on list.",
+  "Mark in the wiki day note that I helped Sam with his VLAN setup."
+ ],
+ "orb__wiki_edit_section": [
+  "Update the Next steps section of the Argos note, keep the Current state as is.",
+  "Replace the Current state in the Hermes Studio wiki page with what I just told you.",
+  "In the Immich backup note, rewrite Next steps to include the offsite copy plan.",
+  "Update the wiki note for the NAS build: Current state is now fully racked.",
+  "Set the Next steps on the Omi wiki page to the three things we discussed.",
+  "Edit the Current state section of the Proxmox cluster note, keeping the existing caveats."
+ ],
+ "orb__wiki_read": [
+  "Pull up the wiki note for the Argos project so we can update it.",
+  "What does my LLMWIKI page on the backup strategy say?",
+  "Read the Hermes Studio wiki note, I want to check the architecture section.",
+  "Show me the contents of the wiki/1-projects/Argos.md note.",
+  "What's in my wiki note about the VLAN layout?",
+  "Open the NAS hardware wiki page and show me the front-matter too."
+ ],
+ "orb__wiki_search": [
+  "Search the wiki for anything mentioning WireGuard.",
+  "Find notes that talk about the basement UPS.",
+  "What pages in the vault mention Omi's memory pipeline?",
+  "Search for 'proxmox migration' and show me where it comes up.",
+  "Any wiki notes about the 2023 network outage? Look for 'outage'.",
+  "Find the note where I wrote about Docker volume backups."
+ ],
+ "radio__radio_help_read": [
+  "Open systems/titan.md and tell me what it says about ports.",
+  "Read apps/plex.md from the wiki.",
+  "Pull up rules/keys.md for me.",
+  "Show me the page for overseer at systems/overseer.md.",
+  "Read the wiki entry at apps/auto.md.",
+  "Fetch networks/center.md and summarize the connection rules."
+ ],
+ "radio__radio_help_search": [
+  "Search C.E.N.T.E.R for how titan talks to plex.",
+  "Find the wiki page about port rules for the lab.",
+  "Look up keys for A.U.T.O in the house wiki.",
+  "Search for docs on how apps connect to C.E.N.T.E.R.",
+  "Find the page that explains Overseer's posting rules.",
+  "Check the wiki for FAITH's room permissions."
+ ],
+ "radio__radio_post": [
+  "Post a note in #kitchen that the 6:30pm backup finished.",
+  "Ask @titan in #lab whether the container needs a restart.",
+  "Drop a handoff in #network for Maya about the switch reboot tonight.",
+  "Post news in #homelab that plex is back online.",
+  "Leave a note for @auto in #server-room about the Tuesday cert renewal.",
+  "Ask @center in #lab how to connect the new app."
+ ],
+ "radio__radio_read": [
+  "Read the newest posts in #kitchen.",
+  "Check the latest room chatter in #lab for anything about plex.",
+  "See what titan posted in #network after 6:30pm.",
+  "Pull the newest updates from #server-room.",
+  "Read the latest posts in #homelab from Saturday.",
+  "Check #kitchen for any handoffs from @overseer."
+ ],
+ "radio__radio_rooms": [
+  "What rooms can I read and post in?",
+  "List my Radio Tower rooms for tonight.",
+  "Show me which rooms I have access to.",
+  "Which rooms are open to me in Radio Tower?",
+  "Tell me where I can post a note.",
+  "List the rooms I can read in the house."
+ ],
+ "unraid__agent_approve_action": [
+  "Yeah go ahead, approve that Plex restart it asked about",
+  "That tool call looks safe to me \u2014 greenlight it and let it keep going",
+  "Deny the disk spin-down request for now, I'm watching a movie in the living room",
+  "Approve it, but only for the /mnt/cache path, nothing on the parity devices",
+  "It's stuck waiting on permission again, can you okay it so the session resumes?",
+  "Nope, don't let it touch Immich's postgres volume \u2014 reject that step"
+ ],
+ "unraid__agent_confirm_preference": [
+  "Yes, save that preference about always tagging my backup containers first",
+  "Lock in what it learned, I want notifications after 9pm only",
+  "Activate that new rule it suggested for handling temp spikes over 70C",
+  "Confirm the preference, that's exactly how I want it to treat the VMs",
+  "There's a pending learned setting from yesterday's run, turn it on",
+  "Don't confirm that one yet \u2014 actually never mind, do activate it"
+ ],
+ "unraid__agent_get_memory": [
+  "What has this agent remembered about my Unraid box lately?",
+  "Pull up its incident history, I want to see everything it logged this month",
+  "Show me any preferences it's picked up about my Docker setup",
+  "Has it stored anything weird about the MI50 cards? Let's look.",
+  "List all the episodes it recorded since the power outage in January",
+  "Check its memory for anything about Sarah's PonderingOrb VM issues"
+ ],
+ "unraid__agent_get_session": [
+  "What happened in that last agent run? Open the details for me",
+  "Is the session still going or did it finish with an answer?",
+  "Show me the steps it took during the fan curve investigation",
+  "Did it leave anything pending approval? Pull up that session",
+  "Give me the final answer from the container cleanup session",
+  "I need the full status of the session that started around 4pm"
+ ],
+ "unraid__agent_list_sessions": [
+  "Show me every agent session it's ever run, most recent first",
+  "What has the assistant been working on lately?",
+  "List all past runs so I can find the one about the disk temps",
+  "Anything running right now? Give me the session list",
+  "Scroll back through its history \u2014 what did it do last week?",
+  "Which sessions are still open versus already wrapped up?"
+ ],
+ "unraid__agent_send_message": [
+  "Tell the finished session to also check the Argos logs while it's at it",
+  "Follow up on that Plex job and ask it to report GPU usage too",
+  "Send it another message: now look at why StoppedContainers is nonzero",
+  "Continue the old array health session and have it re-check parity validity",
+  "Ask it to try restarting Jellyfin next, then run again",
+  "Reply to that completed session asking for a summary in plain English"
+ ],
+ "unraid__agent_start_session": [
+  "Figure out why my temperatures spiked overnight and fix it if you can",
+  "Investigate the array \u2014 check parity, disks and any errors in the logs",
+  "Go look into why three of my containers aren't running and repair them",
+  "Take a look at the fans, they've been screaming since I added the second MI50",
+  "Run an autonomous pass over the whole server: containers, VMs, disks, alerts",
+  "Have the agent investigate Plex transcoding failures and remediate if it's safe"
+ ],
+ "unraid__array_action": [
+  "Start the array back up, I'm home now",
+  "Stop the array please, I need to pull the spare drive",
+  "Can you bring the array online? It's showing stopped after the reboot",
+  "Shut down the array \u2014 yes I know it makes everything inaccessible, do it anyway",
+  "Fire up the array so Immich and Plex can see their media",
+  "Hold off on starting the array until I swap the PSU"
+ ],
+ "unraid__check_container_update": [
+  "Is there a newer Plex image available?",
+  "Check whether Immich has an update waiting",
+  "See if the latest Argos build differs from what I'm running",
+  "Does Home Assistant's container have an update I should grab?",
+  "Compare digests on PonderingOrb and tell me if I'm behind",
+  "Quick update check on Mattermost before I do maintenance tonight"
+ ],
+ "unraid__check_container_updates": [
+  "Scan all my containers and tell me which ones are outdated",
+  "Do a full update check across the ~120 containers",
+  "Which images have new digests available? Check everything",
+  "Give me a list of everything that needs pulling before the weekend",
+  "Run an update sweep on the whole Docker setup",
+  "Are any of my containers running stale images? Find out"
+ ],
+ "unraid__check_plugin_updates": [
+  "Any plugins needing an update? Show me the cached status",
+  "What does the plugin update info say right now?",
+  "Force a fresh plugin check, the cache is probably stale",
+  "Are my installed plugins current or do I need to patch something?",
+  "Look up plugin update status for me",
+  "Last time I checked rdmaZFS had an update \u2014 is that still true?"
+ ],
+ "unraid__clear_disk_stats": [
+  "Reset all the disk I/O counters, they're confusing me",
+  "Clear the stats system-wide like the Clear Stats button does",
+  "Wipe the accumulated read/write tallies so I can measure fresh",
+  "Hit clear statistics for the array disks please",
+  "Zero out the IO counters before I benchmark the new drive",
+  "Those parity numbers have been accumulating forever \u2014 reset them"
+ ],
+ "unraid__clone_vm": [
+  "Clone Home Assistant so I can test an upgrade safely",
+  "Make a copy of PonderingOrb before I mess with its config",
+  "I need a duplicate of the HA VM on another storage pool",
+  "Clone the vm \u2014 it's shut down already, go ahead",
+  "Duplicate my Home Assistant instance as a sandbox named HA-test",
+  "Can you make a clone of the Orb VM? Backing up before the OS reinstall"
+ ],
+ "unraid__collector_action": [
+  "Turn on the smart collector, I want disk health trending",
+  "Disable the gpu collector, it's not collecting anything useful",
+  "Enable docker stats collection at runtime please",
+  "Switch off the network collector until I figure out the traffic spike",
+  "Can you flip the sensors collector on without rebooting?",
+  "Try disabling the temp collector \u2014 oh, and tell me if it's locked"
+ ],
+ "unraid__container_action": [
+  "Restart Plex, transcoding is frozen again",
+  "Stop the Argos container, I'll deal with it tomorrow",
+  "Reboot Immich for me, the web UI won't load",
+  "Remove the old nginx-test container, yes I'm sure",
+  "Pause the Mattermost container while I take a snapshot",
+  "Unpause Jellyfin and start it back up"
+ ],
+ "unraid__create_alert_rule": [
+  "Alert me whenever max disk temp goes above 52C",
+  "Set up a rule that pings me if ParityValid turns false",
+  "Notify me when more than five containers are stopped",
+  "Create an alert if RAM usage climbs past 90 percent",
+  "Warn me if CPU temp hits 80 on the board while the GPUs are loaded",
+  "Make a rule that flags the array when it's used over 85%"
+ ],
+ "unraid__create_fan_profile": [
+  "Build me a fan curve: 40C at 20%, 60C at 60%, 75C at 100%",
+  "Make a custom temp profile that keeps things quiet under 50 degrees",
+  "Create a curve with points at 35/30, 55/70 and 70/full speed",
+  "New fan profile named 'Quiet Night' \u2014 45C 25%, 65C 80%",
+  "Set up a steeper curve because these MI50s get loud fast",
+  "Add a temperature curve profile that ramps hard after 68C"
+ ],
+ "unraid__create_health_check": [
+  "Probe Plex on port 32400 every two minutes and notify if it fails",
+  "Watch the Immich container and auto-restart it if it dies",
+  "Set up a TCP check against Home Assistant's local port",
+  "Create an HTTP probe for the Argos dashboard every 60 seconds",
+  "Monitor Mattermost with a health check that fires a webhook on failure",
+  "Add a container state probe for PonderingOrb, restart on crash"
+ ],
+ "unraid__create_vm_snapshot": [
+  "Snapshot Home Assistant before I update the add-ons",
+  "Take a snapshot of PonderingOrb so I can roll back tonight",
+  "Back up the HA VM state as a snapshot named pre-migration",
+  "Snapshot both VMs, I'm replacing a drive tomorrow",
+  "Make a restore point for the Orb virtual machine",
+  "Save a snapshot of Home Assistant right before the big config change"
+ ],
+ "unraid__delete_alert_rule": [
+  "Delete alert rule 12, yes I confirm it's the noisy disk temp one",
+  "Get rid of that duplicate ParityValid rule",
+  "Remove the old container count alert I made in December",
+  "That 80C CPU warning is annoying me, delete it \u2014 confirmed",
+  "Clean up alert rule 7, it's for a container I no longer run",
+  "Toss out the RAM alert rule, I replaced it with a better one"
+ ],
+ "unraid__delete_health_check": [
+  "That Plex probe from the March migration is still sitting in the list, go ahead and remove it, I confirm.",
+  "Yeah, delete health check 47 for me \u2014 I'm sure, it's the old Argos ping that keeps erroring.",
+  "Can you nuke the stale health check on the office UPS? Confirm it, I don't need it anymore.",
+  "Remove health check id 12, it was a test I made for Kyle's Immich setup and it's junk. Yes, confirmed.",
+  "I want that leftover heartbeat check from Home Assistant deleted \u2014 go ahead with the confirmation.",
+  "Please drop the duplicate health check for PonderingOrb, ID 88, I already know what I'm doing so confirm it."
+ ],
+ "unraid__delete_vm_snapshot": [
+  "Toss the snapshot I took of Home Assistant before the update, I don't need it anymore.",
+  "Delete the PonderingOrb snapshot labeled 'pre-upgrade-nov-12', it's cluttering things up.",
+  "Can you clear out those two old snapshots on the Plex VM? Yeah, I know it can't be undone, do it.",
+  "Get rid of the snapshot from last Tuesday on the Windows test VM, I've verified it boots fine.",
+  "My snapshot list is huge \u2014 remove the 'before-mattermost-restore' one on the HA box please.",
+  "Delete snapshot snap-0043 on the PonderingOrb VM, I'm done testing the rollback."
+ ],
+ "unraid__disk_spin_down": [
+  "Put the last parity disk to sleep, nobody's touching files tonight.",
+  "Spin down disk 6, it's the backup-only drive and it clicks all night in the closet.",
+  "Can you park the second parity drive? Nothing reads it unless I run a rebuild.",
+  "I want the old 8TB in bay 4 to idle so it stops humming \u2014 spin it down for me.",
+  "Send disk 2 to standby, it's just cold storage for the photo archive.",
+  "Put that spare drive in the shelf to sleep while I watch a movie, thanks."
+ ],
+ "unraid__disk_spin_up": [
+  "Wake up disk 3 before I start the Immich import, it's parked right now.",
+  "Can you spin the drive in bay 7 back up? Plex is throwing not-found errors on it.",
+  "Bring disk 1 out of standby, I need to check some files in the downloads share.",
+  "Please spin up the drive that's sitting idle, I'm about to run a copy job to it.",
+  "My Par2 archive is on a spun-down disk \u2014 wake it up so I can verify it.",
+  "Disk 5 went to sleep and Mattermost can't read its attachment folder, spin it back up."
+ ],
+ "unraid__enable_alert_template": [
+  "Turn on the array fill alert template, I want to know before we hit 90%.",
+  "Enable that disk temperature climb rule please, the closet gets warm in August.",
+  "Can you switch on the container flapping template? Plex has been restarting on its own.",
+  "I'd like the SMART reallocated sector template enabled, and send it to my phone number too.",
+  "Go ahead and turn on the write error burst template for the parity drives.",
+  "Enable the pool free space template with email as an extra channel besides the usual Unraid notification."
+ ],
+ "unraid__execute_user_script": [
+  "Run the Plex-transcode-cleanup script for me, args: 7 days.",
+  "Can you kick off the Immich thumbnail rebuild script? Yes, I confirm.",
+  "Fire the 'rotate-mattermost-logs' script with the argument /mnt/user/appdata/mattermost.",
+  "Execute the backup script named nightly-par2, no arguments needed.",
+  "Run the fan curve reset script for the office box, go ahead with confirmation.",
+  "Please trigger the docker prune script with 30d as the parameter, I'm sure."
+ ],
+ "unraid__find_root_cause": [
+  "Plex is buffering like crazy since dinner, what's actually causing it?",
+  "Something's making the array crawl when Home Assistant updates \u2014 figure out why.",
+  "Immich uploads stall every night around 11pm, any idea what's behind it?",
+  "The whole box feels sluggish tonight, can you dig into what's degrading things?",
+  "Mattermost got slow for the team this morning, help me track down the cause.",
+  "PonderingOrb keeps freezing when the temps spike \u2014 what's the likely culprit?"
+ ],
+ "unraid__get_alert_history": [
+  "Show me every alert that fired in the last week, including the ones that cleared.",
+  "What alerts went off overnight? I want the resolved ones too.",
+  "Pull up the recent alert events so I can see if the disk temp warnings ever stopped.",
+  "Did we get any parity check alerts this month? List the firing and resolved ones.",
+  "Give me the last hundred alert events, I'm trying to spot a pattern with Plex.",
+  "Anything alert-worthy on the 3rd? Show me the history including transitions."
+ ],
+ "unraid__get_alert_rule": [
+  "Open up the array fill rule so I can see its threshold and channels.",
+  "What's in that disk temperature alert? Pull up the rule details.",
+  "Show me the config for the container restart alert, I want to check the window.",
+  "Can you display the SMART reallocated sector rule? I think the limit is wrong.",
+  "I need the details on the memory pressure rule \u2014 what's it actually watching?",
+  "Pull up alert rule 22 so I can see who it notifies."
+ ],
+ "unraid__get_alert_status": [
+  "Which of my alert rules are firing right now?",
+  "Give me a status snapshot of all the enabled rules, including the pending ones.",
+  "Is anything red at the moment? Show me the evaluation status for everything.",
+  "Anything sitting in pending state? I want to see the full rule status list.",
+  "Check whether the disk temp and container flapping rules are ok or firing.",
+  "Quick health check on my alerting \u2014 what's ok and what's currently going off?"
+ ],
+ "unraid__get_array_status": [
+  "Is the array protected right now? Show me the state and parity info.",
+  "How much room is left on the array and what's assigned to parity?",
+  "Tell me the array status \u2014 I want to see capacity, disks, and whether parity is set.",
+  "Did the rebuild finish? Show me the array and parity numbers.",
+  "Which disks are in the array and is it running unprotected?",
+  "Give me an overview of the array: state, usage, and disk assignments."
+ ],
+ "unraid__get_collector_status": [
+  "Is the temperature collector still running or did it break?",
+  "Show me the status of the SMART collector, including its error count.",
+  "Which collectors are disabled? I want the details for each one.",
+  "When did the disk metrics collector last run and is it erroring out?",
+  "Check the container stats collector \u2014 interval, enabled state, last run.",
+  "I think my GPU metrics collector stopped, can you pull its status?"
+ ],
+ "unraid__get_container_info": [
+  "What's the runtime health of Plex right now?",
+  "Pull up the Immich container details for me, uptime and restart count.",
+  "Is Argos actually running? Show me the container info.",
+  "Give me the Mattermost container's status and its catalog link.",
+  "Check on Home Assistant's container \u2014 is it healthy or restarting?",
+  "Show me info for the PonderingOrb VM container, I want to see its runtime state."
+ ],
+ "unraid__get_container_logs": [
+  "What did Plex log in the last ten minutes?",
+  "Show me Immich's stderr since 9pm yesterday, I'm looking for upload failures.",
+  "Grab the last 200 lines from the Argos container, something's off.",
+  "Pull Mattermost logs from this morning that mention 'error'.",
+  "Give me the tail of the Plex logs, it crashed during the movie.",
+  "Fetch container logs for the Nextcloud container using the next page cursor, 100 entries."
+ ],
+ "unraid__get_container_size": [
+  "How big is the Plex container's writable layer getting?",
+  "Check the disk usage on Immich, I think its metadata is ballooning.",
+  "What's the virtual size of the Argos container?",
+  "Is Mattermost eating up the appdata drive? Show me its size.",
+  "Tell me how much space the Home Assistant container is using.",
+  "Look up the size breakdown for the PonderingOrb container, writable plus virtual."
+ ],
+ "unraid__get_diagnostic_summary": [
+  "Give me a full health rundown of the server, everything in one shot.",
+  "Something feels wrong tonight \u2014 pull up a comprehensive diagnostic summary.",
+  "Can you summarize system health, array state, and recent alerts for me?",
+  "I want a diagnostic overview including disk health and resource usage.",
+  "Do a full check-up on the box: array, alerts, disks, and CPU.",
+  "Before I go to bed, give me the diagnostic summary so I know if anything needs attention."
+ ],
+ "unraid__get_disk_info": [
+  "What does SMART say about the drive in bay 3?",
+  "Is the disk in slot 5 showing any reallocated sectors? Pull up its details.",
+  "Check the temperature and health on disk 2 for me.",
+  "I'm worried about that drive that clicks \u2014 show me its SMART info.",
+  "Give me the full disk details for the 12TB in bay 7, health status included.",
+  "Any pending sectors on the parity disk? Look it up for me."
+ ],
+ "unraid__get_disk_settings": [
+  "What's my spindown delay set to on the array disks?",
+  "Show me the disk config \u2014 spinup groups, autostart, and default filesystem.",
+  "How long before the drives park themselves? Check the settings.",
+  "Which disks are in which spinup group? Pull up the disk settings.",
+  "Is the array set to start automatically on boot? Show me that config.",
+  "What filesystem is configured as default for new drives? Get the disk settings."
+ ],
+ "unraid__get_docker_log": [
+  "Anything weird in the Docker daemon log today?",
+  "Pull the Docker daemon log, Plex failed to start this morning.",
+  "Check the docker daemon output for errors around the time Immich restarted.",
+  "Show me the Docker log from last night, I think an image pull failed.",
+  "Did the daemon complain about network config? Grab that log for me.",
+  "I want to see the Docker daemon's recent output before I restart it."
+ ],
+ "unraid__get_docker_settings": [
+  "Is Docker actually enabled on this box? Show me the settings.",
+  "Where are my Docker images stored? Pull up the config.",
+  "What network mode is Docker using here? Check the settings.",
+  "Show me the Docker configuration including the image path.",
+  "Which custom networks do I have defined? Get the Docker settings.",
+  "I want to confirm the Docker config before I change the appdata path."
+ ],
+ "unraid__get_docker_stats": [
+  "What's eating all my CPU right now? Show me the container breakdown",
+  "Give me total memory usage across everything running on the box",
+  "Immich seems sluggish tonight \u2014 can you pull per-container stats and see if it's hogging RAM?",
+  "How much of my 128GB is actually being used by Docker overall?",
+  "List every container sorted by memory so I can find the leak before Plex starts buffering again",
+  "Dad's visiting tomorrow and I want to know what's using resources before I demo the server"
+ ],
+ "unraid__get_fan_sensors": [
+  "Which temperature sensors can I pick from for a fan curve?",
+  "Is there a drive sensor available, or only CPU temps?",
+  "Show me the hwmon list so I can wire up a curve to the parity disk temp",
+  "I want my fans to follow the HDD temps instead of the CPU \u2014 what sources do I have?",
+  "Any sensor reading from that back bay where the two MI50s sit?",
+  "Which sensors exist that I could use as a trigger source in Fan Control?"
+ ],
+ "unraid__get_fan_status": [
+  "What are my fan speeds at right now?",
+  "Is Fan Control currently in silent profile or performance?",
+  "Check the fan config \u2014 did my custom curve actually apply?",
+  "The server sounds like a jet engine in the office; show me all fan RPMs and modes",
+  "Are any fans reporting zero or failing?",
+  "Pull up the current fan control status including which profile is active"
+ ],
+ "unraid__get_firing_alerts": [
+  "Anything actively alerting right now?",
+  "Only show me the rules that are firing, not the whole list",
+  "Did any alert trip overnight while I was asleep?",
+  "Give me the currently triggered alert rules",
+  "Something felt slow this morning \u2014 are any monitoring rules in a fired state?",
+  "List alerts that are hot right now so I can triage before work"
+ ],
+ "unraid__get_gpu_metrics": [
+  "How hot are the MI50s running?",
+  "Grab GPU utilization and VRAM for both cards",
+  "Are the MI50s actually doing anything or just idle since Immich moved off them?",
+  "Show me temps on both GPUs \u2014 one ran hotter last week",
+  "What's the memory usage look like on the second MI50 during transcoding?",
+  "Any throttling happening on the graphics cards?"
+ ],
+ "unraid__get_hardware_info": [
+  "What motherboard and CPU is in this build?",
+  "Remind me how much RAM and what model sticks I've got installed",
+  "Pull the DMI info so I can check chipset details",
+  "What's the exact CPU model in the Unraid box?",
+  "I'm RMA'ing a board next month \u2014 get me the hardware info from SMBIOS",
+  "Tell me the full hardware rundown: board, processor, memory"
+ ],
+ "unraid__get_health_check": [
+  "Look up health check #7 for me",
+  "Give me the details on that specific health check ID",
+  "What does check 12 actually monitor? Pull its config",
+  "Show me the specifics for health check ID 3",
+  "Can you fetch the full record for one health check by ID?",
+  "I need the definition of the UPS health check \u2014 get it by ID"
+ ],
+ "unraid__get_health_check_history": [
+  "Has anything flipped unhealthy in the last few days?",
+  "Show me recent state changes, including any remediation that ran",
+  "Did the Mover check fail more than once last weekend?",
+  "Pull the last hundred health events so I can see the pattern",
+  "What recovered on its own versus what needed fixing after the power blip Tuesday?",
+  "Any transitions to unhealthy recently across all checks?"
+ ],
+ "unraid__get_health_check_status": [
+  "What's the current state of every health check?",
+  "Anything showing consecutive failures right now?",
+  "Give me an overview of healthy vs unhealthy checks",
+  "When did each check last run? Anything stale?",
+  "Is Immich's ping check passing or has it started failing?",
+  "Status of all my monitors please \u2014 I want to see failure counts"
+ ],
+ "unraid__get_health_status": [
+  "Is the Unraid API responding?",
+  "Quick sanity check \u2014 how long has the server been up?",
+  "Just confirm basic connectivity to the box",
+  "Server seemed unreachable from my phone; give me a quick health summary",
+  "Uptime plus API status, please",
+  "Is the array machine even online right now?"
+ ],
+ "unraid__get_log_content": [
+  "Tail the syslog and show me the last 200 lines",
+  "Pull the Plex container log, most recent stuff",
+  "Get me lines 50 through 100 of that log file",
+  "Something's spamming errors \u2014 grab the last chunk of the system log",
+  "Show me the tail of the Home Assistant VM log from around 3am",
+  "Read the end of the parity history log file for me"
+ ],
+ "unraid__get_mover_status": [
+  "Did the mover run last night?",
+  "What time is the mover scheduled for?",
+  "Is it currently shuffling files or sitting idle?",
+  "Give me the last-run stats for the mover job",
+  "Show live progress \u2014 I think it's still working on the cache pool",
+  "Mover didn't seem to finish today, what does the cached status say?"
+ ],
+ "unraid__get_network_access_urls": [
+  "How do I reach the server from outside the house again?",
+  "Give me all the ways I can connect, LAN and WAN",
+  "What's the WireGuard address for the Unraid web UI?",
+  "Sarah's trying to access Plex remotely \u2014 what URL should she use?",
+  "List the mDNS and IPv6 options too",
+  "I'm traveling next week; what are my remote access URLs?"
+ ],
+ "unraid__get_network_info": [
+  "What IP does the server have on the LAN?",
+  "Is the NIC negotiated at 1Gb or 2.5Gb?",
+  "Show me interface traffic stats",
+  "Which network adapters are up and what addresses are bound?",
+  "Speed test aside, what link speed is the main interface reporting?",
+  "Pull network interface info so I can verify the bridge setup"
+ ],
+ "unraid__get_notifications": [
+  "Any new notifications waiting for me?",
+  "Show me the alert-level messages, not the info ones",
+  "What warnings has the server sent out this week?",
+  "Pull up notifications including archived ones",
+  "Anything important flagged about the disks?",
+  "Read me the unread notifications"
+ ],
+ "unraid__get_notifications_overview": [
+  "How many unread notifications do I have?",
+  "Give me a count breakdown by importance level",
+  "How many alerts versus infos are sitting there?",
+  "Summary of notification counts \u2014 read and unread",
+  "Do I have a pile of warnings piling up?",
+  "Just tell me how many alert-level things are outstanding"
+ ],
+ "unraid__get_nut_status": [
+  "What's the UPS battery level right now?",
+  "Is the UPS on battery or passthrough?",
+  "Show me all NUT variables including load and transfer status",
+  "My second UPS in the garage \u2014 list every device NUT sees",
+  "What's the runtime remaining on the APC?",
+  "Did the ATS report anything weird during the storm Saturday?"
+ ],
+ "unraid__get_os_update": [
+  "Is there a new Unraid version available?",
+  "Check the cached OS update status for me",
+  "Should I update? What does the collector say?",
+  "Any pending Unraid release I should know about?",
+  "What's the update availability status without hitting the internet?",
+  "Tell me if Unraid thinks there's an update waiting"
+ ],
+ "unraid__get_parity_history": [
+  "When did I last run a parity check?",
+  "How long did the last parity take and at what speed?",
+  "Were there any UDMA CRC errors on the last check?",
+  "Show me past parity runs with durations",
+  "Parity said 40+ hours last time \u2014 is that normal compared to history?",
+  "Give me the parity check history so I can see the trend"
+ ],
+ "unraid__get_port_conflicts": [
+  "Any host ports claimed by two containers?",
+  "Argos and something else both want 8080 maybe? Check for conflicts",
+  "Plex won't start \u2014 is there a port clash on the host?",
+  "List duplicate host port bindings",
+  "I added a new container and it failed to bind; any port conflicts showing?",
+  "Clean up my port map \u2014 anything double-bound right now?"
+ ],
+ "unraid__get_registration": [
+  "hey, did the trial expire on the Unraid box? check my license key status",
+  "I want to buy a proper license before the 30 day thing runs out \u2014 what type am I currently on?",
+  "pull up my registration info, I'm not sure if I'm on a Starter or Unleashed key",
+  "my Unraid keeps nagging me about activation, is my key actually valid?",
+  "can you confirm the license key I put in last November is still registered to this server?",
+  "check whether this Unraid install is registered or still running unactivated"
+ ],
+ "unraid__get_remote_shares": [
+  "is the NAS share from the basement still mounted? show me the space left",
+  "Kevin's Synology mount looks empty \u2014 can you check the remote share status?",
+  "how much room is on the NFS export I mounted for backups?",
+  "check my Unassigned Devices remote mounts, one of them dropped last night",
+  "the ISO share with the Windows install media, is it still connected?",
+  "list the SMB shares mounted from the other machine and how full they are"
+ ],
+ "unraid__get_service_status": [
+  "is docker actually running on the server? Plex isn't responding",
+  "check if the SMB service is up, my laptop can't see the shares",
+  "did ntpd start after the reboot? clock was off by 4 hours",
+  "is sshd enabled right now? I want to hop in from the garage",
+  "verify libvirt is running before I try to boot the Home Assistant VM",
+  "is wireguard active? I can't reach the array from my phone"
+ ],
+ "unraid__get_share_config": [
+  "show me how the appdata share is configured \u2014 which disks it's allowed to use",
+  "is the movies share set to use the cache pool or write straight to the array?",
+  "check the export settings on the photos share, Immich can't see it",
+  "what allocation method is the downloads share using, high water or fill-up?",
+  "pull up the config for the ISO share, I want to see if it's excluded from parity",
+  "how is the domain share set up for the PonderingOrb VM?"
+ ],
+ "unraid__get_syslog": [
+  "what was in the system log around 3am when everything hung?",
+  "grab the syslog, I saw a disk drop out yesterday afternoon",
+  "anything weird in the kernel messages overnight?",
+  "check the system log for errors since the reboot last Tuesday",
+  "did the array spin down or did something crash it? look at the logs",
+  "pull recent syslog entries, Plex container restarted twice and I don't know why"
+ ],
+ "unraid__get_system_info": [
+  "give me a quick overview of the server \u2014 CPU, RAM, uptime, temps",
+  "how long has the Unraid box been up? I think it rebooted",
+  "what's the hostname and memory usage right now with all those containers?",
+  "quick health snapshot of the main server please",
+  "is the CPU pegged? check overall system stats",
+  "show me uptime and current load on the Unraid machine"
+ ],
+ "unraid__get_system_settings": [
+  "what's the server name set to? I keep typing the wrong one",
+  "check my timezone setting, the scheduler is firing an hour off",
+  "is security mode set to private or public on the Unraid box?",
+  "confirm the date format and workgroup settings for the server",
+  "did the timezone actually save as America/Chicago?",
+  "look up the basic system settings \u2014 server name and security mode"
+ ],
+ "unraid__get_temperatures": [
+  "the MI50s run hot, what are the sensor readings right now?",
+  "check all the hwmon temps, I'm worried about the parity drive",
+  "how warm is the CPU in the rack cabinet?",
+  "list every temperature sensor on the board including chipset",
+  "any drive reading over 50C? scan the sensors for me",
+  "what's the motherboard temp doing after I turned the fans down?"
+ ],
+ "unraid__get_tuning_status": [
+  "show me the tips and tweaks overview \u2014 is turbo off and the dirty ratios tuned?",
+  "check my vm.dirty settings, I want to reduce array spin-ups",
+  "are the NIC offloads still enabled on the server?",
+  "did the inotify limit actually get raised for all those containers?",
+  "review my tuning parameters, ring buffers and disk cache especially",
+  "is turbo boost still disabled on this box?"
+ ],
+ "unraid__get_unassigned_devices": [
+  "what's plugged in that isn't on the array? check unassigned devices",
+  "is that 8TB drive I pulled from the shelf showing up as unassigned?",
+  "list the USB drives attached to the server, I want the Seagate backup one",
+  "check unassigned devices for the spare disk Kevin gave me",
+  "any unassigned disks waiting to be assigned? including the remote mounts",
+  "show me what's in the unassigned devices list right now"
+ ],
+ "unraid__get_ups_status": [
+  "how's the UPS doing? battery level and load please",
+  "did the power blink? check the UPS runtime estimate",
+  "what percentage is the CyberPower at right now?",
+  "is the UPS carrying too much load for the shutdown time?",
+  "check battery health and remaining minutes on the uninterruptible supply",
+  "the server survived a storm last week \u2014 what does the UPS report now?"
+ ],
+ "unraid__get_vm_info": [
+  "tell me about the PonderingOrb VM \u2014 is it running and how much RAM does it have?",
+  "pull details on the Home Assistant VM, I want to see its disk and CPU allocation",
+  "is the Home Assistant VM up? show me its state",
+  "check the specs on the Windows test VM before I resize it",
+  "what's the uptime and vCPU count for PonderingOrb?",
+  "give me a status readout of the Home Assistant virtual machine"
+ ],
+ "unraid__get_vm_settings": [
+  "is VM Manager even enabled on this server?",
+  "show me which devices are passed through to the VMs \u2014 I'm checking the MI50s",
+  "did the USB passthrough for the Z-Wave stick survive the reboot?",
+  "list the PCI devices assigned in VM Manager settings",
+  "check the VM manager config, I want to see the IOMMU group assignments",
+  "what's set for default machine type and passthrough in the VM settings?"
+ ],
+ "unraid__get_zfs_arc_stats": [
+  "how's the ZFS ARC hit ratio looking lately?",
+  "is the ARC eating too much memory on this pool?",
+  "check the ARC size and hit percentage, Plex feels slow",
+  "what's the current memory usage of the ZFS cache?",
+  "show me ARC stats \u2014 I'm wondering if I should cap it lower",
+  "is the ZFS ARC still hitting well after I added more RAM?"
+ ],
+ "unraid__get_zfs_datasets": [
+  "list my ZFS datasets with their quotas and usage",
+  "how much space is left on the media dataset?",
+  "check the dataset for Immich photos, is the quota set too tight?",
+  "show me all the datasets and how full each one is",
+  "did the quota I set on the backup dataset actually apply?",
+  "what datasets exist on the pool and their current usage?"
+ ],
+ "unraid__get_zfs_pools": [
+  "is the ZFS pool healthy? check the status and capacity",
+  "how much free space is on the tank pool?",
+  "any errors or degraded state on the ZFS pool?",
+  "give me the pool config \u2014 I want to see the vdev layout",
+  "check the ZFS pool health after I swapped a drive Sunday",
+  "what's the capacity breakdown on my storage pool?"
+ ],
+ "unraid__get_zfs_snapshots": [
+  "did last night's snapshot job run? show me the snapshots",
+  "list all the ZFS snapshots so I can see what's piling up",
+  "I want to roll back appdata \u2014 what snapshots do I have?",
+  "check the snapshot schedule output for the media dataset",
+  "how many snapshots are on the pool and when were they taken?",
+  "are the hourly snapshots still being created for the photos dataset?"
+ ],
+ "unraid__list_alert_rules": [
+  "what alert rules do I have configured right now?",
+  "show me my alert rules \u2014 are any of them disabled?",
+  "which alerts would fire if a disk hits 55C? list the rules",
+  "list all the notification rules and which channels they push to",
+  "did I ever set up an alert for high temps? check my rules",
+  "pull up the alert rule expressions and severity levels"
+ ],
+ "unraid__list_alert_templates": [
+  "are there any predictive alert templates I could turn on for disk temp trends?",
+  "show me the curated alert rules that are disabled by default",
+  "I'd like an ETA alert for when the array fills up \u2014 is there a template for that?",
+  "list the available alert templates, especially the reallocated sector one",
+  "any templates for container restart counts or disk errors I should enable?",
+  "what's in the template library that I haven't enabled yet?"
+ ],
+ "unraid__list_collectors": [
+  "are all my data collectors running? list them with intervals",
+  "which collector is failing or stuck? show me the collector status",
+  "what's the poll interval for the disk metrics collector?",
+  "list every collector and its last run time",
+  "is GPU stats being collected? check the collector list",
+  "show me the collectors and their runtime info, something looks off"
+ ],
+ "unraid__list_containers": [
+  "Are any of my Docker containers down right now? Plex or Immich acting up again?",
+  "Show me everything running under the compose project called 'media-stack'.",
+  "How many containers are on this Unraid box total, and how many are stopped?",
+  "Group my containers by compose project so I can see what's bundled together.",
+  "Did anything restart unexpectedly since Tuesday's power blip?",
+  "List the running containers so I can see what Mom's RemotePlay session might be using."
+ ],
+ "unraid__list_disks": [
+  "Any of my drives showing SMART trouble? Check the array and cache.",
+  "Give me a rundown of every disk in the server, including the unassigned USB drive.",
+  "Is the new Seagate I put in the basement still showing as unassigned?",
+  "What's the health status on the two NVMe cache drives?",
+  "I heard a clicking noise near the rack - can you check all disks for errors?",
+  "List all drives so I can see which slots are still free for the upgrade."
+ ],
+ "unraid__list_docker_networks": [
+  "What Docker networks exist and which containers are attached to each?",
+  "Is Home Assistant on its own macvlan network or the default bridge?",
+  "Show me the IPAM config for the proxy network - I think I'm running out of IPs.",
+  "Any custom networks with the host driver I should clean up?",
+  "Which network is Argos using to reach the Unraid API?",
+  "Walk me through all the bridge networks and their connected containers."
+ ],
+ "unraid__list_health_checks": [
+  "What health check probes do I have configured and are they all enabled?",
+  "Show me the interval on each probe - I want to loosen the aggressive ones.",
+  "Is anything monitoring Immich's Postgres anymore?",
+  "List my configured checks so I can see which targets have no probe at all.",
+  "Any disabled health checks I forgot about after the Argos rebuild?",
+  "What's the current probe list with types and targets?"
+ ],
+ "unraid__list_log_files": [
+  "What log files do I have available to look at?",
+  "Is there a syslog from last weekend still around?",
+  "Show me the plugin logs - something's off with the Grafana plugin.",
+  "Do you have Docker container logs I can pull for the Mattermost stack?",
+  "List the available logs so I can figure out which one covers the parity check.",
+  "Any log file for the UPS plugin events from Friday?"
+ ],
+ "unraid__list_process_io": [
+  "What's hammering my disks right now?",
+  "Show the top processes by disk read and write rate.",
+  "Something's making the array thrash - what's driving the I/O?",
+  "Which process is chewing up bytes per second on the cache pool?",
+  "Give me the current disk activity leaders from /proc.",
+  "Is Immich thumbnail generation causing all that spinning right now?"
+ ],
+ "unraid__list_processes": [
+  "What's eating all my CPU on the Unraid box?",
+  "Show me the top memory-hogging processes, sorted.",
+  "Is there anything running as root that shouldn't be? Filter for suspicious names.",
+  "Find processes matching 'plex' and tell me their PIDs.",
+  "List running processes with the compact view so I can scan them fast.",
+  "Give me page two of the process list sorted by memory."
+ ],
+ "unraid__list_runbooks": [
+  "What remediation runbooks do I have available?",
+  "List the runbooks - is there one for a failing parity drive?",
+  "Show me the default steps for each documented fix.",
+  "Do I have a runbook for handling a stuck Docker container?",
+  "What recovery playbooks are on file for the server?",
+  "Give me the descriptions of all reviewed runbooks."
+ ],
+ "unraid__list_services": [
+  "Are all my managed system services actually running?",
+  "Show me the status of the Unraid system services.",
+  "Did the SMB service drop after the update?",
+  "Any stopped services I should restart before my parents get here Thursday?",
+  "Check whether the Docker service and the API service are both up.",
+  "List services and flag anything not running."
+ ],
+ "unraid__list_shares": [
+  "How full is each of my network shares?",
+  "Show me the shares and how much space they're backed by.",
+  "Which share is closest to full right now?",
+  "What are the usage numbers on the Photos share vs the Media share?",
+  "List all shares with their settings so I can check the export options.",
+  "Do I have a share pointing at the ZFS pool, and what's the used bytes there?"
+ ],
+ "unraid__list_user_scripts": [
+  "What user scripts do I have set up in the plugin?",
+  "List the scripts from User Scripts - is the fan curve one still there?",
+  "Do I have a script scheduled for the weekly array scrub?",
+  "Show me all available user scripts and what they do.",
+  "Is the Plex prune script still installed?",
+  "What's in the User Scripts list right now?"
+ ],
+ "unraid__list_vm_snapshots": [
+  "Does Home Assistant have any snapshots I could roll back to?",
+  "List the snapshots for PonderingOrb.",
+  "Did the last snapshot for the HA VM actually complete?",
+  "Show me all restore points on the Home Assistant VM.",
+  "What snapshots exist for the VM before I upgrade it?",
+  "Check if PonderingOrb has a snapshot from before I changed the CPU config."
+ ],
+ "unraid__list_vms": [
+  "Are both my VMs up right now?",
+  "Show me the status and config of Home Assistant and PonderingOrb.",
+  "Is the HA VM still running after the reboot?",
+  "List all virtual machines on the server so I can check core assignments.",
+  "Any VMs stopped that shouldn't be?",
+  "What's the memory allocation on each VM?"
+ ],
+ "unraid__parity_check_action": [
+  "Start a parity check on the array, it's been three months.",
+  "Kick off a parity verification tonight while I'm at work.",
+  "Run a parity check now please.",
+  "It's the first Saturday of the month - start the parity routine.",
+  "I want to verify parity after swapping in the new 18TB drive.",
+  "Start the array parity check and let it run."
+ ],
+ "unraid__parity_check_pause": [
+  "Pause the parity check, I need the array for movie night.",
+  "Hold off on that parity run for an hour - pause it.",
+  "Can you pause the verification? Plex is buffering.",
+  "Stop the parity check temporarily, don't kill it.",
+  "Pause it please, my parents are streaming tonight.",
+  "Suspend the parity job until after dinner."
+ ],
+ "unraid__parity_check_resume": [
+  "OK, resume the parity check now.",
+  "Pick the parity run back up where it left off.",
+  "Unpause it - we're done streaming.",
+  "Continue the parity verification please.",
+  "Start the parity check back up from where you paused it.",
+  "Resume it, I'm heading to bed."
+ ],
+ "unraid__parity_check_stop": [
+  "Abort the parity check entirely, something's wrong.",
+  "Kill the running parity verification.",
+  "Stop the parity job, I'm pulling a drive tomorrow.",
+  "Cancel that parity run please.",
+  "Halt the parity check and don't restart it.",
+  "Stop the verification - I think the new drive is bad."
+ ],
+ "unraid__query_metric_history": [
+  "What's the CPU temp trend over the last hour?",
+  "Show me the disk_temp history for the drive in bay 4 - is it climbing?",
+  "How fast is array_used_pct going up per second right now?",
+  "Give me min, max and average for disk_temp on the cache pool drives.",
+  "Any disk error rate samples in the buffer for the old WD?",
+  "What's the current CPU temp and what was the peak today?"
+ ],
+ "unraid__refresh_container_updates": [
+  "Force a registry re-check for all my containers, I want fresh digests.",
+  "Refresh the container update status now.",
+  "Re-check whether Immich and Plex have new images available.",
+  "Publish an immediate update check for all the Docker containers.",
+  "Tell me which containers are out of date after a fresh digest pull.",
+  "Refresh the container update cache and show me the alerts."
+ ],
+ "unraid__refresh_plugin_updates": [
+  "Force a plugin update check right now.",
+  "Are any of my Unraid plugins out of date? Re-check them.",
+  "Refresh the plugin update status and tell me what's pending.",
+  "Do a fresh registry check for installed plugins.",
+  "Check for plugin updates after the OS upgrade.",
+  "Re-scan all plugins for available updates and publish the result."
+ ],
+ "unraid__remote_share_action": [
+  "Can you unmount the //Synology/photos share? Sarah's doing maintenance on the NAS tonight and I don't want Immich hammering it.",
+  "Mount //TOWER-BAK/backups for me, I need to pull the Offsite-2024 folder off it.",
+  "The media share from //QNAP/media is stuck mounted read-only, try remounting it fresh.",
+  "Unmount server:/export/timelapse, I'm repartitioning that box tomorrow morning.",
+  "Hook up the NFS export from the old Dell box again, it dropped off after the reboot.",
+  "Bring back the //AS5003T/downloads share, my Sonarr got upset it disappeared."
+ ],
+ "unraid__restore_fan_defaults": [
+  "I messed with the fan curves too much last night, just put everything back to BIOS control.",
+  "Reset all the fans to auto before I leave for the weekend, don't want them screaming at 3am.",
+  "Give the fan control back to the hardware, my custom profile is making the case louder than the PCs in the office.",
+  "Undo my fan tinkering from yesterday and let the board handle cooling again.",
+  "Back to factory fan behaviour please, the noise is waking the baby up.",
+  "Everything fan-related should go automatic, I'm selling this case setup to Dave."
+ ],
+ "unraid__restore_vm_snapshot": [
+  "Roll PonderingOrb back to the snapshot I took before the update, it won't boot now.",
+  "Home Assistant is totally broken after that add-on change, can we revert it to yesterday's snapshot?",
+  "Revert the PonderingOrb VM to the pre-migration snapshot, I'd rather lose a day than fix this.",
+  "Something in the HA restore nuked my automations, take it back to the snapshot from last Tuesday.",
+  "Yes go ahead and restore the VM, I know I'll lose today's changes, just get it running.",
+  "PonderingOrb got corrupted by that bad disk write, restore from the snapshot you made last month."
+ ],
+ "unraid__run_health_check": [
+  "Run the parity check probe real quick, I want to see where we stand.",
+  "Can you ping the disk temperature check right now? Drive 4 felt warm.",
+  "Fire the SMART probe on the array manually, I'm paranoid after that read error last week.",
+  "Just run the GPU sensor check once, the MI50s have been acting weird during transcodes.",
+  "Do a one-off probe of the network share connectivity, Plex can't see the media folder.",
+  "Trigger the memory probe now please, Immich keeps getting OOM killed."
+ ],
+ "unraid__run_runbook": [
+  "Run the unhealthy container restart runbook for Plex and Immich, go ahead and execute it.",
+  "Dry run the disk temperature remediation first so I can see what it'd actually do.",
+  "Kick off the runbook that clears stale Docker networks, confirm it, I'm tired of the IP conflicts.",
+  "Show me the plan for the alert-cleanup runbook before you touch anything.",
+  "Execute the runbook to restart the crashed containers, targets are Argos and Mattermost.",
+  "Run the log rotation runbook, dry-run only, I want to check the steps before the weekend."
+ ],
+ "unraid__run_self_test": [
+  "I updated Unraid to 6.12.4 this morning, can you check if any of your collectors broke?",
+  "Run a self-test on your data sources, the disk temps looked blank in the last report.",
+  "Something feels off with the monitoring after the upgrade, verify everything's still reporting.",
+  "Check that the agent can still see the array and the containers post-update.",
+  "Self test please, I want to know which subsystems are degraded before I trust any alerts.",
+  "Did the OS update kill the fan sensor reading? Run the self-test and tell me."
+ ],
+ "unraid__search_containers": [
+  "Which of my containers are currently down? I think something crashed overnight.",
+  "Show me anything with 'plex' in the name, I want to check the transcode settings.",
+  "List all the containers running on the MI50s, I want to see what's using the GPUs.",
+  "Find containers built from the linuxserver image, I'm cleaning up duplicates.",
+  "Is Immich actually running right now? My phone app can't connect.",
+  "Give me a list of every container that isn't set to autostart, I'm auditing before the rebuild."
+ ],
+ "unraid__search_vms": [
+  "What VMs do I have and are they all up?",
+  "Check if Home Assistant is running, the dashboard's been dead since lunch.",
+  "Find any VM in a stopped or paused state.",
+  "Is PonderingOrb still on? I thought I shut it down after the demo.",
+  "Show me the VMs sorted by state, I want to free up some RAM.",
+  "Look up the Home Assistant VM, I need its current status before I reboot."
+ ],
+ "unraid__service_action": [
+  "Restart the SMB service, my Mac stopped seeing the shares.",
+  "Can you bounce docker? A few containers are in a weird state.",
+  "Turn nginx back on, the web UI proxy broke after the config edit.",
+  "Restart syslog, I'm not getting any logs forwarded to the Pi.",
+  "Kill the avahi service, it's spamming the network with duplicate mDNS entries.",
+  "Restart libvirt so the VM bridge picks up the new network config."
+ ],
+ "unraid__set_container_autostart": [
+  "Turn off autostart for the old Nextcloud container, we're not using it anymore.",
+  "Make sure Immich comes back up after a reboot, enable autostart for it.",
+  "I want Argos to stay off until I fix the camera config, disable its autostart.",
+  "Set Mattermost to start automatically, it didn't come back after last night's power blip.",
+  "Disable autostart on all the test containers so boot isn't so slow.",
+  "Can you re-enable autostart for Plex? Someone must have toggled it off."
+ ],
+ "unraid__set_cpu_governor": [
+  "Switch the governor to performance, the transcodes are stuttering.",
+  "Put the CPU back on schedutil, I don't want it pinned at max 24/7.",
+  "Set powersave mode, summer is here and the office is already hot.",
+  "Use ondemand instead, the fans are way too loud with performance.",
+  "Bump the governor to performance while I run the parity check overnight.",
+  "Change CPU scaling to schedutil for all cores, matching the Tips & Tweaks recommendation."
+ ],
+ "unraid__set_disk_cache": [
+  "Increase the dirty ratio a bit, writes to the array are painfully slow.",
+  "Lower the dirty background ratio, I don't want a huge burst of writes freezing Plex.",
+  "Set vm.dirty_expire_centisecs higher, the array spins up way too often.",
+  "Tune the disk cache so Immich's thumbnail generation doesn't stall the whole box.",
+  "Make the dirty page settings more conservative, we lost data in the last unexpected shutdown.",
+  "Raise the writeback settings for the cache pool, copying VM disks takes forever."
+ ],
+ "unraid__set_fan_mode": [
+  "Put fan 2 into manual mode, I want to control it myself.",
+  "Switch the chassis fan back to automatic, BIOS should handle it.",
+  "Set the CPU fan to manual so I can pin it at a fixed speed.",
+  "Change fan 3 to manual mode, the BIOS curve is way too jumpy.",
+  "I need software control over the rear fan, flip it to manual please.",
+  "Leave the front intake on automatic but put the top exhaust in manual."
+ ],
+ "unraid__set_fan_profile": [
+  "Give the case fans the balanced profile, quiet is too slow and performance is too loud.",
+  "Curve the drive fans off the max temperature of drives 1 through 6, they're the hot ones.",
+  "Apply the quiet profile to fan 1, the bedroom is right next to the server closet.",
+  "Set a performance profile on the GPU fan area, the MI50s hit 88 during long transcodes.",
+  "Use the balanced profile with the drive temperature source and a fallback sensor.",
+  "Put the balanced curve on the top exhaust fans, they're doing nothing while the disks cook."
+ ],
+ "unraid__set_fan_speed": [
+  "Crank fan 1 to 70%, it's way too hot in there right now.",
+  "Drop the front intake fans down to 40%, they're louder than the washing machine.",
+  "Set the rear exhaust to 55% PWM, I want a bit more airflow without the noise.",
+  "Pin all the case fans at 60% while I'm running the parity check tonight.",
+  "Fan 3 is doing nothing, bump it up to 50%.",
+  "Lower the CPU fan speed, it's rattling above 80%."
+ ],
+ "unraid__set_inotify_limits": [
+  "Immich keeps throwing 'too many open files', raise the inotify watch limit.",
+  "Bump max_user_watches to a million, Mattermost is complaining about watch limits.",
+  "Increase the inotify limits, Syncthing won't start after the update.",
+  "Set the inotify max user instances higher, I've got way too many containers for the defaults.",
+  "Fix the inotify watch exhaustion, Node-RED died again this morning.",
+  "Raise the kernel watch limits so Home Assistant's config watcher stops erroring."
+ ],
+ "unraid__set_turbo_boost": [
+  "Turn off turbo boost, the server's throttling and drawing way too much power.",
+  "Enable performance boost on the AMD chip, I want the extra clocks for transcoding.",
+  "Disable turbo, the case is already too warm in the garage.",
+  "Switch turbo boost back on, I turned it off when I was debugging the idle power draw.",
+  "Kill performance boost for the summer, I care about watts more than speed right now.",
+  "Enable boost so the VM compiles finish faster."
+ ],
+ "unraid__system_health_report": [
+  "Give me a full health check on the server, what's actually wrong?",
+  "Run a prioritised health report, I want to know what to fix first.",
+  "Anything firing alerts right now? Put together a report with recommended actions.",
+  "Do a full sweep of array, disks, containers and alerts and tell me what you find.",
+  "Yes, execute the remediation actions from the report you just generated.",
+  "Health report please, but read-only, don't change anything yet."
+ ],
+ "unraid__system_reboot": [
+  "Reboot the server, the kernel module update needs it.",
+  "Restart the whole Unraid box for me, I'm about to head out.",
+  "Give it a reboot, the network stack has been weird since Tuesday.",
+  "Yes, confirmed, go ahead and reboot.",
+  "Reboot after the array stops, everything's idle right now.",
+  "The server's been up 300 days, time for a restart."
+ ],
+ "unraid__system_shutdown": [
+  "Shut the server down, I'm cutting power to the rack to swap the UPS battery.",
+  "Power off the whole box, I'm moving it to the garage.",
+  "Shutdown Unraid please, I'll be gone all weekend and want it cold.",
+  "Yes confirmed, shut it down.",
+  "Turn it off, the garage is way too hot and I don't want the disks running.",
+  "Full shutdown, I'm taking the server to Dave's place for the afternoon."
+ ],
+ "unraid__update_all_containers": [
+  "Everything in my stack is probably stale \u2014 go ahead and refresh all the containers that have new images waiting.",
+  "It's been like three weeks since I touched anything. Pull updates for every container that has an update available.",
+  "Do a full sweep of Plex, Immich, Argos, Mattermost and the rest and update them all at once.",
+  "Update every outdated container on the server, please, I'm heading out to dinner so do it now.",
+  "Grab the latest images for all my Docker apps and bounce them for me.",
+  "Nothing's been patched since the Michigan trip \u2014 update all containers that need it."
+ ],
+ "unraid__update_all_plugins": [
+  "Any Unraid plugins out of date? Update all of them.",
+  "Hit the plugin updater and patch everything that has a new version.",
+  "Update all of my installed Unraid plugins before I do the array maintenance tonight.",
+  "My CA dashboard shows plugin updates pending \u2014 clear them all out.",
+  "Bring all the Unraid plugins up to date, including whatever's behind on the fan control stuff.",
+  "Patch every plugin you can, I don't want to click through them one by one."
+ ],
+ "unraid__update_collector_interval": [
+  "Can you make the GPU temp collector check every 15 seconds instead of a minute?",
+  "Set the fan speed collector to poll every 10 seconds, I want tighter graphs during the Plex transcode test.",
+  "Bump the disk temperature collector to once every 10 minutes, it's hammering the array stats.",
+  "Make the power usage collector sample every 5 minutes so the daily chart isn't so noisy.",
+  "I'd like the parity collector interval set to 300 seconds starting now.",
+  "Drop the log collector down to every 60 seconds, it's eating too much of my drive writes."
+ ],
+ "unraid__update_container": [
+  "Pull the newest Immich image and recreate that container, keep my config the same.",
+  "Just preview what would happen if I updated Plex \u2014 dry run first, don't touch anything.",
+  "Recreate Argos with the latest image please, but don't pull a new one.",
+  "Update Mattermost and verify the image digest matches what I expect before it restarts.",
+  "Force-recreate the PonderingOrb-adjacent container? No \u2014 actually just recreate the Zigbee2MQTT one with the fresh image.",
+  "Nginx Proxy Manager's acting weird, pull the latest and recreate it for me."
+ ],
+ "unraid__update_plugin": [
+  "Update the User Scripts plugin to the newest version.",
+  "Can you patch just the rmdir plugin? Leave the others alone.",
+  "Update the Fan Control plugin, my curve stopped applying after the reboot.",
+  "Bring the Unraid API plugin up to date, Home Assistant keeps complaining about the version.",
+  "Update the Mover Tuning plugin only, please.",
+  "Hit the update on the Docker Containers plugin, it's showing a warning banner."
+ ],
+ "unraid__vm_action": [
+  "Restart the Home Assistant VM, the add-ons stopped responding.",
+  "Shut down PonderingOrb, I need the cores before I start the array expansion.",
+  "Hard reset the Home Assistant VM, confirm it \u2014 it's completely locked up.",
+  "Pause the PonderingOrb VM for now, I'll resume it after I finish testing.",
+  "Hibernate Home Assistant overnight and wake it up in the morning.",
+  "Force-stop the PonderingOrb VM, it's been hung since Tuesday."
+ ],
+ "workshop__cancel_run": [
+  "Kill the nightly backup job, it's been stuck for 40 minutes",
+  "Stop the 'gpu-train-llama' run before it eats another hour",
+  "Close up the media-scrub workspace, I'm done poking around in it",
+  "Abort the ansible-upgrade test run, wrong target box anyway",
+  "Cancel that scrape job I kicked off, I typo'd the URL",
+  "Terminate the 'temp-render-4k' workspace named render-box, I won't need it again"
+ ],
+ "workshop__change_schedule": [
+  "Pause the Sunday 03:00 Zabbix sweep until I fix the SNMP creds",
+  "Resume the hourly uptime-check schedule, I muted it last week",
+  "Fire the 'db-vacuum' schedule right now instead of waiting for midnight",
+  "Delete the old 'log-rotate-v1' schedule, I replaced it",
+  "Turn off the every-6h cert-expiry check while Maria is on holiday",
+  "Set the repo-pull job to run now rather than at 04:00"
+ ],
+ "workshop__get_run": [
+  "Is the 'restore-test-2024-11-03' run finished yet?",
+  "Check on run 8842, did it pass or blow up?",
+  "Wait for the transcode job to finish and tell me the exit code",
+  "Grab the tail of that build run, I want the last few lines",
+  "What state is run 7719 in, still running or done?",
+  "Hold until the 'pi-backup' run completes and give me the result"
+ ],
+ "workshop__list_runs": [
+  "What have I run recently?",
+  "Show me my last dozen jobs, newest first",
+  "Did anything I kicked off today finish?",
+  "List recent runs so I can find that one from yesterday",
+  "What's been running on the box lately?",
+  "Give me the last few runs and their statuses"
+ ],
+ "workshop__list_schedules": [
+  "What repeats do I have set up?",
+  "Show me all my schedules and when they next fire",
+  "Which of my scheduled jobs errored last time?",
+  "Is the 03:00 backup schedule still pointing at the right day?",
+  "List my recurring jobs with last run info",
+  "Any schedules sitting paused right now?"
+ ],
+ "workshop__list_tests": [
+  "What named tests do I have in the tests repo?",
+  "Show me the list of test definitions, like the pihole one",
+  "Do I have a test yaml for the NAS SMART check?",
+  "List the tests so I can pick one to run",
+  "What test files are defined under tests/?",
+  "Give me the catalog of named tests I can run"
+ ],
+ "workshop__read_log": [
+  "Read the whole log from run 9031, start at byte 0",
+  "Show me the last 5000 bytes of that failed build",
+  "Pull the end of the log for the container-test run",
+  "Read from offset 20000 in run 8877, I want the middle",
+  "Dump the tail of the 'frigate-restart' job log",
+  "Grab the last part of the log where it said permission denied"
+ ],
+ "workshop__run_job": [
+  "Spin up a throwaway container and install ffmpeg on it",
+  "Run 'pytest -q' in a fresh python:3.12 container for me",
+  "Try 'apt list --upgradable' in a clean debian image, don't keep it",
+  "Run the smoke test in a one-off container and tell me if it passed",
+  "Do a quick curl against my UniFi controller from a fresh container",
+  "Test that the new nginx config parses, use a disposable container"
+ ],
+ "workshop__schedule_job": [
+  "Make a job that runs every day at 02:30 to prune old photos",
+  "Repeat this container test every 6 hours",
+  "Set up a nightly job that rsyncs /work/backups to the NAS",
+  "Schedule a weekly disk-usage check on mondays at 07:00",
+  "Have a job run 'docker image prune -f' every day at 04:00",
+  "Create a recurring job for the uptime ping, every 30 minutes"
+ ],
+ "workshop__search_history": [
+  "Find runs where I mentioned the pihole in the title",
+  "Search my history for failed runs in the last 30 days",
+  "Any past runs with 'cuda' in the log?",
+  "Look up run 6612 and show me the end of its log",
+  "Search for GPU jobs I ran last week",
+  "Find past runs that mention smartctl in the log"
+ ],
+ "workshop__start_workspace": [
+  "Start a workspace called 'nas-debug' and keep it around",
+  "Bring up a persistent container with the terraform image",
+  "Fire up a workspace named 'k3s-lab' so I can run commands in it",
+  "I need a container that stays up for the next hour, start one",
+  "Open a workspace on the gpu image, session name 'render-4k'",
+  "Spin up a long-lived ubuntu workspace for me to mess in"
+ ],
+ "workshop__workspace_exec": [
+  "Run 'df -h' inside the nas-debug workspace",
+  "In the k3s-lab workspace, check 'systemctl status k3s'",
+  "Execute 'docker ps -a' in the workspace called build-box",
+  "Run 'ls -la /work/out' in the render-4k session",
+  "Type 'ping -c3 192.168.1.1' into that workspace for me",
+  "Run 'apt update && apt install -y jq' in the terraform workspace"
+ ],
+ "workshop__workspace_read_file": [
+  "Read /work/out/results.json from the nas-debug workspace",
+  "Open the build log at /work/build.log in that workspace",
+  "Show me /work/config/nginx.conf from the build-box session",
+  "Pull up /work/out/report.csv, it should be under a meg",
+  "Cat /work/setup.sh in the render-4k workspace",
+  "Grab the contents of /work/notes/todos.md from my workspace"
+ ],
+ "workshop__workspace_write_file": [
+  "Write this ansible playbook to /work/deploy.yml in the workspace",
+  "Save my notes to /work/out/findings.txt in nas-debug",
+  "Put the docker-compose file at /work/compose.yaml in build-box",
+  "Drop this cron script into /work/scripts/prune.sh",
+  "Write the test results I pasted to /work/out/results.txt",
+  "Save that base64 tarball to /work/out/backup.tar.gz in the workspace"
+ ],
+ "orb__allglance_add_event": [
+  "Put a thing on the family calendar: pizza night with the kids Saturday the 14th at 6pm, about two hours.",
+  "Add \"Dentist - Maya\" to the calendar for March 3rd at 9:15am, half an hour.",
+  "Block out Friday evening for the in-law's birthday dinner at Grandma's, 5 to 9pm.",
+  "Schedule a garage sale on the 22nd, 8am til noon, on the shared calendar please.",
+  "Can you drop \"Proxmox backup window\" onto the calendar for Sunday 2am, an hour long?",
+  "Put Sarah's parent-teacher conference on the calendar, next Tuesday 3:30pm, 45 minutes."
+ ],
+ "orb__allglance_chores": [
+  "Who took out the trash last? Check the chores list.",
+  "Show me the chore board - I want to see who did the dishes and when.",
+  "Have the litter boxes and vacuum been done this week? Read off the last-done dates.",
+  "List all the chores and who's on them, please.",
+  "When did anyone last clean the bathroom? I'm guessing it's been a while.",
+  "Pull up the chore rotation so I can see what's overdue."
+ ],
+ "orb__allglance_day": [
+  "What does today look like for me, time-block wise?",
+  "Show my schedule for tomorrow the 12th.",
+  "How much of my day is meetings on Friday?",
+  "What time blocks do I have on Monday - start times and lengths?",
+  "Give me the plan for the 28th, I've got a thing at the warehouse I need to fit in.",
+  "Am I free this afternoon? Check today's blocks."
+ ],
+ "orb__allglance_dayglance_tasks": [
+  "What's in the dayGLANCE inbox, anything marked do-now?",
+  "Show me all my tasks sorted by priority, including the ones on future days.",
+  "Anything priority 5 sitting in the task list right now?",
+  "What tasks are queued up for Thursday the 20th?",
+  "Give me the full task dump - inbox plus every scheduled day.",
+  "I've got ten minutes, what's the highest-priority task I can knock out?"
+ ],
+ "orb__allglance_milestones": [
+  "When's Maya's next birthday according to the milestones?",
+  "List the life milestones with dates and who they're for.",
+  "What anniversary is coming up this year?",
+  "Show me the milestones so I can plan gifts.",
+  "Any big dates on the horizon for the family this spring?",
+  "Pull up the milestone list - I want to see the wedding date and everyone's birthdays."
+ ],
+ "orb__app_live": [
+  "What's SABnzbd doing right now - speed and time left on the queue?",
+  "Is anything streaming on Plex at the moment?",
+  "Check the download queue, how big is what's left?",
+  "Any active streams on Jellyfin or is the server idle?",
+  "Show me the live status of the media apps, who's watching what.",
+  "What's in the torrent client's queue right now, anything stalled?"
+ ],
+ "orb__apps_list": [
+  "What apps are on my dashboard anyway?",
+  "List everything in the apps YAML with the addresses.",
+  "Which of my apps does Orb actually pull live data from?",
+  "Show me the dashboard apps grouped by category.",
+  "What's the address for the monitoring app you've got listed?",
+  "Give me an inventory of the services on the panel - names and groups."
+ ],
+ "orb__caldav_sync": [
+  "Push those groceries and filter-change chores up to the server right now, don't wait for the next sync.",
+  "Hey orb, do a manual two-way sync with Nextcloud so Maya's school pickup task shows up here too.",
+  "I just added 'bleed radiator in office' on my phone \u2014 pull it down from CalDAV now.",
+  "Force a sync please, I marked the trash bins done while I was out at the storage unit.",
+  "Sync everything waiting before we leave, want the family list current.",
+  "Orb, check the server for changes made from the wall tablet and send over whatever I edited locally."
+ ],
+ "orb__calendar_events": [
+  "What's on the calendar this weekend for the whole house?",
+  "Show me today's events across all my calendars, including the family one.",
+  "Do I have anything scheduled Thursday afternoon besides the pool service?",
+  "List every all-day event coming up in the next two weeks.",
+  "What time does the HOA meeting start? Check the calendars.",
+  "Give me a dayGLANCE-style rundown of Monday \u2014 titles, times, which calendar each is on."
+ ],
+ "orb__golem_forget": [
+  "Forget that note about the garage door code being 4412, we changed it.",
+  "Drop the reminder you were holding about Dad's anniversary visit, it's over now.",
+  "That 'remember the guest wifi password' thing isn't true anymore, delete it.",
+  "Stop remembering the plumber's old number, I've got a new guy named Rick now.",
+  "You can let go of the note about Sarah bringing her boat Saturday.",
+  "Remove the saved fact that the shed key is under the mat \u2014 moved it inside."
+ ],
+ "orb__golem_remember": [
+  "Remember that the well pump shuts off breaker labeled 'Pump Shed' in the gray panel.",
+  "From now on, call my sister-in-law Priya, not the last name I always say wrong.",
+  "Please remember the NAS admin login lives in Vaultwarden under 'truenas-root'.",
+  "Keep this for later: the HOA won't allow fence paint past Labor Day.",
+  "Remember I prefer backup jobs run overnight, never during dinner hours.",
+  "Save this: the crawlspace access panel sticks and needs two hands."
+ ],
+ "orb__hermes_agents": [
+  "Which agents do I have in Hermes Studio right now?",
+  "List the agent ids and names you can hand work to.",
+  "Show me what Hermes Studio has available to send tasks off to.",
+  "Who's in the studio these days? I want to pick someone for the blog rewrite.",
+  "Give me the roster of your Hermes agents, just id and title is fine.",
+  "Before I assign something, show me the full list of assistants you can talk to."
+ ],
+ "orb__hermes_launch": [
+  "Send the media library cleanup to the Homelab Handyman agent and link it to my Rack Refresh project.",
+  "Hand off the spring gutters chore to an agent, tie the chat to that Orb task so I can follow progress.",
+  "Start a new chat with the Recipe Researcher agent using my notes as the opening message.",
+  "Push the firmware audit work over to the Network Nerd agent and attach it to the Upstream Watch project.",
+  "I'd like the Writing Desk agent to draft the garden journal entry \u2014 kick that off and link it.",
+  "Take this laundry-room shelving plan and send it to the DIY Planner agent as its first message."
+ ],
+ "orb__hermes_search_chats": [
+  "Search Hermes Studio for any chats about the solar array install.",
+  "Find the chat where we talked about migrating Plex off the old NUC.",
+  "Any conversations mentioning the septic inspection last March?",
+  "Look up chats with 'rain barrel' in the title, I thought we covered that.",
+  "Search the studio for notes on Maya's robotics team sponsorship.",
+  "Is there a chat about the Unifi controller upgrade? Give me the ids and titles."
+ ],
+ "orb__hermes_work": [
+  "Did that batch of Hermes Studio runs finish, or is something still spinning?",
+  "Show me the agent jobs from last night \u2014 which ones failed and which task were they attached to?",
+  "What did the summarizer agent produce for the rack-migration project?",
+  "Any Hermes work items linked to the 'backup-verify' chore that aren't marked done yet?",
+  "Pull up the running jobs so I can see what's eating the GPU box right now.",
+  "List Hermes Studio work from this week with the agent name and status, please."
+ ],
+ "orb__journal_day": [
+  "What did my journal for March 14th look like? Money in, money out, the whole thing.",
+  "Pull today's log \u2014 how many drawing pages did I get done and what tasks did I close?",
+  "Show me the journal entry for the 3rd, I want the Omi recap and the commits Orb logged.",
+  "Did I spend anything weird on Feb 28? Check the day's money spent list.",
+  "Give me the rundown for yesterday: chores, log entries, calendar, whatever got recorded.",
+  "What stock picks and alerts showed up in my journal on the 9th?"
+ ],
+ "orb__milaclone_pipeline": [
+  "Where's everything sitting in the idea pipeline right now \u2014 how much is stuck in thought?",
+  "Show me the board layout for the pipeline, what moved to design this week?",
+  "Anything in the code stage that's been sitting there forever?",
+  "What ideas did I park in thought after the homelab call last month?",
+  "Give me a stage-by-stage count of the pipeline so I can see the bottleneck.",
+  "What's currently in design that's tied to the network rework?"
+ ],
+ "orb__milaclone_search": [
+  "Search my boards for anything about Tailscale exit nodes.",
+  "Do I have a note somewhere about the server room temp sensor build?",
+  "Find cards mentioning Dad's birthday gift for the Milaclone boards.",
+  "Search for links I saved about passive cooling \u2014 I know I had a few.",
+  "Anything on my boards about the Unraid to Proxmox move?",
+  "Look up to-dos and notes tagged with the basement rack work."
+ ],
+ "orb__milaclone_todos": [
+  "Which to-do lists do I have open and what's still unchecked on them?",
+  "Show me all the tasks with due dates coming up this week across my boards.",
+  "What's overdue? Go through every to-do list and flag the late stuff.",
+  "Did I ever finish the 'swap the UPS batteries' list?",
+  "List the to-dos tagged home-network and tell me what's done versus not.",
+  "Give me a full dump of every checklist on Milaclone with done/undone status."
+ ],
+ "orb__news_search": [
+  "Any news on Proxmox releases this week?",
+  "Search headlines about power prices going up in the UK.",
+  "What's the latest on the Homelab hardware tariff story?",
+  "Look up news about a new Unraid version or licensing changes.",
+  "Any headlines on datacenter power outages in the last few days?",
+  "Search for news on mini PC deals with N100 or Ryzen mobile chips."
+ ],
+ "workshop__workshop_info": [
+  "What GPU types can I actually spin up in here, and is there any room left?",
+  "Hey, what are my limits on this workshop account \u2014 how many containers and how much space?",
+  "Do I have access to the big GPU backends, or just CPU nodes? Check what's available.",
+  "How much storage do I have left before I need to clean up old test rooms?",
+  "Tell me what backends and GPU kinds this workshop supports, plus how much headroom is remaining.",
+  "Quick check: what's my quota here, and is there space for another job container tonight?"
+ ]
+}

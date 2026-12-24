@@ -48,7 +48,7 @@ import {
 } from './store'
 import { forgeConfig, onForge } from '../forge'
 import { PrStatusReader, type PrResult } from './pr-status'
-import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, wrongThread, sharesWords, wordScores, rankerMove, rankerCopRules, type CopMove, type LiteAsk, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick, rememberAsk, forgetAsk, memoryDocText } from './lite'
+import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, wrongThread, sharesWords, wordScores, rankerMove, rankerCopRules, type CopMove, type LiteAsk, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick, rememberAsk, forgetAsk, memoryDocText, rankWithArgos } from './lite'
 import { readCoordination, setOverallSession } from './coordination'
 
 /** What Prompt Shield does with the person's own marked message: hold (default) or mark (route by words only). */
@@ -330,6 +330,57 @@ export function briefStale(project: Pick<Project, 'threads' | 'brief' | 'created
   const since = project.threads.filter(thread => thread.createdAt > at).length
   if (!project.brief) return { stale: since >= 2, since }
   return { stale: since >= BRIEF_STALE_THREADS || (since >= 2 && now - at >= BRIEF_STALE_MS), since }
+}
+
+/** Where Lite's own part of a living brief starts; text above it is kept as written. */
+export const LITE_BRIEF_MARK = 'Now (Lite, '
+
+/**
+ * Lite's living brief, made by the reranker (no chat model): recent thread titles, threads'
+ * "now" and recent asks are scored against what the project's asks are about lately; the
+ * best few (busy and recent ones weigh more, near-copies dropped) become a short "Now:"
+ * part, with what finished lately. A brief someone wrote stays on top; only Lite's own part
+ * below it is replaced. No ranker, or it fails: word scores pick instead.
+ */
+export async function liteBrief(project: Project, env: NodeJS.ProcessEnv = process.env, fetcher: typeof fetch = fetch, now = Date.now()): Promise<string | null> {
+  const day = 24 * 3600_000
+  const docs: LiteDoc[] = []
+  const weight = new Map<string, number>()
+  const add = (id: string, title: string, text: string, w: number) => {
+    const clean = `${title}${text ? `: ${text}` : ''}`.replace(/\s+/g, ' ').trim()
+    if (!clean || docs.some(doc => doc.text.toLowerCase() === clean.toLowerCase())) return
+    docs.push({ id, title: '', text: clean.slice(0, 300) })
+    weight.set(id, w)
+  }
+  for (const thread of project.threads) {
+    if (thread.resolved) continue
+    const age = now - thread.updatedAt
+    add(`t:${thread.id}`, thread.title, thread.now?.text || '', age <= 7 * day ? 1 : 0.4)
+    for (const [index, ask] of (thread.memory?.asks || []).entries()) {
+      if (now - ask.at > 14 * day) continue
+      add(`a:${thread.id}:${index}`, '', ask.text, now - ask.at <= 2 * day ? 0.9 : 0.6)
+    }
+  }
+  if (!docs.length) return null
+  // What the project is about lately: its name and the words recent asks used most.
+  const about = projectLately(project, now).match(/Recent asks were about: ([^.]*)\./)?.[1] || ''
+  const query = `What is the ${project.name} project working on now? ${about}`.trim()
+  const scores = await rankWithArgos(query, docs, env, fetcher) ?? wordScores(query, docs)
+  const ranked = scores.map(item => ({ ...item, score: item.score * (weight.get(item.id) ?? 0.5) })).sort((a, b) => b.score - a.score)
+  const picked: string[] = []
+  for (const item of ranked) {
+    if (picked.length >= 4) break
+    const text = docs.find(doc => doc.id === item.id)!.text
+    const mine = new Set(words(text))
+    // Near-copies of a line already picked (most words shared) are left out.
+    if (picked.some(line => { const theirs = words(line); return theirs.filter(word => mine.has(word)).length >= Math.max(2, Math.min(mine.size, theirs.length) * 0.6) })) continue
+    picked.push(text)
+  }
+  const finished = project.threads.filter(thread => thread.resolved && now - (thread.resolvedAt || thread.updatedAt) <= 14 * day).sort((a, b) => b.resolvedAt - a.resolvedAt).slice(0, 3).map(thread => thread.title)
+  const tail = `${LITE_BRIEF_MARK}${new Date(now).toISOString().slice(0, 10)}): ${picked.map(line => line.replace(/[.!?]*$/, '')).join('. ')}.${finished.length ? ` Finished lately: ${finished.join('; ')}.` : ''}`
+  const head = project.brief ? project.brief.text.split(`\n\n${LITE_BRIEF_MARK}`)[0].split(LITE_BRIEF_MARK)[0].trim() : ''
+  const room = BRIEF_MAX - (head ? head.length + 2 : 0)
+  return head ? `${head.slice(0, 900)}\n\n${tail}`.slice(0, BRIEF_MAX) : tail.slice(0, Math.max(room, 200))
 }
 
 /** The living-brief lines for a coordinator or thread's context. */
@@ -828,6 +879,23 @@ export class ProjectService {
     })
     await this.liteLog(project.id, `The living brief was rewritten by ${by}.`)
     return { brief: next.brief }
+  }
+
+  /** When Lite last tried to refresh each project's brief: at most once an hour. */
+  private briefTried = new Map<string, number>()
+
+  /**
+   * In Lite, Simple and Auto nothing else rewrites the living brief, so when it goes stale
+   * Lite writes its own part with the reranker (liteBrief). Full keeps its own nudge.
+   */
+  private async refreshLiteBrief(projectId: string): Promise<void> {
+    const project = (await this.store.list()).find(item => item.id === projectId)
+    if (!project || project.coordinatorMode === 'full' || !briefStale(project, this.now()).stale) return
+    if (this.now() - (this.briefTried.get(projectId) || 0) < 3600_000) return
+    this.briefTried.set(projectId, this.now())
+    const text = await liteBrief(project, this.deps.env ?? process.env, this.deps.rankFetch ?? fetch, this.now()).catch(() => null)
+    if (!text || text === project.brief?.text) return
+    await this.updateBrief(project.id, { text }, 'lite').catch(() => null)
   }
 
   async forget(idOrName: string, memoryId: string): Promise<{ removed: true }> {
@@ -1811,6 +1879,7 @@ export class ProjectService {
     try {
       const thread = await this.startThread(project.id, { title: title || liteTitle(text.replace(NEW_PHRASE, '') || text), brief })
       await this.liteLog(project.id, `${by === 'lite' ? 'Lite' : 'Simple'} started thread ${thread.id} (${thread.title}) on ${thread.agent} from the person's message.`, thread.id)
+      await this.refreshLiteBrief(project.id)
       return `Started a new thread “${thread.title}” (${thread.id}) on ${thread.agent}. It reports back here when it finishes or needs you.`
     } catch (error) {
       return `Could not start a thread: ${error instanceof Error ? error.message : String(error)}`
@@ -1824,6 +1893,7 @@ export class ProjectService {
    * another Studio's words are only shown (Lite never acts on them).
    */
   private async liteWake(project: ProjectView, threads: ThreadView[], notes: PendingWake['notes'] = []): Promise<string> {
+    await this.refreshLiteBrief(project.id)
     const lines: string[] = []
     for (const thread of threads) {
       if (thread.liveStatus === 'blocked') { lines.push(`“${thread.title}” needs you: an approval or question is on its screen.`); continue }
