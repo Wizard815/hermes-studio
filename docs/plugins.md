@@ -490,7 +490,10 @@ Studio 会将插件变更通知所有已启动的 Hermes Worker，包括群聊�
 仍需自行刷新或重连以读取新服务。
 
 共享和独立服务均由 `ekko-studio-mcp plugins` 启动，通过 `HERMES_MCP_SERVER_NAME` 选择工具集合；
-直接运行且未设置该变量时使用共享集合。`ekko-studio-api` 只保留接口文档和接口调用工具。
+直接运行且未设置该变量时使用共享集合。
+若首次列出工具时还没有可用的运行令牌（Hermes 常在第一次对话前启动 MCP，令牌一小时后过期），服务会每 15 秒重试，
+插件出现后发送 `notifications/tools/list_changed`，客户端重新列出即可，不会一直显示为空。
+(English: when the first tool list fails for lack of a run token, the plugins server retries every 15 s and sends tools/list_changed once the plugins appear.)`ekko-studio-api` 只保留接口文档和接口调用工具。
 工具名使用 `插件ID__工具名`，例如 `notebook__append`、`tool-demo__hello`，独立服务也保持此格式，
 并附带插件描述。为兼容各 Agent，标识符中的下划线和点分别转义为 `_u`、`_d`；名称超过 64 个字符时保留两端可读前缀并附加稳定的防重名后缀。
 适用于启用了该 MCP server 的 Hermes、Ekko 和已接入 Studio MCP 的 Coding Agent。升级后刷新 MCP 管理页，已有 Agent 连接需重新连接或新开一轮运行，以加载独立服务和新工具名。外部运行时可能缓存工具目录，
