@@ -5,9 +5,10 @@ import { NButton, NInput, NSpin, useMessage } from 'naive-ui'
 import { useI18n } from 'vue-i18n'
 import { fetchArtifact, previewArtifact, reportArtifactPreview, updateArtifact, type ArtifactPreview } from '@/api/studio/artifacts'
 import type { PinClick, PinDot } from '../../../../../shared/artifact-preview'
-import type { Artifact } from '../../../../../shared/artifacts'
+import { isPaper, type Artifact } from '../../../../../shared/artifacts'
 import type { CustomLayout } from '../../../../../shared/widget-layout'
 import ArtifactFrame from './ArtifactFrame.vue'
+import ArtifactShare from './ArtifactShare.vue'
 import WidgetLayoutEditor from '../settings/WidgetLayoutEditor.vue'
 import { codeDrafts } from './code-drafts'
 
@@ -31,14 +32,20 @@ const loadError = ref('')
 const mode = ref<'preview' | 'code' | 'edit'>('preview')
 const saving = ref(false)
 const isWidget = computed(() => preview.value?.stack === 'widget')
+const paper = computed(() => isPaper(preview.value?.stack))
+const sharing = ref(false)
+const shareBase = ref('')
+const showShare = ref(false)
 
 async function load() {
   const id = props.id
   loadError.value = ''
   try {
-    const [{ artifact: found }, drawn] = await Promise.all([fetchArtifact(id), previewArtifact(id)])
+    const [answer, drawn] = await Promise.all([fetchArtifact(id), previewArtifact(id)])
     if (id !== props.id) return
-    artifact.value = found
+    artifact.value = answer.artifact
+    sharing.value = answer.sharing
+    shareBase.value = answer.shareBase
     preview.value = drawn
   } catch {
     if (id === props.id) loadError.value = t('artifacts.pane.gone')
@@ -58,8 +65,8 @@ const pending = ref<PinClick | null>(null)
 const noteText = ref('')
 const noteBox = ref<InstanceType<typeof NInput> | null>(null)
 const dots = computed<PinDot[]>(() => [
-  ...pins.value.map(p => ({ n: p.n, x: p.x, y: p.y })),
-  ...(pending.value ? [{ n: pins.value.length + 1, x: pending.value.x, y: pending.value.y }] : []),
+  ...pins.value.map(p => ({ n: p.n, x: p.x, y: p.y, slide: p.slide })),
+  ...(pending.value ? [{ n: pins.value.length + 1, x: pending.value.x, y: pending.value.y, slide: pending.value.slide }] : []),
 ])
 watch(commenting, on => { if (!on) pending.value = null })
 
@@ -84,7 +91,7 @@ function removePin(n: number) {
 /** Where a note points, in words the model reads. */
 function where(pin: PinClick): string {
   const at = isWidget.value ? `${Math.round(pin.x)}% across, ${Math.round(pin.y)}% down` : `${Math.round(pin.x)}% across, ${Math.round(pin.y)} px down`
-  return `${pin.target || 'a spot'} (${at})`
+  return `${pin.target || 'a spot'} (${pin.slide ? `slide ${pin.slide}, ` : ''}${at})`
 }
 
 function send() {
@@ -177,7 +184,7 @@ async function saveHand() {
 
 // A new artifact starts clean; a new version of the same one keeps your unsent notes.
 watch(() => [props.id, props.rev], (next, before) => {
-  if (!before || next[0] !== before[0]) { pins.value = []; pending.value = null; commenting.value = false; mode.value = 'preview'; handLayout.value = null; codeError.value = '' }
+  if (!before || next[0] !== before[0]) { pins.value = []; pending.value = null; commenting.value = false; mode.value = 'preview'; handLayout.value = null; codeError.value = ''; showShare.value = false }
   load()
 }, { immediate: true })
 
@@ -191,13 +198,16 @@ const openPage = () => router.push({ name: 'artifacts', query: { open: props.id 
         <strong>{{ artifact?.title || t('artifacts.title') }}</strong>
         <span v-if="artifact" class="artifact-pane__muted">{{ t('artifacts.versionN', { n: artifact.versions.length }) }}</span>
       </div>
+      <NButton v-if="sharing && preview && !isWidget" size="small" quaternary :aria-expanded="showShare" data-testid="artifact-pane-share" @click="showShare = !showShare">{{ t('artifacts.share.button') }}</NButton>
       <NButton size="small" quaternary :aria-label="t('artifacts.pane.page')" :title="t('artifacts.pane.page')" @click="openPage">↗</NButton>
       <NButton size="small" quaternary :aria-label="t('artifacts.pane.close')" :title="t('artifacts.pane.close')" data-testid="artifact-pane-close" @click="emit('close')">✕</NButton>
     </header>
 
+    <ArtifactShare v-if="showShare && artifact" :artifact="artifact" :base="shareBase" @changed="next => artifact = next" />
+
     <div class="artifact-pane__bar" role="group" :aria-label="t('artifacts.show')">
       <button type="button" class="artifact-pane__chip" :aria-pressed="mode === 'preview'" @click="mode = 'preview'">{{ t('artifacts.views.preview') }}</button>
-      <button type="button" class="artifact-pane__chip" :aria-pressed="mode === 'code'" data-testid="artifact-pane-code" @click="mode = 'code'">{{ t('artifacts.views.code') }}</button>
+      <button type="button" class="artifact-pane__chip" :aria-pressed="mode === 'code'" data-testid="artifact-pane-code" @click="mode = 'code'">{{ paper ? t('artifacts.editText') : t('artifacts.views.code') }}</button>
       <button v-if="isWidget" type="button" class="artifact-pane__chip" :aria-pressed="mode === 'edit'" data-testid="artifact-pane-edit" @click="mode = 'edit'">{{ t('artifacts.pane.edit') }}</button>
       <span class="artifact-pane__gap" />
       <button
@@ -232,8 +242,8 @@ const openPage = () => router.push({ name: 'artifacts', query: { open: props.id 
         <CodeEditor
           :key="artifact.id"
           v-model="code"
-          :language="isWidget ? 'json' : 'javascript'"
-          :label="isWidget ? t('artifacts.widgetJson') : t('artifacts.code')"
+          :language="isWidget ? 'json' : paper ? 'markdown' : 'javascript'"
+          :label="isWidget ? t('artifacts.widgetJson') : paper ? t('artifacts.text') : t('artifacts.code')"
           data-testid="artifact-pane-source"
           @save="saveCode"
         />

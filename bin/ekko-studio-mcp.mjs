@@ -261,7 +261,7 @@ async function requestEnvelope(path, options = {}) {
     ...(runCredential ? { 'X-Studio-Run-Context': runCredential.context_id } : {}),
   }
   // These can wait for the person's answer in the chat (up to five minutes).
-  const fetchRequest = path === '/api/studio/mobile-calendar/request' || path === '/api/studio/mobile-health/request' || path === '/api/studio/clarifications/request' || path === '/api/studio/agent-keys/tool/ask' || path === '/api/studio/agent-keys/tool/fetch' ? fetchMobileConsent : fetch
+  const fetchRequest = path === '/api/studio/mobile-calendar/request' || path === '/api/studio/mobile-health/request' || path === '/api/studio/clarifications/request' || path === '/api/studio/agent-keys/tool/ask' || path === '/api/studio/agent-keys/tool/fetch' || path === '/api/studio/artifacts/tool/type' || path === '/api/studio/artifacts/tool/create' ? fetchMobileConsent : fetch
   const response = await fetchRequest(`${baseUrl()}${appendQuery(path, options.query)}`, {
     method,
     headers,
@@ -1630,7 +1630,7 @@ const tools = [
   {
     name: 'ekko_studio_use_artifacts',
     toolset: 'use',
-    description: 'Artifacts: things you make for your person to look at and keep in Studio (like Claude\'s artifacts): a phone home screen widget, a dashboard, a website design, or any small React app (the default). Each type is a template with rules, sample data, a starter and checks your answer must pass. Make one when your person asks for something to see or use rather than a text answer. Steps: types (the list), type (type: its id; gives rules, sample, starter, checks and house feeds), create (type, title, content: the whole React component or widget JSON; data: optional JSON for it; feed: optional house feed name read live; note: what changed), then update (id, content and/or data, title, note) as your person asks for changes, always sending the whole content. get (id: its content, checks and whether its preview drew or the error it hit), list (this chat\'s; {"all": true} for all). Studio checks every answer in code: a failed MUST check means nothing was saved and says why; should checks only warn. Give your person the link it returns. React runs sealed: import only react, no network or storage.',
+    description: 'Artifacts: things you make for your person to look at and keep in Studio (like Claude\'s artifacts): a document (plan, guide, notes), a diagram (network map, flowchart), slides, a phone home screen widget, a dashboard, a website design, or any small React app (the default). Each type is a template with rules, sample data, a starter and checks your answer must pass. Make one when your person asks for something to see or use rather than a text answer. Unless they said "artifact" themselves, Studio asks them Yes or No on your first type or create call and tells you the answer; on a No, answer in the chat instead. So call type before you write anything. Steps: types (the list), type (type: its id; gives rules, sample, starter, checks and house feeds), create (type, title, content: the whole React component, widget JSON, Markdown document or slides, or Mermaid diagram (document and slides are Markdown, with --- between slides, never React); data: optional JSON for it; feed: optional house feed name read live; note: what changed), then update (id, content and/or data, title, note) as your person asks for changes, always sending the whole content. get (id: its content, checks and whether its preview drew or the error it hit), list (this chat\'s; {"all": true} for all). Studio checks every answer in code: a failed MUST check means nothing was saved and says why; should checks only warn. Give your person the link it returns. React runs sealed: import only react, no network or storage. Only your person can share one with others: they press Share beside it.',
     inputSchema: inputSchema({
         action: {
           type: 'string',
@@ -1639,7 +1639,7 @@ const tools = [
         },
         arguments: {
           type: 'object',
-          description: 'The fields for that action, e.g. {"type": "dashboard"} for type, {"type": "dashboard", "title": "GPUs", "content": "import React from \\"react\\";\\nexport default function App({ data }) { ... }"} for create, or {"id": "a_1b2c3d4e5f6a", "content": "...", "note": "Bigger numbers"} for update.',
+          description: 'The fields for that action, e.g. {"type": "dashboard", "title": "GPUs"} for type, {"type": "dashboard", "title": "GPUs", "content": "import React from \\"react\\";\\nexport default function App({ data }) { ... }"} for create, or {"id": "a_1b2c3d4e5f6a", "content": "...", "note": "Bigger numbers"} for update.',
         },
         context_id: { type: 'string', maxLength: 200, description: "The current turn's interaction context_id from Studio's instructions, when they give one, so Studio knows which chat this is." },
       }, ['action']),

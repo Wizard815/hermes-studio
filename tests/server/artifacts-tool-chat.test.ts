@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const seen = vi.hoisted(() => ({ chat: vi.fn((id: string) => ({ id, studio_user_id: 7 })), run: vi.fn(() => ({ ok: true })), context: vi.fn((id: string) => (id === 'turn-1' ? 'hermes-chat' : '')) }))
-vi.mock('../../packages/server/src/modules/studio/services/studio-artifacts', () => ({ getArtifacts: () => ({ run: seen.run }) }))
+vi.mock('../../packages/server/src/modules/studio/services/studio-artifacts', () => ({ ArtifactAsk: class {}, getArtifacts: () => ({ run: seen.run }) }))
 vi.mock('../../packages/server/src/modules/studio/services/chat-notes/service', () => ({ chatNotes: () => ({ chat: seen.chat }) }))
 vi.mock('../../packages/server/src/modules/studio/public/chat-run', () => ({ getChatRunServer: () => ({ chatForTurnContext: seen.context }) }))
 

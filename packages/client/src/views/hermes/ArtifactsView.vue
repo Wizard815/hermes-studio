@@ -7,7 +7,7 @@ import {
   artifactToPhone, createArtifact, deleteArtifact, deleteArtifactType, fetchArtifacts, previewArtifact, reportArtifactPreview,
   revertArtifact, saveArtifactType, updateArtifact, type ArtifactPreview,
 } from '@/api/studio/artifacts'
-import { ARTIFACT_STACKS, checkInfo, DEFAULT_TYPE, parseJson, shouldChecks, TYPE_ID, type Artifact, type ArtifactType } from '../../../../shared/artifacts'
+import { ARTIFACT_STACKS, checkInfo, DEFAULT_TYPE, isPaper, parseJson, shouldChecks, TYPE_ID, type Artifact, type ArtifactType } from '../../../../shared/artifacts'
 import ArtifactFrame from '@/components/hermes/studio-artifacts/ArtifactFrame.vue'
 import { useToolPanelStore } from '@/stores/hermes/tool-panel'
 import { useChatStore } from '@/stores/hermes/chat'
@@ -64,6 +64,9 @@ const when = (at: number) => at ? new Date(at).toLocaleString() : ''
 const artifact = computed(() => artifacts.value.find(a => a.id === selected.value) ?? null)
 const artifactType = computed(() => artifact.value ? types.value.find(type => type.id === artifact.value!.type) ?? null : null)
 const view = ref<'preview' | 'code' | 'data' | 'versions'>('preview')
+const paper = computed(() => isPaper(artifactType.value?.stack))
+const views = computed(() => (['preview', 'code', 'data', 'versions'] as const).filter(name => name !== 'data' || !paper.value))
+watch(views, list => { if (!list.includes(view.value)) view.value = 'preview' })
 const width = ref<0 | 390 | 768>(0)
 const preview = ref<ArtifactPreview | null>(null)
 const previewError = ref('')
@@ -324,8 +327,8 @@ async function tryType() {
         </ul>
 
         <div class="artifacts-tabs" role="group" :aria-label="t('artifacts.show')">
-          <button v-for="item in (['preview', 'code', 'data', 'versions'] as const)" :key="item" type="button" class="artifacts-chip" :aria-pressed="view === item" :data-testid="`artifact-view-${item}`" @click="view = item">{{ t(`artifacts.views.${item}`) }}</button>
-          <template v-if="view === 'preview' && artifactType?.stack === 'react'">
+          <button v-for="item in views" :key="item" type="button" class="artifacts-chip" :aria-pressed="view === item" :data-testid="`artifact-view-${item}`" @click="view = item">{{ item === 'code' && paper ? t('artifacts.editText') : t(`artifacts.views.${item}`) }}</button>
+          <template v-if="view === 'preview' && artifactType && artifactType.stack !== 'widget'">
             <span class="artifacts-gap" />
             <button v-for="w in ([390, 768, 0] as const)" :key="w" type="button" class="artifacts-chip" :aria-pressed="width === w" @click="width = w">{{ t(`artifacts.widths.w${w}`) }}</button>
           </template>
@@ -339,7 +342,7 @@ async function tryType() {
 
         <template v-else-if="view === 'code'">
           <label class="artifacts-field artifacts-grow">
-            <span>{{ artifactType?.stack === 'widget' ? t('artifacts.widgetJson') : t('artifacts.code') }}</span>
+            <span>{{ artifactType?.stack === 'widget' ? t('artifacts.widgetJson') : paper ? t('artifacts.text') : t('artifacts.code') }}</span>
             <NInput v-model:value="draft.content" type="textarea" class="artifacts-code" :autosize="{ minRows: 16, maxRows: 40 }" data-testid="artifact-code" />
           </label>
           <div class="artifacts-save">
@@ -417,7 +420,7 @@ async function tryType() {
             <span>{{ t('artifacts.fields.rules') }}</span>
             <NInput v-model:value="typeDraft.rules" type="textarea" class="artifacts-code" :autosize="{ minRows: 6, maxRows: 24 }" :disabled="!canEditTypes" data-testid="artifact-type-rules" />
           </label>
-          <label class="artifacts-field">
+          <label v-if="!isPaper(typeDraft.stack)" class="artifacts-field">
             <span>{{ t('artifacts.fields.sample') }}</span>
             <NInput v-model:value="typeDraft.sample" type="textarea" class="artifacts-code" :autosize="{ minRows: 4, maxRows: 20 }" :disabled="!canEditTypes" data-testid="artifact-type-sample" />
             <span v-if="sampleProblem" class="artifacts-muted" role="alert">{{ sampleProblem }}</span>

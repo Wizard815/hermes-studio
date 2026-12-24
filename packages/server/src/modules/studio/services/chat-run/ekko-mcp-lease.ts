@@ -30,6 +30,8 @@ export async function leaseEkkoMcpServers(servers: Record<string, unknown> | und
       const server = value as { env: Record<string, string> }
       configured[name] = { ...server,
         ...(name === 'ekko-studio-browser' ? { requestTimeoutMs: 300_000 } : {}),
+        // A Yes/No card in the chat waits up to five minutes.
+        ...(name === 'ekko-studio-use' ? { requestTimeoutMs: 360_000 } : {}),
         // The chat the artifacts, board, notes and context tools act for; Studio still checks it is the caller's.
         env: { ...server.env, HERMES_WEB_UI_PROFILE: run.profile, HERMES_STUDIO_SESSION_ID: run.sessionId,
         HERMES_WEB_UI_RUN_TOKEN_FILE: tokenFile, HERMES_WEB_UI_TOKEN: '', AUTH_TOKEN: '' } }

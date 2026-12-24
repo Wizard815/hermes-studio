@@ -26,10 +26,10 @@ export const PREVIEW_MESSAGE = 'studio-artifact-preview'
 /** The message the parent posts to the frame: pin mode on or off, and the pins to draw. */
 export const PINS_MESSAGE = 'studio-artifact-pins'
 
-export interface PinDot { n: number; x: number; y: number; done?: boolean }
+export interface PinDot { n: number; x: number; y: number; done?: boolean; slide?: number }
 
 /** A click in pin mode, as the frame reports it. */
-export interface PinClick { x: number; y: number; target: string }
+export interface PinClick { x: number; y: number; target: string; slide?: number }
 
 /**
  * The pins script: runs before the artifact, in its own scope. In pin mode a
@@ -38,7 +38,7 @@ export interface PinClick { x: number; y: number; target: string }
  * under it, in words. A pin report is only a place: nothing happens until
  * the person writes a note and adds it on Studio's page.
  */
-function pinsScript(nonce: string): string {
+export function pinsScript(nonce: string): string {
   return `
 (function () {
   var nonce = ${JSON.stringify(nonce)};
@@ -49,6 +49,8 @@ function pinsScript(nonce: string): string {
   }
   function describe(el) {
     if (!el || el.nodeType !== 1 || el === document.body || el === document.documentElement) return 'the page';
+    var piece = el.closest && el.closest('.studio-diagram g.node, .studio-diagram g.cluster, .studio-diagram g.edgeLabel, .studio-diagram g.mindmap-node, .studio-diagram .actor');
+    if (piece && words(piece)) return ('diagram piece "' + words(piece) + '"').slice(0, 200);
     var svg = el.closest && el.closest('svg');
     if (svg) el = svg;
     var tag = el.tagName.toLowerCase(), role = el.getAttribute('role');
@@ -57,7 +59,9 @@ function pinsScript(nonce: string): string {
       : /^(li|td|th|tr)$/.test(tag) ? 'list item' : /^(p|span|strong|em|small|label)$/.test(tag) ? 'text' : 'box';
     var name = words(el), out = kind + (name ? ' "' + name + '"' : '');
     var section = el.closest && el.closest('section,article,header,footer,nav,aside,main,form');
-    var head = section && section.querySelector('h1,h2,h3,h4');
+    // The nearest heading above says where it is; a section whose heading comes later still has its name.
+    var all = (section || document).querySelectorAll('h1,h2,h3,h4'), head = section ? all[0] : null;
+    for (var i = 0; i < all.length; i++) if (all[i].compareDocumentPosition(el) & 4) head = all[i];
     if (head && !head.contains(el) && head !== el) out += ' in "' + words(head) + '"';
     return out.slice(0, 200);
   }
@@ -66,7 +70,9 @@ function pinsScript(nonce: string): string {
     if (!layer) { layer = document.createElement('div'); layer.id = 'studio-pins'; layer.setAttribute('aria-hidden', 'true'); document.body.appendChild(layer); }
     layer.textContent = '';
     for (var i = 0; i < pins.length && i < 40; i++) {
-      var p = pins[i], dot = document.createElement('div');
+      var p = pins[i], at = Number(document.body.getAttribute('data-slide')) || 0;
+      if (p.slide && at && p.slide !== at) continue;
+      var dot = document.createElement('div');
       dot.className = 'studio-pin' + (p.done ? ' studio-pin--done' : '');
       dot.textContent = String(Number(p.n) || i + 1);
       dot.style.left = 'calc(' + Math.max(0, Math.min(100, Number(p.x) || 0)) + '% - 12px)';
@@ -81,14 +87,16 @@ function pinsScript(nonce: string): string {
     pins = Array.isArray(m.pins) ? m.pins : [];
     draw();
   });
+  window.addEventListener('studio-slide', draw);
   function catchIt(event) {
-    if (!mode) return;
+    // Studio's own slide and zoom buttons keep working while you comment.
+    if (!mode || (event.target.closest && event.target.closest('#studio-nav'))) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (event.type !== 'click') return;
     var width = Math.max(document.documentElement.scrollWidth, 1);
     try {
-      parent.postMessage({ type: ${JSON.stringify(PREVIEW_MESSAGE)}, kind: 'pin', nonce: nonce, x: Math.round(event.pageX / width * 1000) / 10, y: Math.round(event.pageY), target: describe(event.target) }, '*');
+      parent.postMessage({ type: ${JSON.stringify(PREVIEW_MESSAGE)}, kind: 'pin', nonce: nonce, x: Math.round(event.pageX / width * 1000) / 10, y: Math.round(event.pageY), target: describe(event.target), slide: Number(document.body.getAttribute('data-slide')) || undefined }, '*');
     } catch (e) {}
   }
   ['click', 'mousedown', 'mouseup', 'pointerdown', 'pointerup', 'submit'].forEach(function (name) { window.addEventListener(name, catchIt, true); });
@@ -108,12 +116,53 @@ export function jsonForScript(value: unknown): string {
 
 export interface PreviewRuntime { react: string; reactDom: string }
 
+const escapeHtml = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+export interface PageOptions {
+  dark?: boolean
+  /** The page's own title. A shared link needs one. */
+  title?: string
+  /** A page on its own (a shared link): nobody comments, so there is no pins script. */
+  alone?: boolean
+}
+
+/** What every sealed page has in common: its CSP, the pins layer, the error box, then its own scripts. */
+export function sealedPage(page: { css?: string; body: string; scripts: string[] }, nonce: string, options: PageOptions = {}): string {
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="${options.dark ? 'dark' : 'light dark'}">
+<title>${escapeHtml(options.title || 'Artifact')}</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: Canvas; color: CanvasText; }
+body { position: relative; }
+.studio-pin-mode, .studio-pin-mode * { cursor: crosshair !important; }
+#studio-pins { position: absolute; inset: 0; pointer-events: none; z-index: 2147483647; }
+.studio-pin { position: absolute; width: 24px; height: 24px; border-radius: 50% 50% 50% 0; background: #c8941f; color: #1b1406; border: 2px solid #fff; font: 700 12px/20px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+.studio-pin--done { background: #6b7280; color: #fff; }
+#studio-error { margin: 12px; padding: 12px; border: 1px solid; border-radius: 8px; font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; }
+${page.css || ''}
+</style>
+</head>
+<body>
+${page.body}
+<div id="studio-error" role="alert" hidden></div>
+${[...(options.alone ? [] : [pinsScript(nonce)]), ...page.scripts].map(script => `<script>${script}</script>`).join('\n')}
+</body>
+</html>`
+}
+
 /**
  * The whole document. `compiled` is the artifact after Studio's checks and
  * sucrase (CommonJS: require('react'), exports.default). `nonce` ties the
  * frame's answers to this drawing.
  */
-export function previewDocument(compiled: string, data: unknown, runtime: PreviewRuntime, nonce: string, dark = false): string {
+export function previewDocument(compiled: string, data: unknown, runtime: PreviewRuntime, nonce: string, options: PageOptions = {}): string {
   const boot = `
 (function () {
   var nonce = ${JSON.stringify(nonce)};
@@ -156,32 +205,5 @@ ${scriptSafe(compiled)}
   } catch (error) { fail(error && error.message || String(error)); }
 })();
 `
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${PREVIEW_CSP}">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="${dark ? 'dark' : 'light dark'}">
-<style>
-*, *::before, *::after { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; }
-body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: Canvas; color: CanvasText; }
-body { position: relative; }
-.studio-pin-mode, .studio-pin-mode * { cursor: crosshair !important; }
-#studio-pins { position: absolute; inset: 0; pointer-events: none; z-index: 2147483647; }
-.studio-pin { position: absolute; width: 24px; height: 24px; border-radius: 50% 50% 50% 0; background: #c8941f; color: #1b1406; border: 2px solid #fff; font: 700 12px/20px system-ui, sans-serif; text-align: center; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
-.studio-pin--done { background: #6b7280; color: #fff; }
-#studio-error { margin: 12px; padding: 12px; border: 1px solid; border-radius: 8px; font: 13px/1.4 ui-monospace, monospace; white-space: pre-wrap; }
-</style>
-</head>
-<body>
-<div id="root"></div>
-<div id="studio-error" role="alert" hidden></div>
-<script>${pinsScript(nonce)}</script>
-<script>${scriptSafe(runtime.react)}</script>
-<script>${scriptSafe(runtime.reactDom)}</script>
-<script>${boot}</script>
-</body>
-</html>`
+  return sealedPage({ body: '<div id="root"></div>', scripts: [scriptSafe(runtime.react), scriptSafe(runtime.reactDom), boot] }, nonce, options)
 }

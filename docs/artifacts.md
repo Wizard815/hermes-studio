@@ -1,8 +1,8 @@
 # Artifacts
 
 Things a Studio chat makes for you to look at and keep, named after Claude's
-artifacts: a phone widget, a dashboard, a website design, or any small React
-app. They live on **Sidebar → Artifacts**.
+artifacts: a document, a diagram, slides, a phone widget, a dashboard, a
+website design, or any small React app. They live on **Sidebar → Artifacts**.
 
 An artifact **type** is the template that helps the model make one:
 
@@ -19,6 +19,13 @@ An artifact **type** is the template that helps the model make one:
 | Dashboard | React | big numbers first, then SVG charts or tables, from `data` or a live house feed. |
 | Website design | React | a page someone could ship: header, hero, sections from the brief. |
 | React app | React | **the default**: any small interactive thing. |
+| Document | Markdown | a plan, guide, notes or report, with tables, checklists and diagrams (```` ```mermaid ```` blocks). |
+| Diagram | Mermaid | one network map, flowchart, sequence or timeline, with zoom. |
+| Slides | Markdown | one slide between two `---` lines. Step through with the buttons or the arrow keys. |
+
+Documents, diagrams and slides are text, never code: HTML in them shows as
+text, links open in a new tab, and pictures from the internet are not loaded.
+They have no data and no house feed.
 
 A super admin edits any type on the **Types** tab (rules, sample, starter,
 extra checks). Editing a built-in type keeps your copy; **Reset to Studio's**
@@ -40,6 +47,24 @@ Every chat type (Hermes, Ekko, coding agents) has `ekko_studio_use_artifacts`:
 5. `get` (`id`): its content, failed checks and whether the page's preview
    drew or the error it hit. `list`: this chat's (`{"all": true}` for all).
 
+### Studio asks first
+
+An artifact is something to look at; a quick answer belongs in the chat. So
+when a model wants to make one, Studio shows a card in the chat: **Make it** or
+**Just answer here**.
+
+- **No card when you asked for one.** Your own message has to say it: "make an
+  artifact", "turn this into an artifact". Studio reads your message in code, so
+  a model can't claim you asked. "Make slides" or "write a guide" still gets
+  the card.
+- **One card per message.** The answer holds until you write again.
+- On **Just answer here**, no answer in five minutes, or a closed card, nothing
+  is made and the model writes a normal answer. Words you type on the card go
+  to the model.
+- Changing an artifact you already have never asks.
+- Group chats, workflows and background agents have nobody at the card, so they
+  make one only when the message or the instructions they got say "artifact".
+
 The answer gives a link (`/artifacts?open=<id>`) to hand to the person.
 
 ## Checks
@@ -53,6 +78,11 @@ block the save: the tool answers "Not saved" with every reason in words.
   script tags, `dangerouslySetInnerHTML`, `window.parent`), at most 80 KB.
 - React should: reads `data`, `<img>` has alt, no lorem ipsum or TODO, no
   pictures or fonts from the internet.
+- Document, diagram, slides must: every Mermaid diagram parses, at most 80 KB,
+  not empty. Documents and slides must be Markdown, not React or HTML; slides
+  at most 60. A refusal says what to write instead.
+- Document should: starts with a title. Slides should: a heading on each, no
+  more than 90 words on one. All: no lorem ipsum.
 - Widget must: JSON with a layout the phone can draw.
 - Widget should: nothing dropped by the widget check, every `{{binding}}`
   starts with a known name and every feed it reads exists.
@@ -65,6 +95,11 @@ storage or API) and its own CSP (`default-src 'none'`, no `connect-src`).
 React 18's browser build is inlined, so the frame fetches nothing. The frame
 tells the page only whether it drew; the page stores that, so the chat reads
 draw errors with `get`. Phone / Tablet / Full width switch the frame's width.
+
+Documents, diagrams and slides are turned into HTML on the server (raw HTML
+off) and drawn in the same frame. Mermaid's code (3.5 MB) is loaded only when
+there is a diagram. Their links may open a new tab; React's may not. Diagrams
+stay on a light sheet in dark mode, since box colours are usually light.
 
 A widget is sketched as the settings page sketches it, with sample values:
 counters half way to their goal, and bindings the Data tab (or the type's
@@ -92,7 +127,7 @@ calls into a group. The panel has:
   a glance" (18% across, 120 px down)`). The chat then changes the artifact,
   which opens again with the new version. While Comment is on, clicks go to
   Studio, not to the artifact. Send waits while the chat is still answering.
-- **Code**: the source, in an editor. Change it and press **Save as a new
+- **Code** (**Edit text** for a document, diagram or slides): the source, in an editor. Change it and press **Save as a new
   version** (or Ctrl/Cmd+S). If a must check fails, nothing is saved and the
   reason shows under the code. Unsaved edits stay when you close the panel,
   until the page reloads. The chat can't undo your edits by accident: its next
@@ -101,6 +136,7 @@ calls into a group. The panel has:
   docs/widgets.md. Click a piece in the sketch, change its text, colour, size
   or tap action, move it with ↑ and ↓, and save a new version. Pieces can't be
   dragged: the phone draws rows and columns, so order is what moves them.
+- **Share**: a link for someone without a Studio login (below).
 - ↗ opens the Artifacts page, the list of everything your chats made. Its
   **Open the chat** button opens the chat with the artifact beside it.
 
@@ -108,7 +144,34 @@ The frame only reports where a click was and what was under it. An
 artifact's own code could fake that report, but nothing is sent until you
 write a note and press Send.
 
+## Links
+
+**Share** beside an artifact makes one link that opens it without signing in.
+
+- It opens that one artifact and nothing else: no chat, no other artifact, no
+  changes. Anyone who has the link can open it, so send it like a photo.
+- It shows a copy of the version you shared. Newer versions stay private until
+  you press **Show version N instead**; the address stays the same.
+- With a house feed, the link keeps a copy of the numbers from that moment. It
+  never reads the house live. If the feed is silent, nothing is shared.
+- It lasts 7, 30 or 365 days. **Stop sharing** ends it at once, and so does
+  removing the artifact or turning off your account.
+- Only the artifact's own person makes, sees or stops its link. Chats and
+  agents can't, not even with your key. Widgets have no link: the phone draws them.
+- The page is sandboxed: it has no address of its own in the browser, so its
+  code can't reach Studio's cookies, storage or API, also when you are signed in.
+
+`HERMES_WEB_UI_PUBLIC_URL` is the address in the link; without it, the address
+you use now. If a sign-in page (Authentik, Cloudflare Access) stands before
+Studio, let `/shared/artifacts/*` through or your family lands on that page.
+`STUDIO_ARTIFACT_SHARING=off` turns all links off, also the ones already made.
+
 ## What goes wrong
+
+- "This link doesn't work any more": it ended, was stopped, or sharing is off.
+  The page says the same for all of them. Share again for a new link.
+- "The diagram does not parse": usually brackets in a label without quotes.
+  Write `argos["Argos (:8081)"]`.
 
 - "Not saved: it fails a check it must pass": the reasons follow; fix and send
   the whole thing again.
@@ -124,8 +187,9 @@ write a note and press Send.
 ## Limits and storage
 
 200 artifacts a person, 20 versions each, 80 KB content, 20 KB data, 40
-types. Kept in `HERMES_WEB_UI_HOME/artifacts.json` (mode 600). Everyone sees
-only their own artifacts; only super admins change types.
+types. Kept in `HERMES_WEB_UI_HOME/artifacts.json` (mode 600). Links are
+kept there too, each beside the copy it shows. Everyone sees only their own
+artifacts; only super admins change types.
 
 ## API
 
@@ -133,6 +197,8 @@ only their own artifacts; only super admins change types.
 - `POST /api/studio/artifacts`, `GET|PUT|DELETE /api/studio/artifacts/:id`,
   `GET .../:id/preview`, `POST .../:id/seen`, `POST .../:id/revert`,
   `POST .../:id/phone` (super admin).
+- `POST|DELETE /api/studio/artifacts/:id/share` (`days`: 7, 30 or 365; not for agents).
+- `GET /shared/artifacts/:token`: the shared page, no login.
 - `PUT|DELETE /api/studio/artifacts/types/:type` (super admin).
 - `POST /api/studio/artifacts/tool/:action` with `sessionId`: the chats' tool.
 

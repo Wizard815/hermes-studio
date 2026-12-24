@@ -87,6 +87,17 @@ export class ClarificationRuns {
     })
   }
 
+  /**
+   * A question Studio itself asks in a chat's live turn, whichever agent runs it
+   * (docs/artifacts.md). The caller has already checked the chat is the agent's own.
+   */
+  async ask(sessionId: string, profile: string, resolve: Binding['resolve'], input: Record<string, unknown>, signal?: AbortSignal): Promise<Result> {
+    const contextId = `studio-ask-${randomUUID()}`
+    this.bindings.set(contextId, { sessionId, profile, resolve })
+    try { return await this.request(contextId, profile, input, signal) }
+    finally { this.bindings.delete(contextId) }
+  }
+
   respond(sessionId: string, clarifyId: string, response = ''): { handled: boolean; resolved: boolean } {
     const pending = this.pending.get(clarifyId)
     if (!pending) return { handled: false, resolved: false }
