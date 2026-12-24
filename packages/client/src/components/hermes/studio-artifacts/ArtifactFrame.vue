@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { PINS_MESSAGE, PREVIEW_MESSAGE, previewDocument, type PinClick, type PinDot, type PreviewRuntime } from '../../../../../shared/artifact-preview'
+import { hasDiagram, paperDocument } from '../../../../../shared/artifact-paper'
+import { isPaper } from '../../../../../shared/artifacts'
 import { sanitizeWidgetDraft, WIDGET_COLORS, type WidgetDraft } from '../../../../../shared/widgets'
 import { applyFilter, fillNumber, pieceAt, readPath, sketchNode, type CustomLayout, type LayoutNode, type RenderedNode } from '../../../../../shared/widget-layout'
 import WidgetLayoutPreview from '../settings/WidgetLayoutPreview.vue'
@@ -10,6 +12,7 @@ import type { ArtifactPreview } from '@/api/studio/artifacts'
 /**
  * One artifact drawn (docs/artifacts.md). React runs in a sealed frame:
  * sandbox="allow-scripts" without same-origin, its own CSP, React inline.
+ * Documents, diagrams and slides use the same frame; they hold text, no code.
  * A widget is drawn the way the settings page sketches it, never run.
  * In pin mode a click reports where it was and what was under it (pin);
  * with pickable, a click on a widget piece picks it for the hand editor.
@@ -20,20 +23,33 @@ const { t } = useI18n()
 
 const frame = ref<HTMLIFrameElement | null>(null)
 const runtime = ref<PreviewRuntime | null>(null)
+/** Mermaid's code, only for a page that holds a diagram; null until it is loaded. */
+const mermaid = ref<string | null>(null)
 const nonce = ref('')
 const status = ref<'drawing' | 'ok' | 'error'>('drawing')
 const error = ref('')
 
-onMounted(async () => {
-  runtime.value = (await import('./runtime')).runtime
-})
+const paper = computed(() => isPaper(props.preview.stack))
+const framed = computed(() => props.preview.stack === 'react' || paper.value)
+// Text may open its links in a new tab. Code gets scripts and nothing else.
+const sandbox = computed(() => paper.value ? 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : 'allow-scripts')
+
+watch(() => props.preview, async ({ stack, compiled }) => {
+  if (stack === 'react') runtime.value ??= (await import('./runtime')).runtime
+  else if (isPaper(stack) && hasDiagram(compiled)) mermaid.value ??= (await import('./runtime-mermaid')).default
+}, { immediate: true })
 
 const srcdoc = computed(() => {
-  if (props.preview.stack !== 'react' || !props.preview.compiled || !runtime.value) return ''
+  const { stack, compiled } = props.preview
+  if (isPaper(stack)) {
+    if (!compiled || (hasDiagram(compiled) && mermaid.value === null)) return ''
+    return paperDocument(stack, compiled, mermaid.value ?? '', nonce.value, { title: props.title })
+  }
+  if (stack !== 'react' || !props.preview.compiled || !runtime.value) return ''
   return previewDocument(props.preview.compiled, props.preview.data, runtime.value, nonce.value)
 })
 
-watch(() => [props.preview, runtime.value], () => {
+watch(() => [props.preview, runtime.value, mermaid.value], () => {
   nonce.value = Math.random().toString(36).slice(2)
   status.value = 'drawing'
   error.value = ''
@@ -49,11 +65,11 @@ function sendPins() {
 watch(() => [props.pinMode, props.pins], sendPins, { deep: true })
 
 function onMessage(event: MessageEvent) {
-  const message = event.data as { type?: string; kind?: string; nonce?: string; ok?: boolean; error?: string; x?: number; y?: number; target?: string }
+  const message = event.data as { type?: string; kind?: string; nonce?: string; ok?: boolean; error?: string; x?: number; y?: number; target?: string; slide?: number }
   if (!frame.value || event.source !== frame.value.contentWindow) return
   if (message?.type !== PREVIEW_MESSAGE || message.nonce !== nonce.value) return
   if (message.kind === 'pin') {
-    if (props.pinMode) emit('pin', { x: Number(message.x) || 0, y: Number(message.y) || 0, target: String(message.target || '').slice(0, 200) })
+    if (props.pinMode) emit('pin', { x: Number(message.x) || 0, y: Number(message.y) || 0, target: String(message.target || '').slice(0, 200), slide: Math.round(Number(message.slide)) || undefined })
     return
   }
   if (status.value !== 'drawing') return
@@ -124,13 +140,13 @@ const widgetStyle = computed(() => widget.value ? { '--widget-card': WIDGET_COLO
 
 <template>
   <div class="artifact-frame" data-testid="artifact-frame">
-    <template v-if="preview.stack === 'react'">
+    <template v-if="framed">
       <p v-if="!preview.compiled" class="artifact-frame__note" role="status">{{ t('artifacts.notDrawn') }}</p>
       <iframe
         v-else-if="srcdoc"
         ref="frame"
         class="artifact-frame__page"
-        sandbox="allow-scripts"
+        :sandbox="sandbox"
         referrerpolicy="no-referrer"
         :style="width ? { maxWidth: `${width}px` } : undefined"
         :srcdoc="srcdoc"

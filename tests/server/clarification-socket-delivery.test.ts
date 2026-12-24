@@ -125,6 +125,30 @@ describe('clarification and approval delivery', () => {
     expect(fixture.runtime.answer).toHaveBeenCalledExactlyOnceWith(execution.session_id, 'worker-question', approval ? 'deny' : 'B', approval)
   })
 
+  // Hermes, coding agents and Ekko each name their running turn in another field.
+  it.each([
+    ['hermes', { activeRunMarker: 'run' }], ['coding agent', { activeRunMarker: undefined, responseRun: { runMarker: 'run' } }],
+    ['ekko', { activeRunMarker: undefined, runId: 'run' }],
+  ] as const)("Studio's own question in a %s chat shows, and the person's answer comes back", async (_agent, turn) => {
+    const { sessionId, state, viewer, submitter } = await sessionSockets(h)
+    Object.assign(state, turn)
+    const shown = h.result(viewer, 'clarify.requested')
+    const answer = h.chat.askInChat(sessionId, 'Make this an artifact?', ['Make it', 'Just answer here'])
+    const card = await shown
+    expect(card).toMatchObject({ session_id: sessionId, question: 'Make this an artifact?', choices: ['Make it', 'Just answer here'] })
+    submitter.emit('clarify.respond', { session_id: sessionId, clarify_id: card.clarify_id, response: 'Make it' })
+    expect(await answer).toBe('Make it')
+  })
+
+  it("Studio's own question needs a running turn and a person at the chat", async () => {
+    const { sessionId, state } = await sessionSockets(h)
+    state.source = 'workflow'
+    expect(await h.chat.askInChat(sessionId, 'Make it?', ['Yes'])).toBeNull()
+    Object.assign(state, { source: 'cli', isWorking: false })
+    expect(await h.chat.askInChat(sessionId, 'Make it?', ['Yes'])).toBeNull()
+    expect(await h.chat.askInChat('no-such-chat', 'Make it?', ['Yes'])).toBeNull()
+  })
+
   it.each(['plugin', 'ekko', 'mcp'] as const)('delivers %s runtime confirmations to a submitting socket outside the broadcast rooms', async runtime => {
     const controller = new AbortController()
     onTestFinished(() => controller.abort())

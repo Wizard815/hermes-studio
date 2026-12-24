@@ -1,10 +1,11 @@
 import { transform } from 'sucrase'
 import {
-  ARTIFACT_LIMITS, checkInfo, mustChecks, parseJson,
+  ARTIFACT_LIMITS, checkInfo, isPaper, mustChecks, parseJson,
   type ArtifactType, type CheckResult,
 } from '../../../../../../shared/artifacts'
 import { BINDING_ROOTS, mendBindings, sanitizeCustom } from '../../../../../../shared/widget-layout'
 import { sanitizeWidgetDraft } from '../../../../../../shared/widgets'
+import { paperChecks } from './paper'
 
 /**
  * The checks an artifact's answer must pass (docs/artifacts.md). They are
@@ -15,7 +16,7 @@ import { sanitizeWidgetDraft } from '../../../../../../shared/widgets'
 
 export interface CheckOutcome {
   results: CheckResult[]
-  /** React: the compiled script the preview runs. Widget: the checked widget JSON. */
+  /** React: the compiled script the preview runs. Widget: the checked widget JSON. Document, diagram, slides: HTML. */
   compiled: string
   passed: boolean
 }
@@ -154,8 +155,9 @@ function widgetChecks(content: string, type: ArtifactType, extras: CheckExtras):
 }
 
 /** Runs the type's checks on an answer. The order is the must checks, then the type's own. */
-export function checkArtifact(content: string, type: ArtifactType, extras: CheckExtras = {}): CheckOutcome {
-  const outcome = type.stack === 'widget' ? widgetChecks(content, type, extras) : reactChecks(content, type)
+export async function checkArtifact(content: string, type: ArtifactType, extras: CheckExtras = {}): Promise<CheckOutcome> {
+  const outcome = isPaper(type.stack) ? await paperChecks(content, type)
+    : type.stack === 'widget' ? widgetChecks(content, type, extras) : reactChecks(content, type)
   const order = [...mustChecks(type.stack), ...type.checks]
   outcome.results.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
   return outcome

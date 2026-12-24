@@ -60,7 +60,7 @@ import { uiSkillsRoutes } from '../modules/studio/routes/ui-skills'
 import { watcherRoutes } from '../modules/studio/routes/watcher'
 import { approvalAlertPublicRoutes, approvalAlertRoutes } from '../modules/studio/routes/approval-alerts'
 import { widgetRoutes } from '../modules/studio/routes/widgets'
-import { artifactRoutes } from '../modules/studio/routes/artifacts'
+import { artifactPublicRoutes, artifactRoutes } from '../modules/studio/routes/artifacts'
 import { vscodeRoutes } from '../modules/studio/routes/vscode'
 import { screenRoutes } from '../modules/studio/routes/screen'
 import { modelApiRoutes } from '../modules/studio/routes/model-api'
@@ -149,6 +149,9 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(agentWorkPublicRoutes.routes())
   // A phone trades its one-use pairing code for its key (docs/approval-alerts.md).
   app.use(approvalAlertPublicRoutes.routes())
+
+  // An artifact's share link: the token in it opens that one artifact.
+  app.use(artifactPublicRoutes.routes())
 
   // herdr plugin routes carry their own token and loopback check.
   app.use(herdrPluginRoutes.routes())

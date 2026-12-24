@@ -3,6 +3,7 @@ import { commitSessionTasks, commitSessionTaskStatus, getSessionTasksState } fro
 import type { SessionTasksUpdate } from '../contracts/session-task'
 import { publishSessionTaskEvents } from './webhooks'
 export { listSessionTaskItems } from '../repositories/session-task-store'
+export { lastPersonMessage } from '../repositories/session-task-store'
 
 export class SessionTasksError extends Error {
   constructor(message: string, public readonly status = 400) { super(message) }

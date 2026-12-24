@@ -3,6 +3,8 @@ import { ArtifactsService, type ArtifactsDeps } from './service'
 export { ArtifactsService, TOOL_ACTIONS } from './service'
 export { ArtifactsFile, ArtifactsError } from './store'
 export { checkArtifact } from './checks'
+export { ArtifactAsk, asksForArtifact } from './ask'
+export { GONE_PAGE, sharedCsp, sharedPage } from './shared-page'
 
 /** Process-wide service; bootstrap/artifacts.ts sets it up. */
 let service: ArtifactsService | null = null
