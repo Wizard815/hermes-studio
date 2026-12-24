@@ -141,6 +141,39 @@ keeps ranker scores so the rules can be tuned for free, and
 `GMT_LIVE_EMBED_URL="<url>|<embedding model>"` adds the embedding step
 (`GMT_LIVE_SHORTLIST`, default 12).
 
+### Example asks (Tool2Vec)
+
+`/getmytools examples` has the picker model (else the chat's) write six
+example asks per house tool once, from the tool's own description. They are
+kept in `~/.studio-cli/getmytools/examples.json` with a hash of the tool, so
+only new or changed tools are written again. `/getmytools examples off` stops
+using them.
+
+With example asks the embedding step matches the ask against asks, not
+against the description: a tool's vector is the mean of its example asks'
+vectors (the Tool2Vec idea, arXiv 2409.02141). On the house test (Qwen3
+Embedding 0.6B, 214 asks; examples written by Qwen 4 35B for $0.02, never
+shown the test asks):
+
+| Embedding of | Top pick right | Right tool in top 3 | in top 12 |
+|---|---|---|---|
+| the description | 58-68% | 81-84% | 90-95% |
+| the example asks | 76-83% | 90-93% | 98% |
+
+Lite with an embedding model and no ranker model (`/getmytools embed NAME`,
+no `lite NAME`) is the embedding-only picker: one short embedding per ask,
+no ranker. Live on CPU (2026-12-23), with example asks:
+
+| Picker | dev | holdout | holdout2 | Time per ask |
+|---|---|---|---|---|
+| embedding only + example asks | 90% | 85% | 89% | one embedding (under a second once tool vectors are kept) |
+| 0.6B ranker + shortlist, descriptions | | 87% | 91% | 20-35 s |
+| 0.6B ranker + shortlist + example asks | | 89% | 89% | 20-35 s |
+
+The embedding-only picker ties the CPU ranker. Its weak spot: it can't say
+no, so asks no tool fits ("call my mom", "AMD stock price") get a close
+tool. Use the ranker if that matters more than speed.
+
 ### A ranker on a CPU
 
 Tested 2026-12-20 on a 4-core cloud box, llama.cpp CPU build, Q8_0 GGUFs,

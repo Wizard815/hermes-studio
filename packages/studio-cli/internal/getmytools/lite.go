@@ -426,10 +426,11 @@ func vecKey(doc string) string {
 // Vectors are tool vectors by tool text hash, made once per embedding model.
 // With a File they are read at first use and written when new tools appear.
 type Vectors struct {
-	File string
-	once sync.Once
-	mu   sync.Mutex
-	m    map[string][]float64
+	File  string
+	once  sync.Once
+	mu    sync.Mutex
+	build sync.Mutex // one embedding pass at a time: asks that arrive together wait, not repeat it
+	m     map[string][]float64
 }
 
 // toolVecs gives a unit vector per tool, embedding only the tools it hasn't seen.
@@ -450,35 +451,65 @@ func (p *Picker) toolVecs(ctx context.Context, all []Tool) ([][]float64, error) 
 			}
 		}
 	})
+	v.build.Lock()
+	defer v.build.Unlock()
 	keys := make([]string, len(all))
 	var missing []int
 	v.mu.Lock()
 	for i, t := range all {
-		keys[i] = vecKey(RankDoc(t))
+		keys[i] = vecKey(vecText(t))
 		if _, ok := v.m[keys[i]]; !ok {
 			missing = append(missing, i)
 		}
 	}
 	v.mu.Unlock()
-	for i := 0; i < len(missing); i += 64 {
-		part := missing[i:min(i+64, len(missing))]
+	// A tool with examples is the mean of its examples' vectors, each put as
+	// an ask; without, its description's vector.
+	type piece struct {
+		tool int
+		text string
+	}
+	var pieces []piece
+	for _, k := range missing {
+		if ex := all[k].Examples; len(ex) > 0 {
+			for _, e := range ex {
+				pieces = append(pieces, piece{k, EmbedQuery(e)})
+			}
+		} else {
+			pieces = append(pieces, piece{k, RankDoc(all[k])})
+		}
+	}
+	sums := map[int][]float64{}
+	for i := 0; i < len(pieces); i += 64 {
+		part := pieces[i:min(i+64, len(pieces))]
 		texts := make([]string, len(part))
-		for j, k := range part {
-			texts[j] = RankDoc(all[k])
+		for j, pc := range part {
+			texts[j] = pc.text
 		}
 		vs, err := p.Embed(ctx, texts)
 		if err != nil {
 			return nil, err
 		}
 		if len(vs) != len(part) {
-			return nil, fmt.Errorf("the embedding model gave %d vectors for %d tools", len(vs), len(part))
+			return nil, fmt.Errorf("the embedding model gave %d vectors for %d texts", len(vs), len(part))
 		}
-		v.mu.Lock()
-		for j, k := range part {
-			v.m[keys[k]] = unit(vs[j])
+		for j, pc := range part {
+			u := unit(vs[j])
+			if sums[pc.tool] == nil {
+				sums[pc.tool] = make([]float64, len(u))
+			}
+			for d := range u {
+				if d < len(sums[pc.tool]) {
+					sums[pc.tool][d] += u[d]
+				}
+			}
 		}
-		v.mu.Unlock()
 	}
+	v.mu.Lock()
+	for k, sum := range sums {
+		v.m[keys[k]] = unit(sum)
+	}
+	v.mu.Unlock()
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if len(missing) > 0 && v.File != "" {
@@ -498,6 +529,54 @@ func (p *Picker) toolVecs(ctx context.Context, all []Tool) ([][]float64, error) 
 		}
 	}
 	return out, nil
+}
+
+// vecText is what a tool's vector is made from (its key on disk).
+func vecText(t Tool) string {
+	if len(t.Examples) == 0 {
+		return RankDoc(t)
+	}
+	return RankDoc(t) + "\x00examples\x00" + strings.Join(t.Examples, "\x00")
+}
+
+// chooseEmbed is Lite with no ranker: the embedding's closeness is the score
+// (best with Examples), and the same rules make the move. ok false = the
+// embedding model failed.
+func (p *Picker) chooseEmbed(ctx context.Context, want string, all []Tool, ranked []scored, max int) (Pick, bool) {
+	vecs, err := p.toolVecs(ctx, all)
+	if err != nil {
+		return Pick{}, false
+	}
+	qv, err := p.Embed(ctx, []string{EmbedQuery(want)})
+	if err != nil || len(qv) != 1 {
+		return Pick{}, false
+	}
+	q := unit(qv[0])
+	scores := make([]float64, len(all))
+	for i := range all {
+		for j, x := range vecs[i] {
+			if j < len(q) {
+				scores[i] += x * q[j]
+			}
+		}
+	}
+	mem := map[string]float64{}
+	for _, s := range ranked {
+		mem[s.name] = s.mem
+	}
+	// Closeness spreads differently from a ranker's log-odds: a lower bar, and
+	// close means 0.8 of the lead (tuned on 214 house asks with example asks:
+	// 88% right, 2.1 tools per ask).
+	rules := p.Rules
+	if rules.Stand <= 0 {
+		rules.Stand = 2
+	}
+	if rules.Close <= 0 {
+		rules.Close = 0.8
+	}
+	pick := liteMove(want, all, scores, nil, true, rules, mem, max)
+	pick.By = "embedding"
+	return pick, true
 }
 
 func unit(v []float64) []float64 {

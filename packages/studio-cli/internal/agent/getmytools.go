@@ -126,6 +126,7 @@ func (a *Agent) shelf() ([]getmytools.Tool, map[string]*tools.Tool) {
 			byName[tt.Def.Name] = tt
 		}
 	}
+	a.gmtAttachExamples(all)
 	return getmytools.Tag(all, a.gmtTagRules()), byName
 }
 
@@ -179,9 +180,12 @@ func (a *Agent) gmtPicker() *getmytools.Picker {
 				return a.rerank(ctx, model, query, docs)
 			}
 		}
-		pk := &getmytools.Picker{Mem: a.gmtMemory(), Max: a.Cfg.GetMyToolsMax(), About: about, Rank: rank(g.RankerModel),
+		pk := &getmytools.Picker{Mem: a.gmtMemory(), Max: a.Cfg.GetMyToolsMax(), About: about,
 			Rules: getmytools.LiteRules{Stand: g.RankerStand, Close: g.RankerClose, Clear: g.RankerClear, Fit: g.RankerMin}}
-		if g.RankerCheck != "" {
+		if g.RankerModel != "" { // no ranker model: the embedding alone picks
+			pk.Rank = rank(g.RankerModel)
+		}
+		if g.RankerCheck != "" && pk.Rank != nil {
 			pk.Check = rank(g.RankerCheck)
 		}
 		if g.EmbedModel != "" {

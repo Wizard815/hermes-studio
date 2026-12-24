@@ -537,6 +537,8 @@ type GetMyTools struct {
 	// "faith__home_*") -> comma-separated tags. They join the code-made ones
 	// (reads/does and topics) for get_tool's tag filter, groups and the ranker.
 	Tags map[string]string `json:"tags,omitempty"`
+	// NoExamples: true = the example asks (/getmytools examples) are not used.
+	NoExamples bool `json:"no_examples,omitempty"`
 	// NoMemory: true = it learns nothing across chats.
 	NoMemory bool `json:"no_memory,omitempty"`
 	// Local: true = set here (/getmytools or /settings). False with a linked
@@ -557,7 +559,8 @@ func (c *Config) GetMyToolsOn() bool {
 
 // GetMyToolsLite says the picker is a ranker (lite mode) with a ranker model set.
 func (c *Config) GetMyToolsLite() bool {
-	return strings.EqualFold(c.GetMyTools.Mode, "lite") && strings.TrimSpace(c.GetMyTools.RankerModel) != ""
+	// Lite needs a ranker or an embedding model (embedding only: no ranker, best with example asks).
+	return strings.EqualFold(c.GetMyTools.Mode, "lite") && (strings.TrimSpace(c.GetMyTools.RankerModel) != "" || strings.TrimSpace(c.GetMyTools.EmbedModel) != "")
 }
 
 // GetMyToolsMax is tools per ask, 1-5.
