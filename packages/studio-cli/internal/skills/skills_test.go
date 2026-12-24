@@ -376,3 +376,19 @@ func TestSkills_RealPacks(t *testing.T) {
 		t.Log("\n" + b)
 	}
 }
+
+func TestSkills_AllowedToolsAreRead(t *testing.T) {
+	for _, src := range []string{
+		"---\nname: a\ndescription: d\nallowed-tools: Bash(git:*), mcp__unraid__container_*, Read\n---\n",
+		"---\nname: a\ndescription: d\nallowed-tools:\n  - Bash(git:*)\n  - mcp__unraid__container_*\n  - Read\n---\n",
+		"---\nname: a\ndescription: d\nallowed-tools: [Bash, \"mcp__unraid__container_*\", Read]\n---\n",
+	} {
+		s, err := Parse([]byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Join(s.Tools, " ") != "Bash mcp__unraid__container_* Read" {
+			t.Fatalf("%q -> %q", src, s.Tools)
+		}
+	}
+}

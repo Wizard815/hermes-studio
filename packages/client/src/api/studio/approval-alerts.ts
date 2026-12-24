@@ -56,4 +56,10 @@ export function studioOwnAlerts(): StudioOwnAlertsBridge | null {
   return bridge && typeof bridge.pair === 'function' ? bridge : null
 }
 
+/** Opens Studio Own's debugging switch (docs/debug-switch.md); null outside the app and in older ones. */
+export function studioOwnDebugSwitch(): (() => void) | null {
+  const open = (window as unknown as { StudioOwn?: { openDebugSwitch?: () => void } }).StudioOwn?.openDebugSwitch
+  return typeof open === 'function' ? open : null
+}
+
 export const STUDIO_OWN_ALERTS_EVENT = 'studio-own:alerts'

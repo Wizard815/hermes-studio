@@ -1,0 +1,6 @@
+<resources>
+    <color name="debug_on_bg">#9A3412</color>
+    <color name="debug_on_ink">#FFFFFF</color>
+    <color name="debug_off_bg">#F4F1EC</color>
+    <color name="debug_off_ink">#292524</color>
+</resources>

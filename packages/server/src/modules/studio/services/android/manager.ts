@@ -9,6 +9,7 @@ import {
 import { parseAvds, parseDevices, parseScreenSize, type AndroidAvd, type AndroidDevice } from './devices'
 import { detectBlueStacks, tcpOpen, type BlueStacksInstance } from './bluestacks'
 import { FrameHub } from './frames'
+import { VideoHub } from './video'
 import { gestureArgs, orientedSize, type AndroidGesture, type ScreenSize } from './input'
 
 export interface AndroidSettings extends AndroidToolPaths {
@@ -112,6 +113,7 @@ export class AndroidDeviceManager {
   private avdNames = new Map<string, string | null>()
   private detect: () => Promise<BlueStacksInstance[]> = () => detectBlueStacks()
   readonly frames: FrameHub
+  readonly video: VideoHub
 
   constructor(compress: Compressor = compressWithSharp, detect?: () => Promise<BlueStacksInstance[]>) {
     if (detect) this.detect = detect
@@ -120,6 +122,12 @@ export class AndroidDeviceManager {
       compress,
       streamWidth: () => this.settings.streamWidth,
       localEmulators: () => !this.settings.adbServer,
+      log: message => this.logger(message),
+    })
+    this.video = new VideoHub({
+      adb: (args, timeoutMs) => this.adb(args, timeoutMs),
+      adbBinary: () => this.adbBinary(),
+      available: () => !this.settings.adbServer,
       log: message => this.logger(message),
     })
   }
@@ -146,6 +154,7 @@ export class AndroidDeviceManager {
       this.sizes.clear()
       this.lastReconnect = 0
       this.frames.close('The adb server changed')
+      this.video.close('The adb server changed')
     }
     this.settings = next
     if (this.settingsFile) {
@@ -367,7 +376,7 @@ export class AndroidDeviceManager {
     try { assertSerial(serial) } catch (error) { return Promise.reject(error) }
     const previous = this.queues.get(serial) ?? Promise.resolve()
     const next = previous.catch(() => undefined).then(async () => {
-      const frame = this.frames.lastFrame(serial)
+      const frame = this.video.size(serial) ?? this.frames.lastFrame(serial)
       const size = orientedSize(await this.naturalSize(serial), frame)
       const args = gestureArgs(gesture, size)
       if (!args) throw httpError(400, 'Invalid gesture')
@@ -380,6 +389,7 @@ export class AndroidDeviceManager {
 
   shutdown() {
     this.frames.close()
+    this.video.close()
   }
 }
 

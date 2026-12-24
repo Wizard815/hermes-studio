@@ -236,6 +236,12 @@ const router = createRouter({
       component: () => import('@/views/hermes/BoardsView.vue'),
     },
     {
+      // What chats made (widgets, dashboards, website designs, React apps) and their types (docs/artifacts.md).
+      path: '/artifacts',
+      name: 'artifacts',
+      component: () => import('@/views/hermes/ArtifactsView.vue'),
+    },
+    {
       // Throwaway app containers and one agent test against them (docs/test-lab.md).
       path: '/test-lab',
       name: 'testLab',

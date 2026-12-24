@@ -69,6 +69,8 @@ type StudioLink struct {
 	// Studio's for names that are missing here or don't answer. "first":
 	// Studio's first, own as the backup. "only": Studio's and no own servers.
 	MCP string `json:"mcp,omitempty"`
+	// Profile: the Studio profile whose settings this machine follows (getmytools); "" = the account's active one.
+	Profile string `json:"profile,omitempty"`
 }
 
 // Token reads the Studio token from the environment.
@@ -239,6 +241,12 @@ type Config struct {
 	// (title, accent, prompt, warn, dim) with "#rrggbb" or a 0-255 colour number.
 	// Coordinator: false turns off the chats tool and `studio-cli coordinator`: chats on this PC then can't read or ask each other.
 	Coordinator *bool `json:"coordinator,omitempty"`
+	// GetMyTools: when on, the MCP servers' tools sit behind a tool picker
+	// (get_tool, use_tool, put_back) and the model holds only the basic tools.
+	// /getmytools turns it on or off; STUDIO_CLI_GETMYTOOLS=on|off wins.
+	GetMyTools GetMyTools `json:"getmytools,omitempty"`
+	// Keys: false turns off the key vault for agents (the keys tool and bash's keys); `studio-cli key` still works.
+	Keys *bool `json:"keys,omitempty"`
 	// Effort is sent to the model server as reasoning_effort: minimal, low, medium, high, xhigh or max. Empty sends nothing.
 	Effort string `json:"effort,omitempty"`
 	// Thinking: how much of the model's thinking the screen shows: off, lite (one line, default) or full.
@@ -501,6 +509,66 @@ func (c *Config) CoordinatorOn() bool {
 	return c.Coordinator == nil || *c.Coordinator
 }
 
+// GetMyTools is the built-in tool picker (docs/studio-cli.md, "getmytools").
+type GetMyTools struct {
+	On    bool   `json:"on,omitempty"`
+	Model string `json:"model,omitempty"` // the decision model; empty = the chat's model
+	Max   int    `json:"max,omitempty"`   // tools per ask, 1-5 (default 3)
+	// Mode: "full" (default: a chat model reads the whole toolbox and picks) or
+	// "lite" (a ranker model scores every tool and code picks; no chat model).
+	Mode string `json:"mode,omitempty"`
+	// Ranker for lite: a /v1/rerank endpoint (llama-server --rerank, Argos, OpenRouter) and its model.
+	// URL empty = the chat's model server; KeyEnv empty = the chat server's key.
+	RankerURL    string  `json:"ranker_url,omitempty"`
+	RankerModel  string  `json:"ranker_model,omitempty"`
+	RankerKeyEnv string  `json:"ranker_key_env,omitempty"`
+	RankerCheck  string  `json:"ranker_check,omitempty"` // a second ranker model that must agree on a single pick
+	RankerStand  float64 `json:"ranker_stand,omitempty"` // the best must stand this many spreads above the rest (default 4)
+	RankerClose  float64 `json:"ranker_close,omitempty"` // share of the best's lead that counts as close (default 0.6)
+	RankerClear  float64 `json:"ranker_clear,omitempty"` // runner-up under this share: the best goes alone (default 0.4)
+	RankerMin    float64 `json:"ranker_min,omitempty"`   // optional floor on the raw best score (default off)
+	// EmbedModel (lite): a /v1/embeddings model that narrows the toolbox to
+	// Shortlist tools by meaning first; tool vectors are kept on disk, so the
+	// ranker scores ~12 tools per ask instead of all of them (fast on a CPU).
+	EmbedModel string `json:"embed_model,omitempty"`
+	EmbedURL   string `json:"embed_url,omitempty"` // empty = the ranker's address
+	Shortlist  int    `json:"shortlist,omitempty"` // tools after the embedding step (default 12)
+	// Tags are the person's own tags: a tool name glob ("mcp__unraid__container_*",
+	// "faith__home_*") -> comma-separated tags. They join the code-made ones
+	// (reads/does and topics) for get_tool's tag filter, groups and the ranker.
+	Tags map[string]string `json:"tags,omitempty"`
+	// NoMemory: true = it learns nothing across chats.
+	NoMemory bool `json:"no_memory,omitempty"`
+	// Local: true = set here (/getmytools or /settings). False with a linked
+	// Studio = on, model and max follow that Studio's Settings → Tools card.
+	Local bool `json:"local,omitempty"`
+}
+
+// GetMyToolsOn says if the picker is on: STUDIO_CLI_GETMYTOOLS, else the saved switch.
+func (c *Config) GetMyToolsOn() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("STUDIO_CLI_GETMYTOOLS"))) {
+	case "0", "off", "false", "no":
+		return false
+	case "1", "on", "true", "yes":
+		return true
+	}
+	return c.GetMyTools.On
+}
+
+// GetMyToolsLite says the picker is a ranker (lite mode) with a ranker model set.
+func (c *Config) GetMyToolsLite() bool {
+	return strings.EqualFold(c.GetMyTools.Mode, "lite") && strings.TrimSpace(c.GetMyTools.RankerModel) != ""
+}
+
+// GetMyToolsMax is tools per ask, 1-5.
+func (c *Config) GetMyToolsMax() int {
+	n := c.GetMyTools.Max
+	if n <= 0 {
+		return 3
+	}
+	return min(n, 5)
+}
+
 // Efforts are the thinking levels a model server may take as reasoning_effort.
 var Efforts = []string{"minimal", "low", "medium", "high", "xhigh", "max"}
 
@@ -597,4 +665,14 @@ func (c *Config) MarkdownOn() bool {
 		return v != "off" && v != "0" && v != "false"
 	}
 	return c.Markdown == nil || *c.Markdown
+}
+
+// KeysOn reports whether agents may use the key vault (docs/agent-keys.md).
+// On unless the config says false or STUDIO_CLI_KEYS is off.
+func (c *Config) KeysOn() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv("STUDIO_CLI_KEYS"))) {
+	case "off", "false", "0", "no":
+		return false
+	}
+	return c.Keys == nil || *c.Keys
 }
