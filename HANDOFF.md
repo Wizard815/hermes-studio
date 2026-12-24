@@ -6,25 +6,28 @@ Wizard's fork of Ekko Studio: chats, projects, sandboxes, widgets and artifacts 
 
 ## Read first
 - `AGENTS.md`, then `docs/projects.md`, `docs/lite-coordinators.md`, `docs/widgets.md`, `docs/studio-cli.md`, `docs/getmytools.md`.
-- Handoff share: every `threads/studio-*.md` and `memory/studio.md`, `memory/studio-cli.md`.
+- Handoff share: `threads/studio-setup.md` first (how it runs, update, roll back), then the other `threads/studio-*.md` and `memory/studio.md`, `memory/studio-cli.md`.
 
 ## Where things stand
-- `main` is ahead of the running copy when this was written. PRs 31 (Lite brief), 32 (artifacts), 33 (getmytools examples) and 34 were merged after the last known build.
-- PR 35: accounts, groups and permissions. Open, not deployed. A limited account's sandbox has never been tried live.
+- The main copy was rebuilt from `main` on the afternoon of 2026-12-24. It has PRs up to 35: living brief, artifacts, getmytools examples, plugin tools retry, and accounts and permissions.
+- Since PR 35, Orb's limited account can't start or list Orb work, or use Orb's boards and approvals. Those routes have no rule in `packages/server/src/modules/studio/services/access/policy.ts`, so only super admins may call them.
+- A real chat in a sandbox from a limited account has never been tried.
 - PR tracking for threads is only a proposal; Wizard hasn't approved it.
 - GitHub Actions has run nothing here since 2026-12-20, so run tests yourself.
 
 ## Next steps
-- Rebuild the main copy from `main` (`scripts/build-unraid-image.sh`) when Wizard says so, and keep the old image.
-- Review and test PR 35: make a limited account with a new empty profile (never a clone, a clone copies its keys), sandbox on, and check it can't reach anything else.
+- Give Orb's work routes a rule in `policy.ts`, with a test. Don't make Orb a super admin as a shortcut.
+- Set `AUTH_JWT_SECRET` on the main copy when Wizard agrees. Everyone has to sign in again afterwards.
+- Try one sandboxed chat from a limited account (a new empty profile, never a clone: a clone copies its keys).
+- Pick an everyday model for both profiles once the graphics cards are safe to use.
 - Try the Android page's live screen on a real tablet.
-- Optional: one Full coordinator call when a project brief is stale.
 
 ## Build and check
-- `npm ci`, `npm test`, `npm run harness:check`. `person-task-wait` can fail in a full run and pass alone.
+- Node 23 or newer: `npm ci --ignore-scripts`, `npm run harness:check && npm run build`, `npx vitest run --maxWorkers=5`. `person-task-wait` can fail in a full run and pass alone.
 - Studio-cli: `cd packages/studio-cli && go test ./...`.
 
 ## Don't
+- Use a branch and a pull request for code; Wizard decides on merges.
 - Don't squash upstream merges. Merge them with a merge commit.
 - Don't move the main Studio off its present machine.
 - Don't let the desktop app update from upstream's servers.
