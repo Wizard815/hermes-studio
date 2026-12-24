@@ -78,6 +78,6 @@ export class ArtifactAsk {
     if (answer === MAKE_IT || /^(?:yes|yep|yeah|ok|okay|sure|make it)[.!]?$/i.test(answer.trim())) return { ok: true }
     if (!answer.trim()) return NO_ANSWER
     if (answer === JUST_ANSWER || /^no\b/i.test(answer.trim())) return NO
-    return { ok: false, reply: true, message: `Not made yet: your person typed an answer of their own: "${answer.trim().slice(0, 500)}". Do what it says. If they still want an artifact, change it to match and call this again; if not, answer in the chat.` }
+    return { ok: false, reply: true, message: `Not made yet: your person typed an answer of their own: "${answer.trim().slice(0, 500)}". Do what it says; it replaces what you were about to make. If they still want an artifact, write it again to match and call create. Another kind (slides, document, diagram, dashboard) means another type, so set type to the one they named. If they don't want one, answer in the chat.` }
   }
 }
