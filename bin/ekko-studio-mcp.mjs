@@ -2371,7 +2371,10 @@ function annotationsFor(name) {
 }
 const SUPPORTED_PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']
 
-const pluginTools = createPluginTools(request, process.env.HERMES_MCP_SERVER_NAME || 'ekko-studio-plugins')
+const pluginTools = createPluginTools(request, process.env.HERMES_MCP_SERVER_NAME || 'ekko-studio-plugins', {
+  // The plugins appeared after a failed first list (no run token yet): ask the client to list again.
+  onChange: () => process.stdout.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' })}\n`),
+})
 async function visibleTools() {
   if (ACTIVE_TOOLSET === 'plugins') return pluginTools.list()
   const categoryToolset = categoryToolsetDefinition(ACTIVE_TOOLSET)
@@ -3042,7 +3045,7 @@ async function handle(message) {
           result: {
             // Answer with the client's version when supported, else our newest (the spec's negotiation).
             protocolVersion: SUPPORTED_PROTOCOL_VERSIONS.includes(message.params?.protocolVersion) ? message.params.protocolVersion : SUPPORTED_PROTOCOL_VERSIONS[0],
-            capabilities: { tools: {} },
+            capabilities: { tools: ACTIVE_TOOLSET === 'plugins' ? { listChanged: true } : {} },
             serverInfo: { name: SERVER_NAME, version: VERSION, toolset: ACTIVE_TOOLSET },
             instructions: serverInstructions(),
           },
@@ -3082,6 +3085,7 @@ const rl = createInterface({ input: process.stdin, crlfDelay: Infinity })
 // stdin EOF = parent transport is gone. Abort pending interactions, then exit: without the
 // exit this server process outlives its parent (leaking one node process per MCP reconnect).
 rl.on('close', () => {
+  pluginTools.stop()
   for (const pending of pendingInteractions.values()) pending.abort()
   setTimeout(() => process.exit(0), 250).unref()
 })

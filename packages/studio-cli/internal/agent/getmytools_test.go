@@ -13,6 +13,7 @@ import (
 
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/config"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/fakes"
+	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/getmytools"
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/llm"
 )
 
@@ -376,5 +377,72 @@ func TestAgent_GetMyToolsNarrowsByAppAndTagAndPutsBackAnApp(t *testing.T) {
 	}
 	if !strings.Contains(back, "mcp__radio__post") || !strings.Contains(back, "mcp__radio__read") || len(a.GetMyToolsHeld()) != 0 {
 		t.Fatalf("put_back app radio: %q, held %v", back, a.GetMyToolsHeld())
+	}
+}
+
+func TestAgent_GetMyToolsWritesExampleAsksOnceAndPicksByThem(t *testing.T) {
+	model := fakes.NewModel()
+	defer model.Close()
+	writes := 0
+	model.Pick = func(req map[string]any) *fakes.Reply {
+		msgs := req["messages"].([]any)
+		if c, _ := msgs[0].(map[string]any)["content"].(string); strings.Contains(c, "write 6 different short requests") {
+			writes++
+			return &fakes.Reply{Text: `Sure: {"post": ["tell the office the backup is done", "drop a note in the kitchen room"], "read": ["what's new in the office room"]}`}
+		}
+		return &fakes.Reply{Text: "ok"}
+	}
+	var embedded []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Input []string `json:"input"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		embedded = append(embedded, body.Input...)
+		var data []map[string]any
+		for i, s := range body.Input {
+			v := []float64{0.1, 0.1, 1}
+			if strings.Contains(s, "backup is done") || strings.Contains(s, "kitchen room") {
+				v = []float64{1, 0, 0}
+			}
+			data = append(data, map[string]any{"index": i, "embedding": v})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	}))
+	defer srv.Close()
+	a, _ := gmtSetup(t, model)
+	n, err := a.GetMyToolsExamples(context.Background(), nil)
+	if err != nil || n != 2 || writes != 1 {
+		t.Fatalf("examples: n=%d writes=%d err=%v", n, writes, err)
+	}
+	if n, _ := a.GetMyToolsExamples(context.Background(), nil); n != 0 || writes != 2 {
+		// the fillers got none, so they are asked again; post and read are kept
+		if n != 0 {
+			t.Fatalf("kept examples were written again: %d", n)
+		}
+	}
+	var post getmytools.Tool
+	for _, tl := range a.GetMyToolsShelf() {
+		if tl.Orig == "post" {
+			post = tl
+		}
+	}
+	if len(post.Examples) != 2 {
+		t.Fatalf("shelf examples: %+v", post)
+	}
+	// Embedding only (no ranker model): the ask matches post's example asks.
+	g := &a.Cfg.GetMyTools
+	g.Mode, g.EmbedModel, g.EmbedURL = "lite", "embed/small", srv.URL
+	all, _ := a.shelf()
+	pick := a.gmtPicker().Choose(context.Background(), "tell everyone the backup is done", all, nil, 3)
+	if len(pick.Tools) != 1 || pick.Tools[0] != "mcp__radio__post" || pick.By != "embedding" {
+		t.Fatalf("pick: %+v", pick)
+	}
+	found := false
+	for _, s := range embedded {
+		found = found || strings.Contains(s, "Query: drop a note in the kitchen room")
+	}
+	if !found {
+		t.Fatalf("example asks should be embedded as asks: %v", embedded)
 	}
 }

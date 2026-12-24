@@ -11,8 +11,26 @@ export function pluginToolName(pluginId, toolName) {
   return `${plugin.slice(0, 22)}__${tool.slice(0, 22)}__${suffix}`
 }
 
-/** Managed MCP exposes global plugin tools; each call keeps its authenticated run context. */
-export function createPluginTools(request, serverName = 'ekko-studio-plugins') {
+/**
+ * Managed MCP exposes global plugin tools; each call keeps its authenticated run context.
+ * A list can fail before Studio has written this profile's run token (Hermes often
+ * starts its MCP servers before the first chat, and the token lasts an hour). Then
+ * `retry` checks again every `everyMs` and calls `onChange` once the plugins show up,
+ * so the server can send tools/list_changed instead of leaving the chat with none.
+ */
+export function createPluginTools(request, serverName = 'ekko-studio-plugins', { onChange, everyMs = 15_000 } = {}) {
+  let retryTimer = null
+  function retry() {
+    if (!onChange || retryTimer) return
+    retryTimer = setInterval(async () => {
+      try {
+        const found = await catalog(AbortSignal.timeout(5000))
+        clearInterval(retryTimer); retryTimer = null
+        if (found.length) onChange()
+      } catch { /* still no access: keep checking */ }
+    }, everyMs)
+    retryTimer.unref?.()
+  }
   async function catalog(signal) {
     const snapshot = await request('/api/studio/plugins', { signal })
     return (snapshot.plugins || []).filter(plugin => plugin.status === 'active'
@@ -27,9 +45,10 @@ export function createPluginTools(request, serverName = 'ekko-studio-plugins') {
     })))
   }
   return {
+    stop() { if (retryTimer) clearInterval(retryTimer); retryTimer = null },
     async list() {
       try { return (await catalog(AbortSignal.timeout(5000))).map(item => item.definition) }
-      catch (error) { process.stderr.write(`Studio plugin discovery: ${error.message}\n`); return [] }
+      catch (error) { process.stderr.write(`Studio plugin discovery: ${error.message}\n`); retry(); return [] }
     },
     async call(name, input, signal) {
       const entry = (await catalog(signal)).find(item => item.definition.name === name)
