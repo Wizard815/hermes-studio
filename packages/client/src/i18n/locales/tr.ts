@@ -751,6 +751,7 @@ export default {
         plugins: 'Studio eklentileri',
         ekko: 'Ekko ajanı',
         coding: 'Kodlama ajanları',
+        work: 'Ajan işleri ve Pondering Orb',
         unsandboxed: 'Sandbox\'sız ajanlar',
       },
       workspace: {
@@ -773,6 +774,7 @@ export default {
         plugins: 'Eklentiler sunucuda Studio\'nun kendi erişimiyle çalışır.',
         ekko: 'Komutları sandbox\'ta değil, sunucuda çalıştırır.',
         coding: 'Komutları sandbox\'ta değil, sunucuda çalıştırır.',
+        work: 'Herkesin ajanlarının onay isteklerini görür ve yanıtlar. Pondering Orb\'un kendi hesabı içindir.',
         unsandboxed: 'Komutlar doğrudan sunucuda çalışır. Tam erişim vermekle aynıdır.',
       },
       workspace: {

@@ -126,6 +126,13 @@ const RULES: Rule[] = [
   [ANY, '/api/studio/group-chat/rooms/:id/agent-connectors/**', 'admin'],
   [ANY, '/api/studio/group-chat/remote-workspace/**', 'admin'],
   [ANY, '/api/studio/group-chat/**', 'agents.group_chat'],
+  // Pondering Orb's own account: send work, follow it, and answer approvals. The rest of Orb and
+  // Agent work (Studio's key for Orb, settings, the digest, reporting or removing work) stays closed.
+  ['GET POST', '/api/studio/orb/work', 'agents.work'],
+  [R, '/api/studio/agent-work', 'agents.work'],
+  [R, '/api/studio/agent-work/summary', 'agents.work'],
+  ['POST', '/api/studio/agent-work/:id/approve', 'agents.work'],
+  ['POST', '/api/studio/agent-work/:id/reject', 'agents.work'],
   // Studio plugins: the page needs their list and scripts; running one is a permission.
   ...['page-bundle', 'invoke', 'api', 'storage', 'browser']
     .map((call): Rule => ['POST', `/api/studio/plugins/:id/${call}`, 'agents.plugins']),

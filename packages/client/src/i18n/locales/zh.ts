@@ -687,6 +687,7 @@ export default {
         plugins: 'Studio 插件',
         ekko: 'Ekko 智能体',
         coding: '编程智能体',
+        work: '智能体工作与 Pondering Orb',
         unsandboxed: '不使用沙箱的智能体',
       },
       workspace: {
@@ -709,6 +710,7 @@ export default {
         plugins: '插件在服务器上以 Studio 自身的权限运行。',
         ekko: '在服务器上运行命令，而不是在沙箱中。',
         coding: '在服务器上运行命令，而不是在沙箱中。',
+        work: '可查看并处理所有人的智能体审批。供 Pondering Orb 自己的账户使用。',
         unsandboxed: '命令直接在服务器上运行，等同于授予完全访问权限。',
       },
       workspace: {

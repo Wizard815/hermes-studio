@@ -8,7 +8,7 @@ export interface PermissionDefinition {
   category: 'chat' | 'agents' | 'workspace' | 'settings'
   /** Allowed until an administrator says otherwise. */
   default: boolean
-  /** Reaches past the sandbox: the machine Studio runs on, its network, or other people's keys. */
+  /** Reaches past the sandbox: the machine Studio runs on, its network, or other people's keys and agents. */
   risk?: true
 }
 
@@ -25,6 +25,7 @@ export const PERMISSIONS = [
   { key: 'agents.jobs', category: 'agents', default: false },
   { key: 'agents.workflows', category: 'agents', default: false },
   { key: 'agents.kanban', category: 'agents', default: false },
+  { key: 'agents.work', category: 'agents', default: false, risk: true },
   { key: 'agents.browser', category: 'agents', default: false, risk: true },
   { key: 'agents.plugins', category: 'agents', default: false, risk: true },
   { key: 'agents.ekko', category: 'agents', default: false, risk: true },

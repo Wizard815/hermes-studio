@@ -57,6 +57,8 @@ services:
       - PATH=/home/agent/.hermes-web-ui/coding-agent/npm/bin:/opt/hermes/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
       - HERMES_ALLOW_ROOT_GATEWAY=1
       - STUDIO_SANDBOX_DOCKER_HOST=unix:///run/sandbox-docker/docker.sock
+      # Signs logins (docs/accounts.md). Unset: the .token file in the data folder does.
+      - AUTH_JWT_SECRET=${AUTH_JWT_SECRET:-}
       # Projects board: caveman commit summaries from a cheap model through Argos (docs/project-commits.md).
       - ARGOS_URL=${ARGOS_URL:-}
       - ARGOS_API_KEY=${ARGOS_API_KEY:-}

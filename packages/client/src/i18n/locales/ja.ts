@@ -699,6 +699,7 @@ export default {
         plugins: 'Studio プラグイン',
         ekko: 'Ekko エージェント',
         coding: 'コーディングエージェント',
+        work: 'エージェント作業と Pondering Orb',
         unsandboxed: 'サンドボックスなしのエージェント',
       },
       workspace: {
@@ -721,6 +722,7 @@ export default {
         plugins: 'プラグインは Studio と同じ権限でサーバー上で動きます。',
         ekko: 'サンドボックスではなくサーバー上でコマンドを実行します。',
         coding: 'サンドボックスではなくサーバー上でコマンドを実行します。',
+        work: '全員のエージェントの承認を見て回答できます。Pondering Orb 専用アカウント向けです。',
         unsandboxed: 'コマンドがサーバー上で直接実行されます。フルアクセスを与えるのと同じです。',
       },
       workspace: {

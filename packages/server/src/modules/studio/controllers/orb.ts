@@ -1,6 +1,7 @@
 import type { Context } from 'koa'
 import { getOrbClient, OrbError } from '../services/orb/client'
 import { getOrbWork } from '../services/orb/work'
+import { canViewChatId } from '../services/access/chat-access'
 import * as omi from './omi'
 
 function fail(ctx: Context, error: unknown) {
@@ -54,8 +55,11 @@ export async function startWork(ctx: Context) {
   }
 }
 
-/** The chats working on Orb tasks and projects, with their state. */
+/** The chats working on Orb tasks and projects, with their state. A limited account sees its own. */
 export async function listWork(ctx: Context) {
   if (ctx.state.omiKey) return omi.listWork(ctx)
-  try { ctx.body = { work: await getOrbWork().list() } } catch (error) { fail(ctx, error) }
+  try {
+    const work = await getOrbWork().list()
+    ctx.body = { work: work.filter(item => canViewChatId(ctx.state.user, item.sessionId)) }
+  } catch (error) { fail(ctx, error) }
 }
