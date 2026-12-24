@@ -687,6 +687,7 @@ export default {
         plugins: 'إضافات Studio',
         ekko: 'وكيل Ekko',
         coding: 'وكلاء البرمجة',
+        work: 'عمل الوكلاء وPondering Orb',
         unsandboxed: 'وكلاء بلا بيئة معزولة',
       },
       workspace: {
@@ -709,6 +710,7 @@ export default {
         plugins: 'تعمل الإضافات على الخادم بصلاحيات Studio نفسها.',
         ekko: 'يشغّل الأوامر على الخادم وليس في بيئة معزولة.',
         coding: 'يشغّل الأوامر على الخادم وليس في بيئة معزولة.',
+        work: 'يرى طلبات الموافقة لوكلاء الجميع ويجيب عنها. مخصص لحساب Pondering Orb نفسه.',
         unsandboxed: 'تعمل الأوامر على الخادم نفسه، وهذا يعادل منح وصول كامل.',
       },
       workspace: {

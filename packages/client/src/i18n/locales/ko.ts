@@ -699,6 +699,7 @@ export default {
         plugins: 'Studio 플러그인',
         ekko: 'Ekko 에이전트',
         coding: '코딩 에이전트',
+        work: '에이전트 작업 및 Pondering Orb',
         unsandboxed: '샌드박스 없는 에이전트',
       },
       workspace: {
@@ -721,6 +722,7 @@ export default {
         plugins: '플러그인은 Studio와 같은 권한으로 서버에서 실행됩니다.',
         ekko: '샌드박스가 아닌 서버에서 명령을 실행합니다.',
         coding: '샌드박스가 아닌 서버에서 명령을 실행합니다.',
+        work: '모든 사람의 에이전트 승인 요청을 보고 답할 수 있습니다. Pondering Orb 전용 계정을 위한 권한입니다.',
         unsandboxed: '명령이 서버에서 바로 실행됩니다. 전체 액세스를 주는 것과 같습니다.',
       },
       workspace: {

@@ -1,4 +1,7 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { DatabaseSync } from 'node:sqlite'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const state = vi.hoisted(() => ({ db: null as DatabaseSync | null, sandboxed: new Set<string>() }))
@@ -8,6 +11,7 @@ vi.mock('../../packages/server/src/modules/studio/services/sandbox/routed', () =
 }))
 
 import { registerRoutes } from '../../packages/server/src/bootstrap/routes'
+import { listWork } from '../../packages/server/src/modules/studio/controllers/orb'
 import { enforceAccess } from '../../packages/server/src/modules/studio/middleware/access'
 import { resolveUserProfile } from '../../packages/server/src/modules/studio/middleware/auth'
 import { requireSuperAdmin } from '../../packages/server/src/modules/studio/public/auth'
@@ -20,6 +24,7 @@ import { limitedConfigView, mayWriteConfigSection } from '../../packages/server/
 import { routeAccess } from '../../packages/server/src/modules/studio/services/access/policy'
 import { enforceRunAccess } from '../../packages/server/src/modules/studio/services/access/run-policy'
 import { chatRooms, mayUse, topicRoom } from '../../packages/server/src/modules/studio/services/access/socket-access'
+import { configureOrbWork } from '../../packages/server/src/modules/studio/services/orb/work'
 import { LimitedSandboxes } from '../../packages/server/src/modules/studio/services/sandbox/limited'
 
 let admin: any, sam: any, kim: any
@@ -88,6 +93,36 @@ describe('routes', () => {
     saveAccessGroup(null, { name: 'Jobs', permissions: ['agents.jobs'], members: [sam.id] })
     expect(await request(sam, 'GET', '/api/hermes/jobs')).toMatchObject({ reached: true, profile: 'sam' })
     expect(await request(kim, 'GET', '/api/hermes/jobs')).toMatchObject({ reached: false, body: { permission: 'agents.jobs' } })
+  })
+
+  it('lets Pondering Orb\'s account send work and answer approvals with one permission, and nothing more', async () => {
+    const orb = [['GET', '/api/studio/orb/work'], ['POST', '/api/studio/orb/work'], ['GET', '/api/studio/agent-work'],
+      ['GET', '/api/studio/agent-work/summary'], ['POST', '/api/studio/agent-work/w1/approve'], ['POST', '/api/studio/agent-work/w1/reject']]
+    for (const [method, path] of orb) expect(await request(sam, method, path)).toMatchObject({ reached: false, status: 403, body: { permission: 'agents.work' } })
+    saveAccessGroup(null, { name: 'Orb', permissions: ['agents.work'], members: [sam.id] })
+    for (const [method, path] of orb) expect(await request(sam, method, path)).toMatchObject({ reached: true })
+    for (const [method, path] of [['GET', '/api/studio/orb'], ['PUT', '/api/studio/orb/settings'], ['GET', '/api/studio/orb/data/plans'], ['POST', '/api/studio/orb/tools/x'],
+      ['PUT', '/api/studio/agent-work/settings'], ['GET', '/api/studio/agent-work/settings'], ['DELETE', '/api/studio/agent-work/w1'], ['POST', '/api/studio/agent-work/w1/status']]) {
+      expect(await request(sam, method, path)).toMatchObject({ reached: false, status: 403 })
+    }
+    expect(await request(sam, 'POST', '/api/studio/orb/work', { body: { profile: 'default' } })).toMatchObject({ reached: false, status: 403 })
+  })
+
+  it('lists only the account\'s own chats among the work sent from Pondering Orb', async () => {
+    createSession({ id: 'sam-work', profile: 'sam', source: 'cli', studio_user_id: sam.id } as any)
+    createSession({ id: 'kim-work', profile: 'kim', source: 'cli', studio_user_id: kim.id } as any)
+    const dir = await mkdtemp(join(tmpdir(), 'orb-work-'))
+    const item = (sessionId: string) => ({ sessionId, title: sessionId, agentId: 'hermes', orb: {}, status: 'done', startedAt: 1, updatedAt: 1 })
+    await writeFile(join(dir, 'work.json'), JSON.stringify([item('sam-work'), item('kim-work')]))
+    configureOrbWork(join(dir, 'work.json'))
+    const seen = async (user: any) => {
+      const ctx: any = { state: { user: { id: user.id, role: user.role } } }
+      await listWork(ctx)
+      return ctx.body.work.map((work: any) => work.sessionId)
+    }
+    expect(await seen(sam)).toEqual(['sam-work'])
+    expect(await seen(admin)).toEqual(['sam-work', 'kim-work'])
+    await rm(dir, { recursive: true, force: true })
   })
 
   it('uses the account\'s own profile when none is named, and never another one', async () => {

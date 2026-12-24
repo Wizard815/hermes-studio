@@ -687,6 +687,7 @@ export default {
         plugins: 'Studio 外掛',
         ekko: 'Ekko 代理',
         coding: '程式設計代理',
+        work: '代理工作與 Pondering Orb',
         unsandboxed: '不使用沙箱的代理',
       },
       workspace: {
@@ -709,6 +710,7 @@ export default {
         plugins: '外掛在伺服器上以 Studio 本身的權限執行。',
         ekko: '在伺服器上執行命令，而不是在沙箱中。',
         coding: '在伺服器上執行命令，而不是在沙箱中。',
+        work: '可查看並處理所有人的代理審批。供 Pondering Orb 自己的帳戶使用。',
         unsandboxed: '命令直接在伺服器上執行，等同於授予完整存取權。',
       },
       workspace: {

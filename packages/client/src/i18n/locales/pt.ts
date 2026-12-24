@@ -699,6 +699,7 @@ export default {
         plugins: 'Plugins do Studio',
         ekko: 'Agente Ekko',
         coding: 'Agentes de código',
+        work: 'Trabalho dos agentes e Pondering Orb',
         unsandboxed: 'Agentes sem sandbox',
       },
       workspace: {
@@ -721,6 +722,7 @@ export default {
         plugins: 'Plugins rodam no servidor com o acesso do Studio.',
         ekko: 'Executa comandos no servidor, não em um sandbox.',
         coding: 'Executa comandos no servidor, não em um sandbox.',
+        work: 'Vê e responde às aprovações dos agentes de todos. Destinado à conta própria do Pondering Orb.',
         unsandboxed: 'Os comandos rodam no próprio servidor. Equivale a dar acesso total.',
       },
       workspace: {
