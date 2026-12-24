@@ -4,6 +4,7 @@ import { get as viewSession, setPermissionMode } from '../../packages/server/src
 import { initAllHermesTables } from '../../packages/server/src/modules/studio/infrastructure/database/schemas'
 import { createSession, getSession } from '../../packages/server/src/modules/studio/repositories/session-store'
 import { setChatRunServer } from '../../packages/server/src/modules/studio/services/chat-run/server-registry'
+import { saveDefaultPermissions } from '../../packages/server/src/modules/studio/repositories/access-store'
 
 const state = vi.hoisted(() => ({ db: null as DatabaseSync | null }))
 vi.mock('../../packages/server/src/modules/studio/infrastructure/database/index', () => ({
@@ -27,6 +28,8 @@ function change(id: string, permission_mode: string, user = viewer, agentRunCred
 beforeAll(() => {
   state.db = new DatabaseSync(':memory:')
   initAllHermesTables()
+  state.db.exec(`INSERT INTO users (id, username, password_hash, role, status, created_at, updated_at) VALUES (1, 'viewer', '', 'admin', 'active', 1, 1);
+    INSERT INTO user_profiles (user_id, profile_name, is_default, created_at) VALUES (1, 'default', 1, 1);`)
   setChatRunServer({ emitSessionSettingsUpdated })
 })
 afterAll(() => {
@@ -34,7 +37,8 @@ afterAll(() => {
   state.db?.close()
 })
 
-it('lets any Studio account that can view a direct chat change its mode, including non-owners', async () => {
+it('lets any account that can view a direct chat change its mode, and full access needs the permission', async () => {
+  saveDefaultPermissions(['chat.full_access'])
   createSession({ id: 'existing', source: 'cli', profile: 'default', user_id: 99 })
   for (const user of [superAdmin, viewer]) {
     const ctx = { method: 'GET', state: { user }, params: { id: 'existing' }, status: 200, body: {} }

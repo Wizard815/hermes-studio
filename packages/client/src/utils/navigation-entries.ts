@@ -1,7 +1,13 @@
 import type { RouteLocationRaw } from 'vue-router'
 import type { InstalledPlugin } from '@/api/studio/plugins'
 import { pluginNavigation, pluginPageLocation } from '@/plugins/navigation'
+import { mayUse } from './access'
 import { pluginNavigationId } from '../../../shared/navigation-settings'
+
+/** Pages a limited account only sees with the permission. */
+const NEEDS: Record<string, string> = {
+  person: 'agents.ekko', group: 'agents.group_chat', workflow: 'agents.workflows', artifacts: 'workspace.artifacts', studioPlugins: 'agents.plugins',
+}
 
 export interface NavigationEntry {
   id: string
@@ -39,11 +45,11 @@ export const builtinNavigationEntries = (canManageAgents = false): NavigationEnt
   { key: 'studioPlugins', route: 'studio.plugins', label: 'studioPlugins.title' },
   // Fork entry: what changed upstream (Hermes Agent and Ekko Studio). The fork has no API Relay page.
   { key: 'upstream', route: 'hermes.upstream', label: 'sidebar.upstream', path: 'M12 3v12m0-12-4 4m4-4 4 4M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4' },
-]).map(entry => ({ id: entry.key, label: entry.label, path: 'path' in entry ? entry.path : undefined,
+]).filter(entry => !NEEDS[entry.key] || mayUse(NEEDS[entry.key]!)).map(entry => ({ id: entry.key, label: entry.label, path: 'path' in entry ? entry.path : undefined,
   avatar: 'avatar' in entry ? entry.avatar : undefined, to: { name: entry.route } }))
 
 export function navigationCatalog(plugins: InstalledPlugin[], canManageAgents = false): NavigationEntry[] {
-  return [...builtinNavigationEntries(canManageAgents), ...plugins.filter(plugin => plugin.status === 'active').flatMap(plugin =>
+  return [...builtinNavigationEntries(canManageAgents), ...plugins.filter(plugin => plugin.status === 'active' && mayUse('agents.plugins')).flatMap(plugin =>
     pluginNavigation(plugin).map(view => ({ id: pluginNavigationId(plugin.manifest.id, view.id), title: view.title, icon: view.icon,
       plugin, viewId: view.id, to: pluginPageLocation(plugin, view.id) }))) ]
 }

@@ -372,12 +372,12 @@ export async function listForApp(ctx: any) {
 }
 
 export async function create(ctx: any) {
-  const { name: requestedName, clone } = ctx.request.body as { name?: string; clone?: boolean }
+  const { name: requestedName, clone, copyKeys } = ctx.request.body as { name?: string; clone?: boolean; copyKeys?: boolean }
   try {
     const name = validateProfileName(requestedName)
     const useHermes = isHermesAgentAvailable()
     const output = useHermes
-      ? await hermesCli.createProfile(name, clone)
+      ? await hermesCli.createProfile(name, clone, copyKeys !== false)
       : `Profile '${(await createProfileWithoutHermes(name, Boolean(clone))).name}' created by Studio`
 
     // clone=true 时执行智能清理：

@@ -11,8 +11,9 @@ let stop: (() => void) | undefined
 const FAST_MS = 2000, SLOW_MS = 15_000
 watch(() => [profiles.activeProfileName, route.meta.public] as const, () => {
   stop?.()
-  if (!hasApiKey() || route.meta.public) return
-  const profile = profiles.activeProfileName || 'default', controller = new AbortController()
+  // Until the profile is known there is nothing to ask for: a limited account may not have `default`.
+  if (!hasApiKey() || route.meta.public || !profiles.activeProfileName) return
+  const profile = profiles.activeProfileName, controller = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined, delay = FAST_MS, cursor = 0, generation = '', initialized = false, busy = false
   async function poll() {
     if (busy) return

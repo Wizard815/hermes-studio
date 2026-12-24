@@ -10,6 +10,7 @@ const sharedFields = new Set(['baseUrl', 'model', 'apiKey', 'timeoutMs'])
 // Business integrations must be registered instead of extending this allowlist.
 const infrastructure = new Set([
   'packages/server/src/bootstrap/routes.ts',
+  'packages/server/src/modules/studio/services/access/policy.ts',
   'packages/server/src/modules/studio/services/jev/client.ts',
   'packages/server/src/modules/studio/services/jev/settings.ts',
   'packages/server/src/modules/studio/services/jev/sidecar.ts',

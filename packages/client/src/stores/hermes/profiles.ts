@@ -127,8 +127,8 @@ export const useProfilesStore = defineStore('profiles', () => {
     }
   }
 
-  async function createProfile(name: string, clone?: boolean) {
-    const res = await profilesApi.createProfile(name, clone)
+  async function createProfile(name: string, clone?: boolean, copyKeys?: boolean) {
+    const res = await profilesApi.createProfile(name, clone, copyKeys)
     if (res.success) await refreshProfilesAfterMutation()
     return res
   }

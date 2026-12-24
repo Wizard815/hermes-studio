@@ -28,6 +28,8 @@ async function find(q: string, query: Record<string, string> = {}) {
 beforeAll(async () => {
   state.db = new DatabaseSync(':memory:')
   initAllHermesTables()
+  state.db.exec(`INSERT INTO users (id, username, password_hash, role, status, created_at, updated_at) VALUES (1, 'viewer', '', 'admin', 'active', 1, 1);
+    INSERT INTO user_profiles (user_id, profile_name, is_default, created_at) VALUES (1, 'default', 1, 1);`)
   createSession({ id: 'old', source: 'coding_agent', title: 'December planning' })
   updateSession('old', { preview: 'Roadmap summary', last_active: 1 })
   addMessage({ session_id: 'old', role: 'assistant', content: 'Release notes' })

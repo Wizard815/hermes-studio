@@ -674,6 +674,32 @@ export const USER_PROFILES_INDEXES = {
   idx_user_profiles_default: 'CREATE UNIQUE INDEX IF NOT EXISTS idx_user_profiles_default ON user_profiles(user_id) WHERE is_default = 1',
 }
 
+// Groups and permissions for limited accounts (docs/accounts.md).
+export const ACCESS_GROUPS_TABLE = 'access_groups'
+export const ACCESS_GROUPS_SCHEMA: Record<string, string> = {
+  id: 'INTEGER PRIMARY KEY AUTOINCREMENT',
+  name: 'TEXT NOT NULL',
+  description: "TEXT NOT NULL DEFAULT ''",
+  permissions_json: "TEXT NOT NULL DEFAULT '[]'",
+  created_at: 'INTEGER NOT NULL',
+  updated_at: 'INTEGER NOT NULL',
+}
+export const ACCESS_GROUP_MEMBERS_TABLE = 'access_group_members'
+export const ACCESS_GROUP_MEMBERS_SCHEMA: Record<string, string> = {
+  group_id: 'INTEGER NOT NULL',
+  user_id: 'INTEGER NOT NULL',
+}
+export const ACCESS_GROUP_PROFILES_TABLE = 'access_group_profiles'
+export const ACCESS_GROUP_PROFILES_SCHEMA: Record<string, string> = {
+  group_id: 'INTEGER NOT NULL',
+  profile_name: 'TEXT NOT NULL',
+}
+export const ACCESS_DEFAULTS_TABLE = 'access_defaults'
+export const ACCESS_DEFAULTS_SCHEMA: Record<string, string> = {
+  permission: 'TEXT PRIMARY KEY',
+  allowed: 'INTEGER NOT NULL',
+}
+
 export const USER_THEMES_TABLE = 'user_themes'
 export const USER_NAVIGATION_TABLE = 'user_navigation'
 export const USER_NAVIGATION_SCHEMA: Record<string, string> = {
@@ -1907,6 +1933,15 @@ export function initAllHermesTables(): void {
       primaryKey: 'user_id, profile_name',
       indexes: USER_PROFILES_INDEXES,
     })
+    syncTable(ACCESS_GROUPS_TABLE, ACCESS_GROUPS_SCHEMA, {
+      indexes: { uniq_access_groups_name: 'CREATE UNIQUE INDEX IF NOT EXISTS uniq_access_groups_name ON access_groups(name COLLATE NOCASE)' },
+    })
+    syncTable(ACCESS_GROUP_MEMBERS_TABLE, ACCESS_GROUP_MEMBERS_SCHEMA, {
+      primaryKey: 'group_id, user_id',
+      indexes: { idx_access_group_members_user: 'CREATE INDEX IF NOT EXISTS idx_access_group_members_user ON access_group_members(user_id)' },
+    })
+    syncTable(ACCESS_GROUP_PROFILES_TABLE, ACCESS_GROUP_PROFILES_SCHEMA, { primaryKey: 'group_id, profile_name' })
+    syncTable(ACCESS_DEFAULTS_TABLE, ACCESS_DEFAULTS_SCHEMA)
     syncTable(USER_THEMES_TABLE, USER_THEMES_SCHEMA)
     syncTable(USER_NAVIGATION_TABLE, USER_NAVIGATION_SCHEMA)
     syncTable(USER_THEME_PRESETS_TABLE, USER_THEME_PRESETS_SCHEMA, {

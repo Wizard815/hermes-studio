@@ -1,5 +1,6 @@
 import { bindProviderSocket } from '../public/provider-account'
 import { getGroupMessageSelection, deleteGroupMessages, groupMessageDeletionError } from '../repositories/group-message-deletion'
+import { mayUse } from '../services/access/socket-access'
 import { registerAppEventState, publishAppState, stateEvent, planStateEvent } from '../services/webhooks/app-event-state'
 import type { BusinessEvent } from '../services/webhooks/business-events'
 import { authenticatedPushActor, prepareRunPushSnapshot } from '../services/notifications/push-registration'
@@ -4186,7 +4187,7 @@ export class GroupChatServer {
         const token = auth.token || socket.handshake.query.token || ''
         if (await isAuthEnabled()) {
             const user = await authenticateUserToken(String(token))
-            if (!user) return next(new Error('Unauthorized'))
+            if (!user || !mayUse(user, 'agents.group_chat')) return next(new Error('Unauthorized'))
             socket.data.authUser = user
         }
         try { socket.data.pushActor = await authenticatedPushActor(String(token)) }

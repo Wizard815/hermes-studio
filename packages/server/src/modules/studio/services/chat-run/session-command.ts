@@ -1,5 +1,6 @@
 import { isNativeCodingAgent } from '../../contracts/agents/native-coding-agents'
 import type { Server, Socket } from 'socket.io'
+import { mayUse } from '../access/socket-access'
 import { addMessage, clearSessionMessages, createBranchedSession, createSession, getSession, getSessionDetail, renameSession, updateSessionStats } from '../../repositories/session-store'
 import { logger } from '../../public/logging'
 import type { PrimaryAgentBridgeClient as AgentBridgeClient } from '../../public/chat-agent-runtime'
@@ -463,6 +464,10 @@ export async function handleSessionCommand(
     }
 
     case 'yolo': {
+      if (!mayUse(ctx.socket.data?.user, 'chat.full_access')) {
+        emitCommand({ ok: false, action: 'yolo', terminal: !state.isWorking, message: 'Your account cannot turn off approvals. Ask an administrator for "Full access".' })
+        return
+      }
       try {
         const result = await ctx.bridge.command(sessionId, 'yolo', ctx.profile)
         if (!result.handled) {

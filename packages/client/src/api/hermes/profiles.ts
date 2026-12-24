@@ -121,7 +121,7 @@ export interface CreateProfileResult {
   strippedConfigCredentials?: string[]
 }
 
-export async function createProfile(name: string, clone?: boolean): Promise<CreateProfileResult & { error?: string }> {
+export async function createProfile(name: string, clone?: boolean, copyKeys?: boolean): Promise<CreateProfileResult & { error?: string }> {
   try {
     const res = await request<{
       success: boolean
@@ -131,7 +131,7 @@ export async function createProfile(name: string, clone?: boolean): Promise<Crea
       error?: string
     }>('/api/hermes/profiles', {
       method: 'POST',
-      body: JSON.stringify({ name, clone }),
+      body: JSON.stringify({ name, clone, copyKeys }),
     })
     return {
       success: !!res.success,

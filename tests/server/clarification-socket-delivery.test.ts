@@ -92,6 +92,8 @@ async function accountFixture(context: TestContext) {
   const { issueUserJwt } = await import('../../packages/server/src/modules/studio/middleware/auth')
   const user = real.createUser({ username: 'two-profiles', password: 'fixture', profiles: ['default', 'work'] })!
   const other = real.createUser({ username: 'work-only', password: 'fixture', profiles: ['work'] })!
+  const { saveAccessGroup } = await import('../../packages/server/src/modules/studio/repositories/access-store')
+  saveAccessGroup(null, { name: 'Workflows', permissions: ['agents.workflows'], members: [other.id] })
   const token = await issueUserJwt(user)
   const otherToken = await issueUserJwt(other)
   const inbox = (token: string, namespace = '/chat-run') => h.openClient(null, { pending_interactions: 'account' }, token, namespace)
@@ -358,21 +360,21 @@ describe('authenticated account inboxes', () => {
   let h: Awaited<ReturnType<typeof accountFixture>>
   beforeEach(async context => { h = await accountFixture(context) })
 
-  it('delivers exactly the linked Profiles and the owner’s private Bot to authenticated account inboxes', async () => {
+  it('delivers each account only its own chats and the owner’s private Bot to authenticated account inboxes', async () => {
     const { createSession } = await import('../../packages/server/src/modules/studio/repositories/session-store')
     const request = (sid: string, id: string) => h.chat.emitExternalEvent(sid, 'clarify.requested', {
       event: 'clarify.requested', clarify_id: id, question: 'Pick a version', timeout_ms: 300_000,
     })
     for (const profile of ['default', 'work', 'private']) {
       const sid = 'chat-' + profile
-      createSession({ id: sid, profile, source: 'cli', studio_user_id: h.user.id })
+      createSession({ id: sid, profile, source: 'cli', studio_user_id: profile === 'work' ? h.other.id : h.user.id })
       h.chat['sessionMap'].set(sid, { profile, source: 'cli', isWorking: true, messages: [], events: [], queue: [] })
       request(sid, 'question-' + profile)
     }
     const first = h.inbox(h.token)
     const snapshot = 'pending.interactions.snapshot'
     const ids = (data: { events: Array<{ session_id: string; profile: string }> }) => [...new Map(data.events.map(e => [e.session_id, e.profile])).entries()].sort()
-    expect(ids(await h.result(first, snapshot))).toEqual([['chat-default', 'default'], ['chat-work', 'work']])
+    expect(ids(await h.result(first, snapshot))).toEqual([['chat-default', 'default']])
     const second = h.inbox(h.otherToken)
     expect(ids(await h.result(second, snapshot))).toEqual([['chat-work', 'work']])
     expect(h.namespace.sockets.get(first.id!)!.eventNames()).not.toContain('run')
@@ -408,11 +410,14 @@ describe('authenticated account inboxes', () => {
     const disconnected = h.result(previousConnection, 'disconnect')
     const changed = h.result(second, snapshot)
     h.real.replaceUserProfiles(h.other.id, ['default', 'private'])
-    expect(ids(await changed)).toEqual([['chat-default', 'default'], ['chat-private', 'private']])
+    expect(ids(await changed)).toEqual([])
     expect(await disconnected).toBe('io server disconnect')
     request('chat-work', 'revoked')
     const newlyLinked = h.result(second, 'pending.interaction')
-    request('chat-private', 'now-visible')
+    createSession({ id: 'own-private', profile: 'private', source: 'cli', studio_user_id: h.other.id })
+    h.chat['sessionMap'].set('own-private', { profile: 'private', source: 'cli', isWorking: true, messages: [], events: [], queue: [] })
+    request('chat-private', 'someone-elses')
+    request('own-private', 'now-visible')
     expect(await newlyLinked).toMatchObject({ clarify_id: 'now-visible', profile: 'private' })
     expect(received).toEqual(['allowed', 'now-visible'])
   })

@@ -2,13 +2,14 @@ import type { RouteLocationRaw } from 'vue-router'
 import { isStoredSuperAdmin } from '@/api/client'
 import { pluginCatalog, type InstalledPlugin } from '@/api/studio/plugins'
 import { useNavigationStore } from '@/stores/navigation'
+import { loadMyAccess } from './access'
 import { navigationCatalog, selectedNavigationEntries } from './navigation-entries'
 
 const fallback: RouteLocationRaw = { name: 'hermes.settings' }
 
 export async function resolveNavigationStartup(): Promise<RouteLocationRaw> {
   const navigation = useNavigationStore()
-  await navigation.load()
+  await Promise.all([navigation.load(), loadMyAccess()])
   if (!navigation.loaded) return fallback
 
   const items = [...navigation.items], canManageAgents = isStoredSuperAdmin()

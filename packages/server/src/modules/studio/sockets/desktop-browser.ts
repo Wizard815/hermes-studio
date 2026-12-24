@@ -1,6 +1,7 @@
 import type { Server, Socket } from 'socket.io'
 import { authenticateUserToken } from '../public/auth'
 import { userCanAccessProfile } from '../public/users'
+import { mayUse } from '../services/access/socket-access'
 import { desktopBrowserRelays } from '../services/browser/desktop-relay'
 
 export function registerDesktopBrowserRelay(io: Server): void {
@@ -9,7 +10,7 @@ export function registerDesktopBrowserRelay(io: Server): void {
     const user = await authenticateUserToken(String(socket.handshake.auth?.token || ''))
     const profile = String(socket.handshake.auth?.profile || 'default').trim()
     // Unlike ordinary chat, browser sharing always requires an identified account.
-    if (!user || !profile || (user.role !== 'super_admin' && !userCanAccessProfile(user.id, profile))) {
+    if (!user || !profile || (user.role !== 'super_admin' && (!mayUse(user, 'agents.browser') || !userCanAccessProfile(user.id, profile)))) {
       next(new Error('Desktop browser authentication/profile access denied'))
       return
     }

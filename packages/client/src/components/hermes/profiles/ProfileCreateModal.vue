@@ -17,6 +17,7 @@ const showModal = ref(true)
 const loading = ref(false)
 const name = ref('')
 const clone = ref(false)
+const copyKeys = ref(false)
 const nameValidationMessage = ref('')
 
 function handleNameInput(value: string) {
@@ -43,7 +44,7 @@ async function handleSave() {
 
   loading.value = true
   try {
-    const res = await profilesStore.createProfile(name.value.trim(), clone.value)
+    const res = await profilesStore.createProfile(name.value.trim(), clone.value, copyKeys.value)
     if (res.success) {
       const stripped = res.strippedCredentials ?? []
       const disabled = res.disabledPlatforms ?? []
@@ -100,6 +101,9 @@ function handleClose() {
       <NText v-if="clone" depth="3" style="font-size: 12px;">
         {{ t('profiles.cloneCleanupNotice') }}
       </NText>
+      <NFormItem v-else :label="t('profiles.copyKeys')">
+        <NSwitch v-model:value="copyKeys" />
+      </NFormItem>
     </NForm>
 
     <template #footer>

@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { USERS_SCHEMA, USER_PROFILES_SCHEMA } from '../../packages/server/src/modules/studio/infrastructure/database/schemas'
+import { ACCESS_GROUP_MEMBERS_SCHEMA, ACCESS_GROUP_MEMBERS_TABLE, ACCESS_GROUP_PROFILES_SCHEMA, ACCESS_GROUP_PROFILES_TABLE, USERS_SCHEMA, USER_PROFILES_SCHEMA } from '../../packages/server/src/modules/studio/infrastructure/database/schemas'
 
 const fixture = vi.hoisted(() => ({ db: null as any, calls: [] as Array<[string, number]> }))
 vi.mock('../../packages/server/src/modules/studio/infrastructure/database', () => ({ getDb: () => fixture.db }))
@@ -15,7 +15,8 @@ import { GroupRoomSummaryService, type GroupRoomSummary, type GroupRoomSummarySt
 beforeEach(() => {
   fixture.calls = []
   fixture.db = new DatabaseSync(':memory:')
-  for (const [table, schema] of [['users', USERS_SCHEMA], ['user_profiles', USER_PROFILES_SCHEMA]] as const) {
+  for (const [table, schema] of [['users', USERS_SCHEMA], ['user_profiles', USER_PROFILES_SCHEMA],
+    [ACCESS_GROUP_MEMBERS_TABLE, ACCESS_GROUP_MEMBERS_SCHEMA], [ACCESS_GROUP_PROFILES_TABLE, ACCESS_GROUP_PROFILES_SCHEMA]] as const) {
     fixture.db.exec(`CREATE TABLE ${table} (${Object.entries(schema).map(([key, type]) => `${key} ${type}`).join(', ')})`)
   }
   configureGroupChatAgentRuntime({

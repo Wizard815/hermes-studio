@@ -75,6 +75,12 @@ function authorizeAbsoluteDownload(ctx: any, validPath: string): string {
   throw Object.assign(new Error('Absolute paths outside the upload directory require super administrator privileges'), { code: 'forbidden_path' })
 }
 
+/** A profile's folder holds its keys (.env, config.yaml), so a limited account needs workspace.files for it. */
+function authorizeProfileDownload(ctx: any, validPath: string): string {
+  if (!ctx.state?.permissions || ctx.state.permissions.has('workspace.files') || isInUploadDir(validPath)) return validPath
+  throw Object.assign(new Error('Your account cannot read files of the profile folder'), { code: 'forbidden_path' })
+}
+
 export async function download(ctx: any) {
   const filePath = ctx.query.path as string | undefined
   const fileName = ctx.query.name as string | undefined
@@ -92,7 +98,7 @@ export async function download(ctx: any) {
     // Support both absolute and relative paths
     const validPath = ctx.state?.sessionShare
       ? await authorizeShareDownload(ctx.state.sessionShare, filePath)
-      : isAbsolute(filePath) ? authorizeAbsoluteDownload(ctx, validatePath(filePath)) : resolveProfileFilePath(filePath, profile)
+      : isAbsolute(filePath) ? authorizeAbsoluteDownload(ctx, validatePath(filePath)) : authorizeProfileDownload(ctx, resolveProfileFilePath(filePath, profile))
 
     // Choose provider: always use local for upload directory files
     let data: Buffer

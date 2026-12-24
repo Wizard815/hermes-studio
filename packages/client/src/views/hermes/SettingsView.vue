@@ -35,7 +35,7 @@ const validTabs = computed(() => new Set([
   ...(canManageUsers ? ["webhooks"] : []),
   ...(canManageUsers ? ["forges"] : []),
   "display",
-  "proxy",
+  ...(canManageUsers ? ["proxy"] : []),
   "compression",
   "privacy",
   "models",
@@ -120,7 +120,7 @@ onMounted(() => {
           <NTabPane name="display" :tab="t('settings.tabs.display')">
             <DisplaySettings />
           </NTabPane>
-          <NTabPane name="proxy" :tab="t('settings.tabs.proxy')">
+          <NTabPane v-if="canManageUsers" name="proxy" :tab="t('settings.tabs.proxy')">
             <ProxySettings />
           </NTabPane>
           <NTabPane name="compression" :tab="t('settings.tabs.compression')">

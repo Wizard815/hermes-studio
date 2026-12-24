@@ -37,7 +37,7 @@ const router = createRouter({ history: createWebHashHistory(), routes: [
   { path: '/studio/plugins/:pluginId/:viewId?', name: 'studio.pluginPage', component: PluginPageView },
   { path: '/hermes/session/:id', component: placeholder },
   // Studio's own pages on the navigation rail (utils/navigation-entries.ts).
-  ...['android', 'system', 'testLab', 'boards'].map(name => ({ path: '/' + name, name, component: placeholder })),
+  ...['android', 'system', 'testLab', 'boards', 'artifacts'].map(name => ({ path: '/' + name, name, component: placeholder })),
   ...['person', 'chat', 'groupChat', 'workflow', 'history', 'connections', 'agentManager', 'models', 'usage', 'apiRelay', 'settings', 'logs', 'performance', 'skillsUsage', 'theme', 'petdex', 'profiles', 'upstream'].map(name => ({ path: '/hermes/' + name, name: 'hermes.' + name, component: name === 'agentManager' ? PluginAgentsPanel : placeholder })),
 ] })
 const pinia = createPinia()

@@ -6,7 +6,7 @@ import type { InstalledPlugin } from '../../packages/client/src/api/studio/plugi
 import { invalidateAuth } from '../../packages/client/src/api/auth-invalidation'
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), user: 1 }))
-vi.mock('../../packages/client/src/api/client', () => ({ getBaseUrl: () => '', getStoredUserId: () => mocks.user }))
+vi.mock('../../packages/client/src/api/client', () => ({ getBaseUrl: () => '', getStoredUserId: () => mocks.user, isStoredSuperAdmin: () => true }))
 vi.mock('../../packages/client/src/api/studio/navigation', () => ({ getNavigationSettings: mocks.get, saveNavigationSettings: mocks.save }))
 import { useNavigationStore } from '../../packages/client/src/stores/navigation'
 

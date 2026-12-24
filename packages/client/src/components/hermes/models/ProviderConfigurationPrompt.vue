@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { getApiKey } from '@/api/client'
 import { useModelsStore } from '@/stores/hermes/models'
 import { useProfilesStore } from '@/stores/hermes/profiles'
+import { loadMyAccess, mayUse } from '@/utils/access'
 
 const PROMPT_Z_INDEX = 4000
 
@@ -25,6 +26,13 @@ async function checkCurrentProfile() {
 
   if (!getApiKey() || route.name === 'login' || route.name === 'hermes.models') {
     show.value = false
+    return
+  }
+
+  await loadMyAccess()
+  // Only ask someone who can add one.
+  if (!mayUse('workspace.models')) {
+    if (sequence === checkSequence) show.value = false
     return
   }
 

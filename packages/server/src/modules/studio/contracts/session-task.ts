@@ -46,6 +46,8 @@ export interface SessionTaskListItem extends SessionTask {
 
 export interface SessionTaskListQuery {
   profiles: string[]
+  /** Only this account's chats (docs/accounts.md). */
+  viewer?: { id: number; unownedProfiles: string[] }
   excludeSessionIds?: string[]
   search?: string
   status?: SessionTaskStatus

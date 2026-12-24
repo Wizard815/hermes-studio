@@ -1,5 +1,6 @@
 import type { PendingWorkflowApprovals } from '../../../../../shared/pending-interactions'
 import { AccountPendingInbox, isAccountPendingInbox } from './account-pending-inbox'
+import { mayUse } from '../services/access/socket-access'
 import { registerAppEventState, publishAppState, stateEvent } from '../services/webhooks/app-event-state'
 import { bindLegacyAppEvents } from '../services/webhooks/legacy-app-events'
 import { publishDomainEvent } from '../services/webhooks/domain-events'
@@ -102,7 +103,7 @@ export class WorkflowSocketServer {
 
     const token = socket.handshake.auth?.token as string | undefined
     const user = await authenticateUserToken(token || '')
-    if (!user) {
+    if (!user || !mayUse(user, 'agents.workflows')) {
       next(new Error('Authentication failed'))
       return
     }

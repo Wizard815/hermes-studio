@@ -9,6 +9,7 @@ import { authenticateUserToken, type AuthenticatedUser } from '../public/auth'
 import { userCanAccessProfile } from '../public/users'
 import { config } from '../public/config'
 import { getChatRunServer } from '../public/chat-run'
+import { mayUse } from '../services/access/socket-access'
 import { transcodeToPcmS16le } from '../services/voice/stt/audio-convert'
 import { decodeMcuImaAdpcm, encodeMcuImaAdpcm } from '../services/voice/mcu/adpcm'
 import { MCU_TTS_SAMPLE_RATE, mcuPromptText, mcuPromptUrl } from '../services/voice/mcu/prompts'
@@ -473,7 +474,7 @@ export class GlobalAgentServer {
       }
 
       const user = await authenticateUserToken(token)
-      if (!user) {
+      if (!user || !mayUse(user, 'agents.ekko')) {
         next(new Error('Unauthorized'))
         return
       }

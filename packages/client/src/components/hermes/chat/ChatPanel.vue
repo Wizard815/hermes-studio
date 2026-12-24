@@ -15,6 +15,7 @@ import HeaderSidebarToggle from '@/components/layout/HeaderSidebarToggle.vue'
 import { useHerdrStore } from '@/stores/hermes/herdr'
 import { fetchHerdrMachines, focusHerdrPane, type HerdrMachine } from '@/api/coding-agents/herdr'
 import HeaderToolPanelToggle from '@/components/layout/HeaderToolPanelToggle.vue'
+import { loadMyAccess, mayUse } from '@/utils/access';
 import { AGENT_OPTIONS } from "@/utils/agent-options"
 import { setSessionPinned } from "@/api/studio/sessions";
 import DshSessionPresetSelect from "@/components/coding-agents/dsh/DshSessionPresetSelect.vue";
@@ -1483,6 +1484,8 @@ const workspaceComposable = useDefaultWorkspace();
 const { defaultWorkspaces, recentWorkspaces } = workspaceComposable;
 
 async function initWorkspaceComposable() {
+  await loadMyAccess();
+  if (!mayUse('workspace.files')) return;
   try { await workspaceComposable.init(); }
   catch { message.error(t("chat.workspaceSetFailed")); }
 }
@@ -1521,13 +1524,15 @@ const mostRecentDefaultWorkspace = computed(() => {
 });
 
 const newChatAgentAvailability = ref<AgentAvailabilitySnapshot | null>(null);
+// Without the Ekko permission (docs/accounts.md), new chats start with Hermes.
+const fallbackNewChatAgent = () => mayUse('agents.ekko') ? DEFAULT_NEW_CHAT_AGENT : "hermes";
 const newChatAgentOptions = computed(() => AGENT_OPTIONS.filter(option =>
-  option.value === DEFAULT_NEW_CHAT_AGENT
+  option.value === fallbackNewChatAgent()
     || (agentInstallationState(newChatAgentAvailability.value, option.value) === "installed" && agentSupportsSurface(option.value, 'chat')),
 ));
 
 function selectPreferredNewChatAgent() {
-  newChatAgent.value = newChatAgentOptions.value.find(option => option.value === preferredNewChatAgent)?.value || DEFAULT_NEW_CHAT_AGENT;
+  newChatAgent.value = newChatAgentOptions.value.find(option => option.value === preferredNewChatAgent)?.value || fallbackNewChatAgent();
 }
 
 const newChatApiModeOptions = computed(() => [
@@ -1831,6 +1836,7 @@ function handleNewChatAgentChange(value: "hermes" | ChatCodingAgentId) {
 
 async function refreshNewChatAgentAvailability(sequence: number) {
   newChatAgentLoading.value = !newChatAgentAvailability.value;
+  await loadMyAccess();
   try {
     const availability = await fetchAgentAvailabilitySnapshot();
     if (!isCurrentNewChatOptionsLoad(sequence)) return;
@@ -4002,7 +4008,7 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
               </template>
                 <div class="new-chat-config-bar">
                   <div class="new-chat-config-actions">
-                    <NButton quaternary circle size="small" class="new-chat-config-icon" :disabled="newChatLoading" :title="newChatWorkspace || t('chat.workspace')"
+                    <NButton v-if="mayUse('workspace.files')" quaternary circle size="small" class="new-chat-config-icon" :disabled="newChatLoading" :title="newChatWorkspace || t('chat.workspace')"
                       :aria-label="t('chat.workspace')" :aria-expanded="showWorkspaceModal && workspaceIsDraft" @click="openNewChatWorkspace">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>
                     </NButton>

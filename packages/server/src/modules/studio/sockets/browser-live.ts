@@ -1,5 +1,6 @@
 import type { Server, Socket } from 'socket.io'
 import { authenticateUserToken } from '../public/auth'
+import { mayUse } from '../services/access/socket-access'
 import type { BrowserScreencast } from '../services/browser-live/screencast'
 
 /**
@@ -8,7 +9,7 @@ import type { BrowserScreencast } from '../services/browser-live/screencast'
  * height, scrollX, scrollY }) while the page changes, and `ended` ({ tabId })
  * when the stream stops without being asked (tab closed, browser restarted).
  * Same access as the
- * panel's REST routes: any signed-in user.
+ * panel's REST routes: a signed-in user with the browser permission.
  *
  * Frames are volatile (dropped when the socket is still busy with the last
  * one, so a slow link gets fewer frames rather than a growing delay) and not
@@ -19,7 +20,7 @@ export function registerBrowserLiveSocket(io: Server, screencast: () => BrowserS
   namespace.use((socket, next) => {
     void authenticateUserToken(String(socket.handshake.auth?.token || ''))
       .then(user => {
-        if (!user) return next(new Error('Unauthorized'))
+        if (!user || !mayUse(user, 'agents.browser')) return next(new Error('Unauthorized'))
         socket.data.user = user
         next()
       })
