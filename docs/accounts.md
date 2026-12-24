@@ -25,7 +25,7 @@ An MCP server or key you put in a profile can be used by everyone who has the pr
 |---|---|---|
 | Add files, delete chats, export chats, voice | on | |
 | Artifacts, memory, profile settings (display, memory, session, privacy) | on | |
-| Make images, share chats, raise run limits | off | |
+| Make images, share chats, raise run limits | off | Share chats also covers public links to artifacts |
 | Turn off approvals | off | without it, runs stay on "Ask" |
 | Group chats, jobs, workflows, kanban | off | their agents follow the same sandbox rule |
 | Edit skills, agent keys, own model API keys | off | |

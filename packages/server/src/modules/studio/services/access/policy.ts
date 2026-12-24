@@ -135,6 +135,8 @@ const RULES: Rule[] = [
   [R, '/api/studio/plugins/:id/client', 'open'],
 
   // Workspace
+  // A share link is public: anyone who has it can open the page.
+  ['POST', '/api/studio/artifacts/:id/share', 'chat.share'],
   [ANY, '/api/studio/artifacts/**', 'workspace.artifacts'],
   [ANY, '/api/studio/agent-keys/**', 'workspace.keys'],
   [ANY, '/api/hermes/memory', 'workspace.memory'],

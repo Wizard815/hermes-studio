@@ -79,6 +79,7 @@ describe('routes', () => {
     ['GET', '/API/Auth/Users/'], ['GET', '/api/studio/sandbox'], ['PUT', '/api/studio/sandbox/agents'],
     ['GET', '/api/studio/workspace/folders'], ['POST', '/api/coding-agents/codex/launch/prepare'], ['GET', '/api/hermes/jobs'],
     ['GET', '/api/studio/files/list'], ['PUT', '/api/hermes/config/model'],
+    ['POST', '/api/studio/artifacts/a1/share'],
   ])('refuses %s %s for a fresh account', async (method, path) => {
     expect(await request(sam, method, path)).toMatchObject({ reached: false, status: 403 })
   })
