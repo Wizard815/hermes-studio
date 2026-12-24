@@ -10,15 +10,14 @@ Wizard's fork of Ekko Studio: chats, projects, sandboxes, widgets and artifacts 
 
 ## Where things stand
 - The main copy was rebuilt from `main` on the afternoon of 2026-12-24. It has PRs up to 35: living brief, artifacts, getmytools examples, plugin tools retry, and accounts and permissions.
-- Since PR 35, Orb's limited account can't start or list Orb work, or use Orb's boards and approvals. Those routes have no rule in `packages/server/src/modules/studio/services/access/policy.ts`, so only super admins may call them.
-- A real chat in a sandbox from a limited account has never been tried.
+- PR 36 is on `main` but not in the running copy. It lets Orb send work to Studio again, which PR 35 had closed. Orb's account also needs a permission group.
+- Limited accounts were tested with a real sandboxed chat on a throwaway Studio, not on the live one. Workshop sandboxes with the network on can reach the home network, so don't use those for other people.
 - PR tracking for threads is only a proposal; Wizard hasn't approved it.
 - GitHub Actions has run nothing here since 2026-12-20, so run tests yourself.
 
 ## Next steps
-- Give Orb's work routes a rule in `policy.ts`, with a test. Don't make Orb a super admin as a shortcut.
-- Set `AUTH_JWT_SECRET` on the main copy when Wizard agrees. Everyone has to sign in again afterwards.
-- Try one sandboxed chat from a limited account (a new empty profile, never a clone: a clone copies its keys).
+- Rebuild the main copy from `main` when Wizard agrees, set `AUTH_JWT_SECRET` in the same go (everyone signs in again), then put Orb's account in a group with the permissions it needs. Don't make Orb a super admin as a shortcut.
+- On the live copy, try one sandboxed chat from a limited account (a new empty profile, never a clone: a clone copies its keys).
 - Pick an everyday model for both profiles once the graphics cards are safe to use.
 - Try the Android page's live screen on a real tablet.
 
