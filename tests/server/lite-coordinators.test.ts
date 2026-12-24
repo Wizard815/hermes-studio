@@ -23,7 +23,7 @@ vi.mock('../../packages/server/src/modules/studio/public/sessions', () => ({
 }))
 
 import { ProjectStore } from '../../packages/server/src/modules/studio/services/projects/store'
-import { ProjectService, projectContextBlock, projectLately, briefStale, type ProjectRuntime } from '../../packages/server/src/modules/studio/services/projects/service'
+import { ProjectService, projectContextBlock, projectLately, briefStale, liteBrief, LITE_BRIEF_MARK, type ProjectRuntime } from '../../packages/server/src/modules/studio/services/projects/service'
 import { answerAsk, ASK_MS, wrongThread, wordScores, autoWantsLite, copPrecheck, copSay, NEW_PHRASE, copWithModel, copWithRanker, rankerCopRules, rankerMove, rankWithArgos, decide, isChatter, parseLite, pick, rank, readCop, readDecision, scoreDocs, shieldCheck, words, rememberAsk, forgetAsk, memoryDocText, normalizeThreadMemory, MEMORY_ASKS, type LiteDoc } from '../../packages/server/src/modules/studio/services/projects/lite'
 import { readCoordination, requireBoards, saveCoordination, setCoordinationPath } from '../../packages/server/src/modules/studio/services/projects/coordination'
 
@@ -848,5 +848,47 @@ describe('TestLite_rankerCop', () => {
     await expect(svc.updateBrief(project.id, { text: 'x'.repeat(1501) }, 'coordinator')).rejects.toThrow(/under 1500/)
     // Lately is code-made: finished threads and recent ask words.
     expect(projectLately({ threads: [] })).toBe('')
+  })
+
+  it('Lite brief: the reranker picks the telling recent lines, keeps what the person wrote on top, at most once an hour', async () => {
+    // The ranker's scores (fake /v1/rerank): the deploy line wins, the old build line loses.
+    const calls: any[] = []
+    const fetcher = (async (_url: string, init: any) => {
+      const body = JSON.parse(init.body)
+      calls.push(body)
+      return new Response(JSON.stringify({ results: body.documents.map((doc: string, index: number) => ({ index, relevance_score: /deploy|tunnel|demo/i.test(doc) ? 0.9 : 0.1 })) }), { status: 200 })
+    }) as unknown as typeof fetch
+    const env = { STUDIO_LITE_RANKER_MODEL: 'jina-tiny', STUDIO_LITE_RANKER_URL: 'http://argos:8080/v1' }
+    const svc = service(fakeRuntime(), null, [], [], env, fetcher)
+    const project = await svc.create({ name: 'House', folder: '/srv/house2', instructions: 'Build the homelab apps.', coordinatorMode: 'lite', liteModel: 'ranker' })
+    await svc.update(project.id, { brief: 'Build every homelab app.' })
+    const old = await svc.startThread(project.id, { title: 'Build the wiki app', brief: 'Build the wiki app' })
+    const deploy = await svc.startThread(project.id, { title: 'Deploy Overseer on Unraid', brief: 'Deploy Overseer on Unraid' })
+    await svc.coordinatorMessage((await svc.forSession(project.coordinatorSessionId))!.project, project.coordinatorSessionId, deploy.id, 'set up the cloudflare tunnel for the demo', true)
+    // Pure part: the ranker's best lines, the person's words kept on top.
+    const stored = (await store.find(project.id))!
+    const text = (await liteBrief(stored, env, fetcher))!
+    expect(text.startsWith('Build every homelab app.\n\n' + LITE_BRIEF_MARK)).toBe(true)
+    expect(text.indexOf('Deploy Overseer on Unraid')).toBeLessThan(text.indexOf('Build the wiki app'))
+    expect(text).toContain('set up the cloudflare tunnel for the demo')
+    expect(calls[0].query).toContain('House project working on now')
+    // No ranker: words still make one.
+    expect(await liteBrief(stored, {}, fetcher)).toContain(LITE_BRIEF_MARK)
+    // In the service: stale (5 threads since the person's brief) -> Lite writes it when it starts a thread.
+    for (const title of ['Configure remote access', 'Run the demo for friends', 'Move the database']) await svc.startThread(project.id, { title, brief: title })
+    expect(briefStale((await store.find(project.id))!).stale).toBe(true)
+    await svc.liteTurn(project.coordinatorSessionId, 'new thread: deploy the photo app on the server')
+    const after = (await store.find(project.id))!
+    expect(after.brief?.by).toBe('lite')
+    expect(after.brief?.text.startsWith('Build every homelab app.')).toBe(true)
+    expect(after.brief?.history.at(-1)?.text).toBe('Build every homelab app.')
+    expect(briefStale(after).stale).toBe(false)
+    // A second rewrite replaces only Lite's own part, and not within the hour.
+    expect(after.brief!.text.split(LITE_BRIEF_MARK)).toHaveLength(2)
+    expect(old.id).toBeTruthy()
+    // Full keeps its own nudge: Lite never writes a Full project's brief.
+    const full = await svc.create({ name: 'Fully', folder: '/srv/fully', coordinatorMode: 'full' })
+    for (const title of ['One thing', 'Two thing']) await svc.startThread(full.id, { title, brief: title })
+    expect((await store.find(full.id))!.brief).toBeUndefined()
   })
 })
