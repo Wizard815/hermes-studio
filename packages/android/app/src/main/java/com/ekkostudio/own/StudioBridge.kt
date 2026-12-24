@@ -53,7 +53,8 @@ object StudioBridge {
             }),
             openOmiPanel: function () {
               send({ type: 'omi.panel' });
-            }
+            },
+            openDebugSwitch: function () { send({ type: 'debug.panel' }); }
           });
         })();
     """.trimIndent()
@@ -69,6 +70,9 @@ object StudioBridge {
 
         /** Show the native Omi and phone AI panel (it asks before every Termux command itself). */
         data object OmiPanel : Request
+
+        /** Show the debugging switch. The page can open the screen, never turn anything on or off. */
+        data object DebugPanel : Request
     }
 
     /** Parses a page message. Unknown or invalid messages are ignored (null). */
@@ -86,6 +90,7 @@ object StudioBridge {
             "alerts.unpair" -> Request.AlertsUnpair
             "alerts.battery" -> Request.AlertsBattery
             "omi.panel" -> Request.OmiPanel
+            "debug.panel" -> Request.DebugPanel
             else -> null
         }
     }

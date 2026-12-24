@@ -38,6 +38,7 @@ and keep this file small enough to fit into every task context.
 - `docs/agent-limits.md` - run limits: cost, tokens, time and loop detector per run, for every chat type.
 - `docs/watcher.md` - the Watcher: one alert feed and bell for Studio's guards, trust rules, Settings → Watcher and Clean rooms.
 - `docs/approval-alerts.md` - where approvals reach you: Mattermost, the Studio Own Android app (paired phone key, live stream, notifications with Approve / Reject), both or off.
+- `docs/debug-switch.md` - the debugging switch in the Studio Own Android app: USB and Wi-Fi debugging on or off with a time limit, widget, tiles, one-time adb grant.
 - `docs/widgets.md` - home screen widgets for Studio Own: templates or a house model fills one in (checked data, never code), ALLGlance calendar and Vikunja lists, the phone key's two widget routes.
 - `docs/artifacts.md` - Artifacts (Sidebar → Artifacts): chats make widgets, dashboards, website designs and React apps from types (rules, sample, starter, code checks) with `ekko_studio_use_artifacts`; sealed React preview, versions, Add to phone.
 - `docs/getmytools.md` - getmytools built in: `/getmytools` puts the house's MCP/plugin tools behind a picker model (Studio-cli `get_tool`, Hermes tool search per profile), Settings → Tools.
