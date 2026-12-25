@@ -3113,6 +3113,7 @@ export default {
       save: 'Save',
       saved: 'Saved',
       saveFailed: 'Save failed',
+      addHint: 'These are the keys for the providers you already have. To use another one, add it.',
       noProviders: 'No providers configured',
     },
     display: {

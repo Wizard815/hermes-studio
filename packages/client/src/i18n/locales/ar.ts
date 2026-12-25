@@ -3108,6 +3108,7 @@ export default {
       saved: 'تم الحفظ',
       saveFailed: 'فشل الحفظ',
       noProviders: 'لا توجد مزوّدات مُعدّة',
+      addHint: 'هذه مفاتيح المزودين المضافين لديك. لاستخدام مزود آخر، أضفه.',
     },
     display: {
       streaming: 'بث الردود',

@@ -3056,6 +3056,7 @@ export default {
       saved: '已儲存',
       saveFailed: '儲存失敗',
       noProviders: '目前無已設定的模型',
+      addHint: '這裡是已新增供應商的金鑰。要使用其他供應商，請先新增。',
     },
     display: {
       streaming: '串流回應',

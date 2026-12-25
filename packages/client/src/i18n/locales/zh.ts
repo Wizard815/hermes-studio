@@ -3149,6 +3149,7 @@ export default {
       saved: '已保存',
       saveFailed: '保存失败',
       noProviders: '暂无已配置的模型',
+      addHint: '这里是已添加提供商的密钥。要使用其他提供商，请先添加。',
     },
     display: {
       streaming: '流式响应',

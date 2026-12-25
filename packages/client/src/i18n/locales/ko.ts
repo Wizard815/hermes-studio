@@ -3131,6 +3131,7 @@ export default {
       save: '저장',
       saveFailed: '저장 실패',
       saved: '저장됨',
+      addHint: '이미 추가한 제공자의 키입니다. 다른 제공자를 사용하려면 추가하세요.',
     },
   },
 
