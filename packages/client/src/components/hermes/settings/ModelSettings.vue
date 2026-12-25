@@ -6,10 +6,12 @@ import { ref, onMounted } from 'vue'
 import { useModelsStore } from '@/stores/hermes/models'
 import { updateProvider } from '@/api/hermes/system'
 import { useI18n } from 'vue-i18n'
+import { useRouter } from 'vue-router'
 
 const { t } = useI18n()
 const modelsStore = useModelsStore()
 const message = useMessage()
+const router = useRouter()
 
 const savingKey = ref<string | null>(null)
 const editKeys = ref<Record<string, string>>({})
@@ -70,6 +72,12 @@ usePageLoadingTask(() => modelsStore.loading)
 
 <template>
   <section class="settings-section">
+    <div class="add-hint">
+      <span>{{ t('settings.models.addHint') }}</span>
+      <NButton size="small" @click="router.push({ name: 'hermes.models', query: { addProvider: '1' } })">
+        {{ t('models.addProvider') }}
+      </NButton>
+    </div>
     <NSpin :show="modelsStore.loading">
       <div v-if="modelsStore.providers.length === 0" class="empty-hint">
         <NEmpty :description="t('settings.models.noProviders')" />
@@ -136,6 +144,16 @@ usePageLoadingTask(() => modelsStore.loading)
 
 .settings-section {
   margin-top: 16px;
+}
+
+.add-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(10px * var(--spacing-scale, 1));
+  margin-bottom: 14px;
+  color: $text-secondary;
 }
 
 .empty-hint {

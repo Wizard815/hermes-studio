@@ -56,6 +56,7 @@ function handleNavigate(entry: NavigationEntry) {
         <template #trigger>
           <RouteLinkItem class="studio-navigation-rail__item" :class="{ 'studio-navigation-rail__plugin': entry.plugin }" :data-navigation-id="entry.id" :to="entry.to" :active="active(entry)" :aria-label="title(entry)" @click="handleNavigate(entry)">
             <NavigationEntryIcon :entry="entry" />
+            <span class="studio-navigation-rail__label">{{ title(entry) }}</span>
             <span v-if="entry.id === 'connections' && waitingApprovals" class="studio-navigation-rail__badge" data-testid="agent-work-rail-badge">{{ waitingApprovals }}</span>
           </RouteLinkItem>
         </template>
@@ -68,6 +69,7 @@ function handleNavigate(entry: NavigationEntry) {
         <template #trigger>
           <RouteLinkItem class="studio-navigation-rail__item" :to="{ name: 'hermes.settings' }" :active="activeKey === 'settings'" :aria-label="t('sidebar.settings')">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" /></svg>
+            <span class="studio-navigation-rail__label">{{ t('sidebar.settings') }}</span>
           </RouteLinkItem>
         </template>
         {{ t('sidebar.settings') }}
@@ -79,6 +81,17 @@ function handleNavigate(entry: NavigationEntry) {
 <style scoped lang="scss">
 @use '@/styles/variables' as *;
 
+.studio-navigation-rail__label {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: calc(var(--font-size-base, 14px) * 10 / 14);
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .studio-navigation-rail__badge {
   position: absolute;
   top: 2px;
@@ -103,7 +116,7 @@ function handleNavigate(entry: NavigationEntry) {
   align-items: center;
   width: $navigation-rail-width;
   min-height: 0;
-  padding: calc(12px * var(--spacing-scale, 1)) calc(8px * var(--spacing-scale, 1));
+  padding: calc(12px * var(--spacing-scale, 1)) 4px;
   background: transparent;
 
   :deep(.page-sidebar-bottom) { width: 100%; padding: 0 0 calc(16px * var(--spacing-scale, 1)); }
@@ -116,19 +129,23 @@ function handleNavigate(entry: NavigationEntry) {
   width: 100%;
   flex-direction: column;
   align-items: center;
-  gap: calc(8px * var(--spacing-scale, 1));
+  gap: 0;
   overflow-y: auto;
   scrollbar-width: none;
 }
 .studio-navigation-rail__watcher { display: grid; place-items: center; width: 44px; height: 44px; }
-.studio-navigation-rail__bottom { display: flex; flex-direction: column; gap: calc(8px * var(--spacing-scale, 1)); padding-top: 12px; }
+.studio-navigation-rail__bottom { display: flex; flex-direction: column; align-items: center; width: 100%; gap: calc(4px * var(--spacing-scale, 1)); padding-top: 12px; }
 .studio-navigation-rail__item {
   position: relative;
-  display: grid;
-  place-items: center;
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 3px 1px;
   color: $text-muted;
   border-radius: $radius-sm;
   text-decoration: none;

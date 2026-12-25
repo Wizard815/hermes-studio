@@ -40,7 +40,8 @@ export const builtinNavigationEntries = (canManageAgents = false): NavigationEnt
   // Flask icon: throwaway apps and an agent test (docs/test-lab.md).
   ...(canManageAgents ? [{ key: 'testLab', route: 'testLab', label: 'testLab.nav', path: 'M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7 15h10' }] : []),
   { key: 'agents', route: 'hermes.agentManager', label: 'sidebar.agentManager', path: 'M12 8V4H8M7 8h10a3 3 0 0 1 3 3v6a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-6a3 3 0 0 1 3-3M2 14h2M20 14h2M9 13v2M15 13v2' },
-  { key: 'models', route: 'hermes.models', label: 'sidebar.models', path: 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1' },
+  // Chip icon: the models Studio talks to.
+  { key: 'models', route: 'hermes.models', label: 'sidebar.models', path: 'M6 6h12v12H6zM10 10h4v4h-4zM9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4' },
   { key: 'usage', route: 'hermes.usage', label: 'sidebar.usage', path: 'M3 12h4v9H3zM10 7h4v14h-4zM17 3h4v18h-4z' },
   { key: 'studioPlugins', route: 'studio.plugins', label: 'studioPlugins.title' },
   // Fork entry: what changed upstream (Hermes Agent and Ekko Studio). The fork has no API Relay page.
