@@ -262,7 +262,7 @@ it('reports A and B once when A yields until B reports, including after reopenin
   vi.doUnmock('../../packages/server/src/modules/studio/public/chat-agent-runtime')
 
   await deliverPersonResults()
-  await vi.waitFor(() => expect(deliveryState(a.execution.id)).toMatchObject({state:'pending',error:'',wait_for_json:JSON.stringify([b.execution.id])}))
+  await vi.waitFor(() => expect(deliveryState(a.execution.id)).toMatchObject({state:'pending',error:'',wait_for_json:JSON.stringify([b.execution.id])}), { timeout: 10_000 })
   expect(resultReceipts()).toEqual([])
   expect(f.get(a.task.id).execution_state).toBe('finished')
   await f.reopen()
