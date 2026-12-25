@@ -50,6 +50,19 @@ describe('Settings → Git forges', () => {
     await expect(s.service.save({ token: 'two words' })).rejects.toThrow(/spaces/)
   })
 
+  it('keeps a pasted GitHub token under Studio\'s own name and never shows it again', async () => {
+    const s = setup()
+    const view = await s.service.save({ githubToken: 'github_pat_abc' })
+    expect(s.env.STUDIO_GITHUB_TOKEN).toBe('github_pat_abc')
+    expect(view.github).toEqual({ tokenSet: true, saved: true })
+    expect(JSON.stringify(view)).not.toContain('github_pat_abc')
+    await s.service.save({})
+    expect(s.env.STUDIO_GITHUB_TOKEN).toBe('github_pat_abc')
+    await s.service.save({ clearGithubToken: true })
+    expect(s.env.STUDIO_GITHUB_TOKEN).toBeUndefined()
+    await expect(s.service.save({ githubToken: 'two words' })).rejects.toThrow(/spaces/)
+  })
+
   it('tests the forge: answering, token refused, and who the token is', async () => {
     const calls: Array<[string, any]> = []
     let userStatus = 200

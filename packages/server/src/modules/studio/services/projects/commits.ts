@@ -188,6 +188,7 @@ export class ProjectCommitReader {
   private readonly failed = new Map<string, { at: number; error: string }>()
   private readonly inFlight = new Map<string, Promise<string>>()
   private token: Promise<string> | null = null
+  private tokenAt = 0
 
   constructor(private readonly deps: CommitDeps) {}
 
@@ -196,7 +197,10 @@ export class ProjectCommitReader {
   private forge(): ForgeConfig | null { return this.deps.forge !== undefined ? this.deps.forge : forgeConfig() }
 
   private async githubHeaders(): Promise<Record<string, string>> {
-    this.token ??= (this.deps.token ?? defaultToken)().catch(() => '')
+    if (!this.token || Date.now() - this.tokenAt > 60_000) {
+      this.tokenAt = Date.now()
+      this.token = (this.deps.token ?? defaultToken)().catch(() => '')
+    }
     const token = await this.token
     const headers: Record<string, string> = { Accept: 'application/vnd.github+json', 'User-Agent': 'hermes-studio', 'X-GitHub-Api-Version': '2022-11-28' }
     if (token) headers.Authorization = `Bearer ${token}`
