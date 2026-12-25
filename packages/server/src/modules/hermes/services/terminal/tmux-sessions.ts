@@ -61,9 +61,13 @@ export function isSessionForChat(name: string, chatSessionId: string): boolean {
 function runTmux(args: string[], options?: { timeout?: number }): string {
   const bin = tmuxBinary()
   if (!bin) throw new Error('tmux is not available')
-  return execFileSync(bin, args, {
+  // -u: without a UTF-8 locale (the Docker image has none) tmux prints the tabs
+  // in -F formats as "_", so no session is ever found in the list.
+  return execFileSync(bin, ['-u', ...args], {
     encoding: 'utf-8',
     timeout: options?.timeout ?? 10_000,
+    // Keep expected misses (has-session with no server) out of the Studio log.
+    stdio: ['ignore', 'pipe', 'pipe'],
   })
 }
 
@@ -100,6 +104,15 @@ export function listChatSessions(chatSessionId: string): TmuxSessionInfo[] {
   return sessions.sort((a, b) => a.createdAt - b.createdAt)
 }
 
+function hasSession(name: string): boolean {
+  try {
+    runTmux(['has-session', '-t', `=${name}`])
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function ensureTmuxSession(name: string, cwd: string): string {
   // systemd does not export TERM to the Studio server, so the tmux server it
   // spawns inherits none, and a session created here would leave the pane's
@@ -108,7 +121,11 @@ export function ensureTmuxSession(name: string, cwd: string): string {
   // the prompt as literal text ("1;2c0;276;0c", ";3~"). Pin it explicitly
   // rather than depending on the service environment.
   const paneTerm = process.env.TERM && process.env.TERM !== 'dumb' ? process.env.TERM : 'tmux-256color'
-  runTmux(['new-session', '-A', '-d', '-e', `TERM=${paneTerm}`, '-s', name, '-c', cwd])
+  // Not `new-session -A`: on an existing session that attaches, which needs a
+  // terminal and fails here with "open terminal failed: not a terminal".
+  if (!hasSession(name)) {
+    runTmux(['new-session', '-d', '-e', `TERM=${paneTerm}`, '-s', name, '-c', cwd])
+  }
   // Embedding tmux in an xterm.js client:
   //  - terminal-overrides smcup@/rmcup@: avoid the alternate screen so we do
   //    not lose as much rendering context.

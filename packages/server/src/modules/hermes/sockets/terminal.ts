@@ -76,7 +76,7 @@ function getOrCreateAttach(name: string): AttachClient {
   const existing = attaches.get(name)
   if (existing) return existing
 
-  const ptyProcess = pty.spawn('tmux', ['attach-session', '-t', name], {
+  const ptyProcess = pty.spawn('tmux', ['-u', 'attach-session', '-t', name], {
     name: 'xterm-256color',
     cols: 80,
     rows: 24,
