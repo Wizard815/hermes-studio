@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { DEFAULT_REASONING_EFFORTS, agentReasoningEffortOptions, agentReasoningEffortValue, modelReasoningEfforts } from '@/utils/model-reasoning-effort'
+import { isInsideCodeBlock, openTypedCodeBlock } from '@/utils/code-fence'
 import type { NativeEffortChoice } from '@/utils/native-model-families'
 import { isBuiltinEkkoSession, isExternalCodingAgentSession, isHermesSession } from '@/utils/hermes/session-agent'
 import { agentSupportsSessionModelSwitching } from '@/utils/agent-catalog'
@@ -1327,6 +1328,20 @@ async function returnComposerChatToStudio() {
   }
 }
 
+function applyTypedCodeBlock(event?: Event) {
+  const el = textareaRef.value
+  if (!el) return
+  const next = openTypedCodeBlock(el, event)
+  if (next === null) return
+  inputText.value = next
+  autoSizeTextarea(el)
+}
+
+function isCursorInCodeBlock(e: KeyboardEvent): boolean {
+  const el = e.target as HTMLTextAreaElement
+  return isInsideCodeBlock(el.value, el.selectionStart)
+}
+
 function handleCompositionStart() {
   isComposing.value = true
 }
@@ -1334,6 +1349,7 @@ function handleCompositionStart() {
 function handleCompositionEnd() {
   requestAnimationFrame(() => {
     isComposing.value = false
+    applyTypedCodeBlock()
     updateSlashState()
   })
 }
@@ -1370,6 +1386,8 @@ function handleKeydown(e: KeyboardEvent) {
 
   if (e.key !== 'Enter' || e.shiftKey) return
   if (isImeEnter(e)) return
+  // In a code block Enter is a new line; Ctrl/Cmd+Enter still sends.
+  if (!e.ctrlKey && !e.metaKey && isCursorInCodeBlock(e)) return
 
   e.preventDefault()
   handleSend()
@@ -1377,7 +1395,10 @@ function handleKeydown(e: KeyboardEvent) {
 
 function handleInput(e: Event) {
   const el = e.target as HTMLTextAreaElement
-  if (!isComposing.value) updateSlashState()
+  if (!isComposing.value) {
+    applyTypedCodeBlock(e)
+    updateSlashState()
+  }
   // 用户手动拖拽自定义高度时，不覆盖
   if (textareaHeight.value !== null) return
   autoSizeTextarea(el)
