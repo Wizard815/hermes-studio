@@ -14,7 +14,7 @@ const loadError = ref('')
 const busy = ref('')
 const testResult = ref('')
 const testError = ref('')
-const draft = reactive({ url: '', hosts: '', defaultHome: '', githubOwner: '', jobsRepo: '', token: '', clearToken: false })
+const draft = reactive({ url: '', hosts: '', defaultHome: '', githubOwner: '', jobsRepo: '', token: '', clearToken: false, githubToken: '', clearGithubToken: false })
 
 const homeOptions = () => [
   { label: t('gitForges.homeAsk'), value: '' },
@@ -24,7 +24,7 @@ const homeOptions = () => [
 
 function fill(next: ForgeSettingsView) {
   view.value = next
-  Object.assign(draft, { url: next.url, hosts: next.hosts.join(', '), defaultHome: next.defaultHome, githubOwner: next.githubOwner, jobsRepo: next.jobsRepo, token: '', clearToken: false })
+  Object.assign(draft, { url: next.url, hosts: next.hosts.join(', '), defaultHome: next.defaultHome, githubOwner: next.githubOwner, jobsRepo: next.jobsRepo, token: '', clearToken: false, githubToken: '', clearGithubToken: false })
 }
 
 async function load() {
@@ -63,6 +63,13 @@ onMounted(load)
         <span class="forge-status" :data-state="view.github.tokenSet ? 'ok' : 'off'" role="status">
           {{ view.github.tokenSet ? t('gitForges.githubOk') : t('gitForges.githubMissing') }}
         </span>
+      </SettingRow>
+
+      <SettingRow :label="t('gitForges.githubToken')" :hint="view.github.saved ? t('gitForges.tokenSaved') : t('gitForges.githubTokenHint')">
+        <div class="forge-token">
+          <NInput v-model:value="draft.githubToken" type="password" show-password-on="click" size="small" class="input-lg" autocomplete="off" :input-props="{ 'aria-label': t('gitForges.githubToken') }" data-testid="git-forges-github-token" />
+          <NCheckbox v-if="view.github.saved" v-model:checked="draft.clearGithubToken">{{ t('gitForges.clearToken') }}</NCheckbox>
+        </div>
       </SettingRow>
 
       <p v-if="view.source === 'host'" class="forge-note" role="note">{{ t('gitForges.hostWins', { url: view.hostUrl }) }}</p>

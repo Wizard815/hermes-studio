@@ -203,7 +203,8 @@ be http(s). A project keeps 300.
 ## From a repo URL
 
 The New project form lists the repos of the accounts signed in on Studio:
-GitHub (`GH_TOKEN`, `GITHUB_TOKEN` or `gh auth login` on the Studio host) and
+GitHub (Settings → Git forges → GitHub token, or `GH_TOKEN` / `gh auth login`
+on the Studio host) and
 the home forge (Settings → Git forges). Pick one, or paste any repo link in the
 box below the list. A private repo needs a token that can read it. **Browse**
 beside Folder picks a folder under `WORKSPACE_BASE` (the Studio user's home

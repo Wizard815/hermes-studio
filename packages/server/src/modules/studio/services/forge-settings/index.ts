@@ -24,7 +24,7 @@ export interface ForgeSettingsView {
   githubOwner: string
   jobsRepo: string
   tokenSet: boolean
-  github: { tokenSet: boolean }
+  github: { tokenSet: boolean; saved: boolean }
 }
 
 export interface ForgeSettingsInput {
@@ -36,6 +36,9 @@ export interface ForgeSettingsInput {
   /** A new token; empty or missing keeps the saved one. */
   token?: string
   clearToken?: boolean
+  /** A GitHub token for Studio; empty or missing keeps the saved one. */
+  githubToken?: string
+  clearGithubToken?: boolean
 }
 
 export interface ForgeSettingsDeps {
@@ -94,7 +97,7 @@ export class ForgeSettingsService {
       githubOwner: String(forgejo.github_owner || ''),
       jobsRepo: String(forgejo.jobs_repo || ''),
       tokenSet: !!readEnvValue(env, 'FORGE_TOKEN'),
-      github: { tokenSet: !!(await this.deps.githubToken().catch(() => '')) },
+      github: { tokenSet: !!(await this.deps.githubToken().catch(() => '')), saved: !!readEnvValue(env, 'STUDIO_GITHUB_TOKEN') },
     }
   }
 
@@ -109,6 +112,8 @@ export class ForgeSettingsService {
     if (jobsRepo && !/^[\w.-]+\/[\w.-]+$/.test(jobsRepo)) throw new ForgeSettingsError('Jobs repo is OWNER/REPO on the forge, or blank')
     const token = String(input.token || '').trim()
     if (/\s/.test(token)) throw new ForgeSettingsError('The token has spaces in it: paste only the token')
+    const githubToken = String(input.githubToken || '').trim()
+    if (/\s/.test(githubToken)) throw new ForgeSettingsError('The GitHub token has spaces in it: paste only the token')
     await this.deps.updateConfig(profile, (config) => {
       config.skills ||= {}
       config.skills.config ||= {}
@@ -122,6 +127,8 @@ export class ForgeSettingsService {
     await this.deps.saveEnv(profile, 'FORGE_HOSTS', hosts.join(','))
     if (token) await this.deps.saveEnv(profile, 'FORGE_TOKEN', token)
     else if (input.clearToken) await this.deps.saveEnv(profile, 'FORGE_TOKEN', '')
+    if (githubToken) await this.deps.saveEnv(profile, 'STUDIO_GITHUB_TOKEN', githubToken)
+    else if (input.clearGithubToken) await this.deps.saveEnv(profile, 'STUDIO_GITHUB_TOKEN', '')
     await this.deps.changed().catch(() => undefined)
     return this.read()
   }

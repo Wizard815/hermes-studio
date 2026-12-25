@@ -17,7 +17,8 @@ is temporary and deleted after packing.
 
 ## Private repos and "your GitHub repos"
 
-Studio uses `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token` on the Studio host.
+Studio uses the token saved in Settings → Git forges, else `GH_TOKEN`,
+`GITHUB_TOKEN` or `gh auth token` on the Studio host.
 With a token, the dialog lists your repos and private ones can be packed. The
 token reaches git through the environment (`GIT_CONFIG_*`), never the command
 line. Without one, only public repos work.

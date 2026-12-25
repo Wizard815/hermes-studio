@@ -1,12 +1,12 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { forgeConfig, forgeGet, forgePr, type ForgeConfig } from '../forge'
+import { githubToken } from '../repo-pack'
 
 /**
  * Live status of the pull requests on a project's board, on GitHub or the
  * homelab forge (Forgejo/Gitea, FORGE_URL; docs/forge.md): open, draft,
  * merged or closed, and how its checks are doing (docs/projects.md#board).
- * Uses GH_TOKEN or GITHUB_TOKEN, else `gh auth token`, else no token (public
+ * Uses the token saved in Settings → Git forges, else GH_TOKEN or GITHUB_TOKEN,
+ * else `gh auth token`, else no token (public
  * repos only, with GitHub's low anonymous rate limit). Results are cached for
  * a minute so the board's polling stays well inside the limit.
  */
@@ -24,8 +24,6 @@ export type PrResult = PrStatus | { error: string }
 type Fetch = (url: string, init?: { headers?: Record<string, string> }) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>
 
 const CACHE_MS = 60_000
-const run = promisify(execFile)
-
 /** owner, repo and number of a github.com pull request link, else null. */
 export function githubPr(link: string): { owner: string; repo: string; number: number } | null {
   const match = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)(?:[/?#].*)?$/i.exec(link.trim())
@@ -43,13 +41,16 @@ export function summarizeChecks(runs: Array<{ status?: string; conclusion?: stri
 export class PrStatusReader {
   private readonly cache = new Map<string, { at: number; result: PrResult }>()
   private token: Promise<string> | null = null
+  private tokenAt = 0
 
   constructor(private readonly deps: { fetch?: Fetch; token?: () => Promise<string>; now?: () => number; forge?: ForgeConfig | null } = {}) {}
 
   private now() { return this.deps.now ? this.deps.now() : Date.now() }
 
   private async authToken(): Promise<string> {
-    if (!this.token) {
+    // Read again after a minute: a token may be saved in Settings at any time.
+    if (!this.token || Date.now() - this.tokenAt > 60_000) {
+      this.tokenAt = Date.now()
       this.token = (this.deps.token ?? defaultToken)().catch(() => '')
     }
     return this.token
@@ -120,12 +121,5 @@ export function forgeChecks(status: { state?: string; total_count?: number } | n
 }
 
 export async function defaultToken(): Promise<string> {
-  const env = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
-  if (env) return env.trim()
-  try {
-    const { stdout } = await run('gh', ['auth', 'token'], { timeout: 5_000 })
-    return stdout.trim()
-  } catch {
-    return ''
-  }
+  return githubToken()
 }

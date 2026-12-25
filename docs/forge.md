@@ -14,7 +14,10 @@ GitHub is signed in, and saves the forge address, other addresses, token,
 where new repos go (Follow the repo, Home forge or GitHub), the GitHub owner
 for mirrors and the jobs repo into the active Hermes profile. Hermes's
 forgejo skill and Studio then use the same values. **Test** asks the forge
-who the token is. Forgejo and Gitea both work (they share an API); GitLab
+who the token is. **GitHub token** takes a pasted token for Studio's own use
+(listing and cloning repos, pull request status). It is saved as
+`STUDIO_GITHUB_TOKEN` in the profile's `.env`, wins over the host's
+`GH_TOKEN` or `gh` login, and is never shown again. Forgejo and Gitea both work (they share an API); GitLab
 is not supported.
 
 Or, on the Studio host, set:

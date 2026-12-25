@@ -12,7 +12,7 @@ export interface ForgeSettingsView {
   githubOwner: string
   jobsRepo: string
   tokenSet: boolean
-  github: { tokenSet: boolean }
+  github: { tokenSet: boolean; saved: boolean }
 }
 
 export interface ForgeSettingsInput {
@@ -23,6 +23,8 @@ export interface ForgeSettingsInput {
   jobsRepo: string
   token?: string
   clearToken?: boolean
+  githubToken?: string
+  clearGithubToken?: boolean
 }
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) })

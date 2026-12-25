@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process'
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { getActiveProfileName, getProfileDir } from '../../public/profile-config'
+import { readEnvValue } from '../llm-wiki/service'
 import { forgeGitEnv, forgeOrigin, loadForgeSettings, maskToken, type ForgeSettings } from './forge'
 
 /**
@@ -96,7 +98,19 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv, timeout: n
   })
 }
 
+/** Where Settings → Git forges saves a pasted GitHub token: Studio's own name, so agents don't pick it up as theirs. */
+export const GITHUB_TOKEN_KEY = 'STUDIO_GITHUB_TOKEN'
+
+async function savedGithubToken(): Promise<string> {
+  const profile = getActiveProfileName() || 'default'
+  const env = await readFile(join(getProfileDir(profile), '.env'), 'utf8').catch(() => '')
+  return readEnvValue(env, GITHUB_TOKEN_KEY)
+}
+
+/** The token saved in Studio, else the host's GITHUB_TOKEN / GH_TOKEN, else `gh auth token`. */
 export async function githubToken(): Promise<string> {
+  const saved = await savedGithubToken().catch(() => '')
+  if (saved) return saved
   const env = process.env.GH_TOKEN || process.env.GITHUB_TOKEN
   if (env) return env.trim()
   try {
