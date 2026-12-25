@@ -173,6 +173,8 @@ const message = useMessage();
 const { t } = useI18n();
 const isSuperAdmin = computed(() => isStoredSuperAdmin());
 
+// Declared first: opening with ?view=projects switches it off while this file is still setting up.
+const computersView = ref(false);
 // The chat menu's Projects view: the chat list shows projects (a coordinator chat and
 // threads that run in herdr) instead of the chats; picking one opens it here (docs/projects.md).
 const projectsView = ref((() => { try { return localStorage.getItem("studio_chat_list_view") === "projects" } catch { return false } })());
@@ -184,7 +186,6 @@ function setProjectsView(on: boolean) {
 }
 watch(() => route.query.view, view => { if (view === "projects") setProjectsView(true) }, { immediate: true });
 // Other computers (herdr's saved SSH machines) are a list here like Projects; one opens in Terminal.
-const computersView = ref(false);
 const computers = ref<HerdrMachine[]>([]);
 const computersShown = computed(() => computersView.value && isSuperAdmin.value && props.contentMode === "chat" && computers.value.length > 0);
 const terminalMachine = computed(() => (centerMode.value === "herdr" && String(herdrCenterRef.value?.machine || "")) || "");

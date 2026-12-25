@@ -8,6 +8,8 @@ import { studioGroupMessages } from '../../packages/client/src/i18n/studio-group
 import { studioTerminalMessages } from '../../packages/client/src/i18n/studio-terminal-messages'
 import { chatOriginMessages } from '../../packages/client/src/i18n/chat-origin-messages'
 import { chatListMessages } from '../../packages/client/src/i18n/chat-list-messages'
+import { liteCoordinatorMessages } from '../../packages/client/src/i18n/lite-coordinators-messages'
+import { projectPickerMessages } from '../../packages/client/src/i18n/project-picker-messages'
 
 // vue-i18n treats @ | { } as syntax: a stray one (like "git@") throws while a
 // dialog renders. Every Projects string must compile in every locale.
@@ -17,7 +19,7 @@ function keys(value: unknown, prefix = ''): string[] {
 }
 
 describe('TestProjects_messagesCompile', () => {
-  for (const [name, table] of Object.entries({ projectsMessages, studiosMessages, pinCommentMessages, projectStageMessages, studioGroupMessages, studioTerminalMessages, chatOriginMessages, chatListMessages })) {
+  for (const [name, table] of Object.entries({ projectsMessages, studiosMessages, pinCommentMessages, projectStageMessages, studioGroupMessages, studioTerminalMessages, chatOriginMessages, chatListMessages, liteCoordinatorMessages, projectPickerMessages })) {
     it(`${name}: every string compiles in all 12 locales, with the same keys`, () => {
       const locales = Object.keys(table)
       expect(locales.sort()).toEqual(['ar', 'de', 'en', 'es', 'fr', 'ja', 'ko', 'pt', 'ru', 'tr', 'zh', 'zh-TW'])

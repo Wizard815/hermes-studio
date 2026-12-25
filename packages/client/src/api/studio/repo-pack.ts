@@ -7,10 +7,11 @@ export interface GithubRepoSummary { fullName: string; private: boolean; descrip
 export const packRepo = (body: { repo: string; ref?: string; include?: string; compress?: boolean }) =>
   request<RepoPackResult>('/api/studio/repo-pack', { method: 'POST', body: JSON.stringify(body) })
 
-export interface ForgeRepoSummary { fullName: string; private: boolean; url: string }
+export interface ForgeRepoSummary { fullName: string; private: boolean; url: string; cloneUrl: string }
 export interface RepoLists {
   connected: boolean
   repos: GithubRepoSummary[]
+  error?: string
   /** The family Forgejo (skills.config.forgejo.url + FORGE_TOKEN in the Hermes profile). */
   forge?: { configured: boolean; connected: boolean; url: string; repos: ForgeRepoSummary[]; error?: string }
 }

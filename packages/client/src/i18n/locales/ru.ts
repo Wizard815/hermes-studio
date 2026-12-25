@@ -24,6 +24,7 @@ import { agentKeysMessages } from '../agent-keys-messages'
 import { getMyToolsMessages } from '../getmytools-messages'
 import { chatBoardMessages } from '../chat-board-messages'
 import { liteCoordinatorMessages } from '../lite-coordinators-messages'
+import { projectPickerMessages } from '../project-picker-messages'
 import { watcherMessages } from '../watcher-messages'
 import { androidMessages } from '../android-messages'
 import { orbMessages } from '../orb-messages'
@@ -80,6 +81,7 @@ export default {
   ...getMyToolsMessages['ru'],
   ...chatBoardMessages['ru'],
   ...liteCoordinatorMessages['ru'],
+  ...projectPickerMessages['ru'],
   ...watcherMessages['ru'],
   ...vscodeMessages['ru'],
   ...screenMessages['ru'],

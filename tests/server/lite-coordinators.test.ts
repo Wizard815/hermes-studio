@@ -67,6 +67,41 @@ function service(fake = fakeRuntime(), status: any = null, notes: Array<{ sessio
   })
 }
 
+describe('TestLite_pickedModel', () => {
+  it('a model picked from a connected provider is asked there with that provider\'s key, never Argos\'s', async () => {
+    const calls: Array<{ url: string; auth: string; model: string }> = []
+    const fetcher = (async (url: string, init: any) => {
+      calls.push({ url: String(url), auth: init.headers.authorization, model: JSON.parse(init.body).model })
+      return new Response(JSON.stringify({ choices: [{ message: { content: 'nothing' } }] }))
+    }) as unknown as typeof fetch
+    const svc = new ProjectService({
+      store, runtime: () => fakeRuntime().runtime, wakeDelayMs: 60_000, env: { ARGOS_URL: 'http://argos:8080/v1', ARGOS_API_KEY: 'argos-key' }, rankFetch: fetcher, argosStatus: async () => null,
+      upstream: async input => ({ provider: input.provider, baseUrl: 'https://api.z.ai/api/paas/v4', apiKey: input.provider === 'zai' ? 'zai-key' : '' }),
+      waker: () => ({ busy: () => false, run: async () => {}, note: () => {} }),
+    })
+    const project = await svc.create({ name: 'Picked', coordinatorMode: 'lite', liteModel: 'glm-small', liteProvider: 'zai' })
+    await svc.liteTurn(project.coordinatorSessionId, 'Fix the login test on Safari')
+    expect(calls[0]).toEqual({ url: 'https://api.z.ai/api/paas/v4/chat/completions', auth: 'Bearer zai-key', model: 'glm-small' })
+    expect(calls.some(call => call.auth === 'Bearer argos-key')).toBe(false)
+  })
+})
+
+describe('TestLite_bge', () => {
+  it('the bge choice scores with bge, with no second ranker', async () => {
+    const asked: Array<{ url: string; model: string }> = []
+    const fetcher = (async (url: string, init: any) => {
+      asked.push({ url: String(url), model: JSON.parse(init.body).model })
+      return new Response(JSON.stringify({ results: [{ index: 0, relevance_score: 0.9 }] }))
+    }) as unknown as typeof fetch
+    const fake = fakeRuntime()
+    const svc = service(fake, null, [], [], { ARGOS_URL: 'http://argos:8080/v1', STUDIO_LITE_RANKER_CHECK_MODEL: 'jina-tiny', STUDIO_LITE_BGE_URL: 'http://bge:8301' }, fetcher)
+    const project = await svc.create({ name: 'Bge', coordinatorMode: 'lite', liteModel: 'ranker-bge' })
+    await svc.startThread(project.id, { brief: 'Fix the login test on Safari' })
+    expect(await svc.liteTurn(project.coordinatorSessionId, 'the safari login test is still red')).toContain('Sent to')
+    expect(asked).toEqual([{ url: 'http://bge:8301/v1/rerank', model: 'bge-reranker-v2-m3' }])
+  })
+})
+
 describe('TestLite_words', () => {
   it('drops stop words and stems plurals', () => {
     expect(words('Fix the login tests, please')).toEqual(['fix', 'login', 'test'])

@@ -260,7 +260,7 @@ export async function rank(query: string, docs: LiteDoc[], env: NodeJS.ProcessEn
 export function liteModelEndpoint(env: NodeJS.ProcessEnv = process.env): { url: string; apiKey: string } | null {
   const base = String(env.STUDIO_LITE_URL || env.ARGOS_URL || '').trim().replace(/\/+$/, '')
   if (!/^https?:\/\//i.test(base)) return null
-  return { url: /\/v1$/i.test(base) ? `${base}/chat/completions` : `${base}/v1/chat/completions`, apiKey: String(env.STUDIO_LITE_API_KEY || env.ARGOS_API_KEY || '').trim() }
+  return { url: /\/v\d+$/i.test(base) ? `${base}/chat/completions` : `${base}/v1/chat/completions`, apiKey: String(env.STUDIO_LITE_API_KEY || env.ARGOS_API_KEY || '').trim() }
 }
 
 /** The decision model's standing rules (a system message, so a message cannot pretend to be them). */
@@ -669,9 +669,27 @@ export function resetArgosStatusCache(): void {
  * Null when the ranker is not set or not answering (Simple takes over).
  */
 export const RANKER_COP = 'ranker'
+/** The ranker cop with bge-reranker-v2-m3 (438 MB) scoring the threads. */
+export const RANKER_BGE = 'ranker-bge'
 
 export function isRankerCop(model: string): boolean {
-  return String(model || '').trim().toLowerCase() === RANKER_COP
+  const name = String(model || '').trim().toLowerCase()
+  return name === RANKER_COP || name === RANKER_BGE
+}
+
+/**
+ * The ranker settings a Lite choice runs on. `ranker` is Studio's own
+ * (STUDIO_LITE_RANKER_*). `ranker-bge` makes bge the scorer, with no second
+ * ranker: STUDIO_LITE_BGE_MODEL and _URL name it, else Argos by its usual id.
+ */
+export function rankerEnv(model: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (String(model || '').trim().toLowerCase() !== RANKER_BGE) return env
+  return {
+    ...env,
+    STUDIO_LITE_RANKER_MODEL: env.STUDIO_LITE_BGE_MODEL || 'bge-reranker-v2-m3',
+    STUDIO_LITE_RANKER_URL: env.STUDIO_LITE_BGE_URL || env.STUDIO_LITE_RANKER_URL,
+    STUDIO_LITE_RANKER_CHECK_MODEL: '',
+  }
 }
 
 /** Where the last message went, so a quick follow-up ("like in queue but not sent?") can go there too. */

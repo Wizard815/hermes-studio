@@ -202,6 +202,13 @@ be http(s). A project keeps 300.
 
 ## From a repo URL
 
+The New project form lists the repos of the accounts signed in on Studio:
+GitHub (`GH_TOKEN`, `GITHUB_TOKEN` or `gh auth login` on the Studio host) and
+the home forge (Settings → Git forges). Pick one, or paste any repo link in the
+box below the list. A private repo needs a token that can read it. **Browse**
+beside Folder picks a folder under `WORKSPACE_BASE` (the Studio user's home
+folder by default); a folder elsewhere can still be typed.
+
 **New project** takes a **Repo URL** (`https://`, `ssh://` or `git@host:path`).
 Studio clones it with the host's git (and its credentials) into the folder you
 give, or, with the folder empty, into
@@ -427,7 +434,7 @@ All routes need a super admin.
 | Method and path | Does |
 | --- | --- |
 | `GET /api/studio/projects` | Projects with threads, live status and counts |
-| `POST /api/studio/projects` | New project `{ name, folder?, repo?, instructions?, defaultAgent?, defaultModel?, autoResolveDays? }` |
+| `POST /api/studio/projects` | New project `{ name, folder?, repo?, instructions?, defaultAgent?, defaultModel?, autoResolveDays?, coordinatorMode?, liteModel?, liteProvider? }` |
 | `GET/PUT/DELETE /api/studio/projects/:id` | Read, change, stop being a project (chats and folder stay) |
 | `POST /api/studio/projects/:id/threads` | Start a thread `{ brief, title?, agent? }` |
 | `POST /api/studio/projects/:id/chats` | Existing chat joins `{ sessionId }` |

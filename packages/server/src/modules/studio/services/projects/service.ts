@@ -46,9 +46,10 @@ import {
   BRIEF_HISTORY,
   THREAD_NOW_MAX,
 } from './store'
-import { forgeConfig, onForge } from '../forge'
+import { forgeConfig, onForge, refreshForgeFromProfile } from '../forge'
+import { resolveProviderUpstream } from '../../public/provider-upstream'
 import { PrStatusReader, type PrResult } from './pr-status'
-import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, wrongThread, sharesWords, wordScores, rankerMove, rankerCopRules, type CopMove, type LiteAsk, decide, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick, rememberAsk, forgetAsk, memoryDocText, rankWithArgos } from './lite'
+import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, wrongThread, sharesWords, wordScores, rankerMove, rankerCopRules, type CopMove, type LiteAsk, decide, rankerEnv, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick, rememberAsk, forgetAsk, memoryDocText, rankWithArgos } from './lite'
 import { readCoordination, setOverallSession } from './coordination'
 
 /** What Prompt Shield does with the person's own marked message: hold (default) or mark (route by words only). */
@@ -112,6 +113,8 @@ export interface ProjectDeps {
   wakeDelayMs?: number
   /** Where repo-URL projects are cloned (default: HERMES_WEB_UI_HOME/projects/repos). */
   reposRoot?: string
+  /** A connected provider's address and key, replaceable in tests. */
+  upstream?: typeof resolveProviderUpstream
   /** git clone, replaceable in tests. */
   clone?: (url: string, dest: string) => Promise<void>
   /** Live pull request status, replaceable in tests. */
@@ -556,13 +559,15 @@ export class ProjectService {
    * New project: a Studio chat folder named after it (an existing folder of the
    * same name is reused, so a folder can become a project) and its coordinator chat.
    */
-  async create(input: { name?: unknown; folder?: unknown; instructions?: unknown; forge?: unknown; profile?: unknown; defaultAgent?: unknown; defaultModel?: unknown; repo?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown; coordinatorMode?: unknown; liteModel?: unknown; userId?: string | number | null; categoryId?: number | null }): Promise<ProjectView> {
+  async create(input: { name?: unknown; folder?: unknown; instructions?: unknown; forge?: unknown; profile?: unknown; defaultAgent?: unknown; defaultModel?: unknown; repo?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown; coordinatorMode?: unknown; liteModel?: unknown; liteProvider?: unknown; userId?: string | number | null; categoryId?: number | null }): Promise<ProjectView> {
     const name = clean(input.name, PROJECT_NAME_MAX)
     if (!name) fail('Give the project a name', 400)
     const profile = clean(input.profile, 128) || 'default'
     let folder = clean(input.folder, 1024)
     // A repo URL is cloned first: into the folder given, else under Studio's projects folder.
     const repoInput = clean(input.repo, 600)
+    // The forge's address may only be in the Hermes profile: read it before judging the link.
+    if (repoInput && !forgeConfig()) await refreshForgeFromProfile().catch(() => undefined)
     const repo = repoInput ? repoUrl(repoInput) : ''
     if (repoInput && !repo) fail('A repo is an https://, ssh:// or git@host:path URL', 400)
     if (repo) {
@@ -601,6 +606,7 @@ export class ProjectService {
         autoResolveDays: autoResolveDays(input.autoResolveDays),
         coordinatorMode: coordinatorMode(input.coordinatorMode),
         liteModel: clean(input.liteModel, 200),
+        liteProvider: clean(input.liteProvider, 200),
       })
       return this.view(project)
     } catch (error) {
@@ -610,7 +616,7 @@ export class ProjectService {
     }
   }
 
-  async update(id: string, change: { name?: unknown; folder?: unknown; instructions?: unknown; brief?: unknown; forge?: unknown; defaultAgent?: unknown; defaultModel?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown; coordinatorMode?: unknown; liteModel?: unknown }): Promise<ProjectView> {
+  async update(id: string, change: { name?: unknown; folder?: unknown; instructions?: unknown; brief?: unknown; forge?: unknown; defaultAgent?: unknown; defaultModel?: unknown; worktrees?: unknown; wakeCoordinator?: unknown; autoResolveDays?: unknown; coordinatorMode?: unknown; liteModel?: unknown; liteProvider?: unknown }): Promise<ProjectView> {
     if (change.coordinatorMode !== undefined && !['full', 'lite', 'simple', 'auto'].includes(String(change.coordinatorMode))) fail('The coordinator mode is full, lite, simple or auto', 400)
     // The person's own edit of the living brief: a new version, the old one kept.
     if (typeof change.brief === 'string' && change.brief.trim() && change.brief.trim() !== (await this.store.find(id))?.brief?.text) await this.updateBrief(id, { text: change.brief }, 'person')
@@ -627,6 +633,7 @@ export class ProjectService {
       ...(change.autoResolveDays !== undefined ? { autoResolveDays: this.daysInput(change.autoResolveDays) } : {}),
       ...(change.coordinatorMode !== undefined ? { coordinatorMode: coordinatorMode(change.coordinatorMode) } : {}),
       ...(change.liteModel !== undefined ? { liteModel: clean(change.liteModel, 200) } : {}),
+      ...(change.liteProvider !== undefined ? { liteProvider: clean(change.liteProvider, 200) } : {}),
     }))
     if (change.name !== undefined && project.categoryId && getSessionCategory(project.categoryId)?.name !== project.name) {
       try { renameSessionCategory(project.categoryId, project.name) } catch { /* a folder of that name exists: keep the old folder name */ }
@@ -1813,8 +1820,8 @@ export class ProjectService {
       const chats = this.closestChats(text, myChats)
       const ranker = isRankerCop(model)
       const move = ranker
-        ? await copWithRanker(text, docs, env ?? process.env, fetcher ?? fetch, this.liteLast(project), this.now())
-        : await copWithModel(text, docs, model, env ?? process.env, fetcher ?? fetch, chats, presorted)
+        ? await copWithRanker(text, docs, rankerEnv(model, env ?? process.env), fetcher ?? fetch, this.liteLast(project), this.now())
+        : await copWithModel(text, docs, model, await this.liteEnv(project, env ?? process.env), fetcher ?? fetch, chats, presorted)
       if (!move) return act((await decide(text, docs, { noModel: true, env, fetcher })).choice, 'simple')
       return doMove(move, 'lite', ranker, chats)
     }
@@ -1825,7 +1832,7 @@ export class ProjectService {
     // Auto: Lite's rules first (words, or the ranker when one is set, plus the check). Every move
     // but an ask or a question is acted on; those go to Full with Lite's picks, or, while Argos
     // is busy, to the project's Lite (its small model or ranker).
-    const first = await copWithRanker(text, docs, env ?? process.env, fetcher ?? fetch, this.liteLast(project), this.now()) ?? wordMove()
+    const first = await copWithRanker(text, docs, rankerEnv(project.liteModel, env ?? process.env), fetcher ?? fetch, this.liteLast(project), this.now()) ?? wordMove()
     // Code acts alone only where it is safest: status, small talk, ideas, and a send the words
     // are sure of. Everything else is Full's (on the replay: 24 wrong sends of 792, Lite alone 38).
     const top = wordScores(text, docs)[0]
@@ -1842,6 +1849,22 @@ export class ProjectService {
       : first.move === 'full'
         ? `Auto: the word rules read the person's last message as a question for you, not a thread${picks.length ? ` (closest threads: ${picks.join(', ')})` : ''}. Answer it, or message a thread if it is about one.`
         : `Auto: handed to you to decide. ${read || ''} If you can't tell where it goes, ask the person with numbered choices.`.trim() }
+  }
+
+  /**
+   * The environment for a project's chat model: one picked from a connected
+   * provider is asked there, with that provider's key; the ranker settings stay.
+   */
+  private async liteEnv(project: Project, env: NodeJS.ProcessEnv): Promise<NodeJS.ProcessEnv> {
+    if (!project.liteModel || !project.liteProvider) return env
+    try {
+      const upstream = await (this.deps.upstream ?? resolveProviderUpstream)({ profile: project.profile, provider: project.liteProvider, model: project.liteModel })
+      if (upstream.baseUrl && (!upstream.apiMode || upstream.apiMode === 'chat_completions')) {
+        // 'none', not empty: Argos's key must never go to another provider.
+        return { ...env, STUDIO_LITE_URL: upstream.baseUrl, STUDIO_LITE_API_KEY: upstream.apiKey || 'none' }
+      }
+    } catch { /* the provider is gone or signed out: Lite's usual address, then the words */ }
+    return env
   }
 
   private async liteIdea(project: Project, text: string, from: string, title: string): Promise<string> {

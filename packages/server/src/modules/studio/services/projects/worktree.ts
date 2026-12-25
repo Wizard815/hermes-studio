@@ -3,6 +3,7 @@ import { mkdir, readdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { promisify } from 'node:util'
 import { forgeConfig, forgeGitEnv, onForge } from '../forge'
+import { githubGitEnv, githubToken } from '../repo-pack'
 
 /**
  * Git worktrees for project threads: each thread gets its own checkout and
@@ -72,14 +73,17 @@ export async function cloneRepo(url: string, dest: string): Promise<void> {
   const entries = await readdir(dest).catch(() => null)
   if (entries && entries.length) throw Object.assign(new Error(`${dest} is not empty. Pick an empty or new folder for the clone.`), { status: 409 })
   await mkdir(dirname(dest), { recursive: true })
+  let auth: Record<string, string> = {}
   try {
     const forge = forgeConfig()
-    const auth = onForge(url, forge) ? forgeGitEnv(forge) : {}
+    // Private repos picked from the list: the forge's token for the forge, GitHub's for github.com.
+    auth = onForge(url, forge) ? forgeGitEnv(forge)
+      : /^https:\/\/github\.com\//i.test(url) ? githubGitEnv(await githubToken()) : {}
     await run('git', ['clone', '--', url, dest], { timeout: 10 * 60_000, maxBuffer: 4 * 1024 * 1024, env: { ...process.env, ...auth, GIT_TERMINAL_PROMPT: '0' } })
   } catch (error: any) {
-    const token = forgeConfig()?.token
+    const tokens = [forgeConfig()?.token, ...Object.values(auth).filter(value => /^AUTHORIZATION: basic /.test(value)).map(value => value.split(' ').at(-1))]
     let reason = String(error?.stderr || error?.message || error).trim().split('\n').filter(Boolean).at(-1) || 'git clone failed'
-    if (token) reason = reason.split(token).join('****')
+    for (const token of tokens) if (token) reason = reason.split(token).join('****')
     throw Object.assign(new Error(`Could not clone ${url}: ${reason}`), { status: 422 })
   }
 }
