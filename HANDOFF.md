@@ -10,13 +10,13 @@ Wizard's fork of Ekko Studio: chats, projects, sandboxes, widgets and artifacts 
 
 ## Where things stand
 - The main copy runs `main` at `210221b84` since the afternoon of 2026-12-24, with PRs up to 36: living brief, artifacts, getmytools examples, accounts and permissions. `AUTH_JWT_SECRET` is set.
-- Orb signs in but gets a 403 until its account is in a permission group. That is Wizard's step, so don't add it another way.
+- Orb can send work again. Its permission group is wider than it needs; Wizard should cut it down.
 - Limited accounts were tested with a real sandboxed chat on a throwaway Studio, not on the live one. Workshop sandboxes with the network on can reach the home network, so don't use those for other people.
 - PR tracking for threads is only a proposal; Wizard hasn't approved it.
 - GitHub Actions has run nothing here since 2026-12-20, so run tests yourself.
 
 ## Next steps
-- After Wizard makes Orb's group: send one small task from Orb and approve one item. Don't make Orb a super admin as a shortcut.
+- Run one real task with the processor-only house model from start to finish. Then give Orb's account a model.
 - On the live copy, try one sandboxed chat from a limited account (a new empty profile, never a clone: a clone copies its keys).
 - Pick an everyday model for both profiles once the graphics cards are safe to use.
 - Try the Android page's live screen on a real tablet.
