@@ -80,6 +80,20 @@ describe('your GitHub repos', () => {
   })
 })
 
+describe('TestRepoPack_allRepos', () => {
+  const page = (from: number, count: number, next: boolean) => new Response(
+    JSON.stringify(Array.from({ length: count }, (_, i) => ({ full_name: `a/r${from + i}` }))),
+    { headers: next ? { link: '<x?page=2>; rel="next"' } : { link: '<x?page=1>; rel="first"' } })
+
+  it('follows every page, also when the forge caps them below what was asked', async () => {
+    const github = vi.fn(async (url: string) => url.includes('page=1&') ? page(0, 100, true) : page(100, 3, false))
+    expect((await listGithubRepos({ token: async () => 't', fetcher: github as any })).repos).toHaveLength(103)
+    const forge = vi.fn(async (url: string) => url.endsWith('page=1') ? page(0, 30, true) : page(30, 2, false))
+    expect((await listForgeRepos({ forge: async () => FORGE, fetcher: forge as any })).repos).toHaveLength(32)
+    expect(forge).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('the family forge (Forgejo)', () => {
   it('knows forge URLs by address or FORGE_HOSTS, and never takes github.com for it', () => {
     expect(forgeOrigin(new URL('http://192.168.20.5:3030/fam/app'), FORGE)).toBe('http://192.168.20.5:3030')
@@ -123,10 +137,10 @@ describe('the family forge (Forgejo)', () => {
   it('lists forge repos with the token, and says when there is no forge', async () => {
     expect(await listForgeRepos({ forge: noForge })).toMatchObject({ configured: false, repos: [] })
     const fetcher = vi.fn(async (url: string, init: any) => {
-      expect(url).toBe('http://192.168.20.5:3030/api/v1/user/repos?limit=50')
+      expect(url).toBe('http://192.168.20.5:3030/api/v1/user/repos?limit=50&page=1')
       expect(init.headers.Authorization).toBe('token forge-secret')
       return new Response(JSON.stringify([{ full_name: 'fam/app', private: true, html_url: 'http://192.168.20.5:3030/fam/app' }]))
     })
-    expect(await listForgeRepos({ forge: async () => FORGE, fetcher: fetcher as any })).toEqual({ configured: true, connected: true, url: FORGE.url, repos: [{ fullName: 'fam/app', private: true, url: 'http://192.168.20.5:3030/fam/app' }] })
+    expect(await listForgeRepos({ forge: async () => FORGE, fetcher: fetcher as any })).toEqual({ configured: true, connected: true, url: FORGE.url, repos: [{ fullName: 'fam/app', private: true, url: 'http://192.168.20.5:3030/fam/app', cloneUrl: 'http://192.168.20.5:3030/fam/app.git' }] })
   })
 })

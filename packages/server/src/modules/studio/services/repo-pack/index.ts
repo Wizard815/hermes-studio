@@ -152,12 +152,10 @@ export interface GithubRepoSummary { fullName: string; private: boolean; descrip
 export async function listGithubRepos(deps: { token?: () => Promise<string>; fetcher?: typeof fetch } = {}): Promise<{ connected: boolean; repos: GithubRepoSummary[] }> {
   const token = await (deps.token || githubToken)()
   if (!token) return { connected: false, repos: [] }
-  const res = await (deps.fetcher || fetch)('https://api.github.com/user/repos?per_page=100&sort=pushed&affiliation=owner,collaborator,organization_member', {
+  const data = await allPages(page => (deps.fetcher || fetch)(`https://api.github.com/user/repos?per_page=100&page=${page}&sort=pushed&affiliation=owner,collaborator,organization_member`, {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'hermes-studio', 'X-GitHub-Api-Version': '2022-11-28' },
     signal: AbortSignal.timeout(15_000),
-  })
-  if (!res.ok) throw new RepoPackError(res.status === 401 ? 'GitHub did not accept the token on the Studio host.' : `GitHub answered ${res.status}`, 502)
-  const data = await res.json() as any[]
+  }), 100, res => res.status === 401 ? 'GitHub did not accept the token on the Studio host.' : `GitHub answered ${res.status}`)
   return {
     connected: true,
     repos: data.map(repo => ({
@@ -167,23 +165,45 @@ export async function listGithubRepos(deps: { token?: () => Promise<string>; fet
   }
 }
 
-export interface ForgeRepoSummary { fullName: string; private: boolean; url: string }
+/** Most repos listed from one account. */
+const MAX_REPOS = 1000
+
+/** Every page of a repo list: until a page comes back empty, or short of what the first one held. */
+async function allPages(get: (page: number) => Promise<Response>, perPage: number, reason: (res: Response) => string): Promise<any[]> {
+  const all: any[] = []
+  let full = perPage
+  for (let page = 1; all.length < MAX_REPOS; page++) {
+    const res = await get(page)
+    if (!res.ok) throw new RepoPackError(reason(res), 502)
+    const data = await res.json() as any[]
+    all.push(...data)
+    // A forge may cap pages below what was asked for: its Link header says if there is more.
+    const link = res.headers?.get('link')
+    if (page === 1) full = Math.min(perPage, data.length)
+    if (!data.length || (link !== null && link !== undefined ? !/rel="next"/.test(link) : data.length < full || data.length < perPage)) break
+  }
+  return all.slice(0, MAX_REPOS)
+}
+
+export interface ForgeRepoSummary { fullName: string; private: boolean; url: string; cloneUrl: string }
 
 /** The person's repos on the family Forgejo, when the profile has its address and FORGE_TOKEN. */
 export async function listForgeRepos(deps: { forge?: () => Promise<ForgeSettings | null>; fetcher?: typeof fetch } = {}): Promise<{ configured: boolean; connected: boolean; url: string; repos: ForgeRepoSummary[] }> {
   const forge = await (deps.forge || loadForgeSettings)().catch(() => null)
   if (!forge) return { configured: false, connected: false, url: '', repos: [] }
   if (!forge.token) return { configured: true, connected: false, url: forge.url, repos: [] }
-  const res = await (deps.fetcher || fetch)(`${forge.url}/api/v1/user/repos?limit=50`, {
+  const data = await allPages(page => (deps.fetcher || fetch)(`${forge.url}/api/v1/user/repos?limit=50&page=${page}`, {
     headers: { Authorization: `token ${forge.token}`, Accept: 'application/json' },
     signal: AbortSignal.timeout(15_000),
-  })
-  if (!res.ok) throw new RepoPackError(res.status === 401 ? 'The forge did not accept FORGE_TOKEN.' : `The forge answered ${res.status}`, 502)
-  const data = await res.json() as any[]
+  }), 50, res => res.status === 401 ? 'The forge did not accept FORGE_TOKEN.' : `The forge answered ${res.status}`)
   return {
     configured: true,
     connected: true,
     url: forge.url,
-    repos: data.map(repo => ({ fullName: String(repo.full_name), private: !!repo.private, url: String(repo.html_url || `${forge.url}/${repo.full_name}`) })),
+    repos: data.map(repo => ({
+      fullName: String(repo.full_name), private: !!repo.private, url: String(repo.html_url || `${forge.url}/${repo.full_name}`),
+      // Built from the address Studio knows, so the token goes with the clone (html_url may be another name).
+      cloneUrl: `${forge.url}/${repo.full_name}.git`,
+    })),
   }
 }

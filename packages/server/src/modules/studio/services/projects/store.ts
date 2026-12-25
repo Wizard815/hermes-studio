@@ -142,6 +142,8 @@ export interface Project {
   coordinatorMode: CoordinatorMode
   /** Lite's decision model for this project, '' for Studio's default (STUDIO_LITE_MODEL). */
   liteModel: string
+  /** The connected provider liteModel is picked from, '' for STUDIO_LITE_URL / Argos. */
+  liteProvider: string
   /** What the Lite coordinator did, newest last, so the Full one can catch up. */
   liteLog: LiteLogEntry[]
   /**
@@ -312,6 +314,7 @@ export function normalizeProject(raw: any, now = Date.now()): Project | null {
     autoResolveDays: autoResolveDays(raw.autoResolveDays),
     coordinatorMode: coordinatorMode(raw.coordinatorMode),
     liteModel: text(raw.liteModel, 200),
+    liteProvider: text(raw.liteProvider, 200),
     liteLog: (Array.isArray(raw.liteLog) ? raw.liteLog : [])
       .map((item: any) => ({ at: time(item?.at, now), text: text(item?.text, 400), ...(typeof item?.thread === 'string' && item.thread ? { thread: text(item.thread, 80) } : {}) }))
       .filter((item: LiteLogEntry) => item.text)
@@ -386,7 +389,7 @@ export class ProjectStore {
     return null
   }
 
-  async create(input: Omit<Project, 'id' | 'threads' | 'tasks' | 'memory' | 'artifacts' | 'createdAt' | 'updatedAt' | 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode' | 'liteLog' | 'liteModel'> & Partial<Pick<Project, 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode' | 'liteModel'>>): Promise<Project> {
+  async create(input: Omit<Project, 'id' | 'threads' | 'tasks' | 'memory' | 'artifacts' | 'createdAt' | 'updatedAt' | 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode' | 'liteLog' | 'liteModel' | 'liteProvider'> & Partial<Pick<Project, 'worktrees' | 'wakeCoordinator' | 'defaultModel' | 'repo' | 'autoResolveDays' | 'forge' | 'coordinatorMode' | 'liteModel' | 'liteProvider'>>): Promise<Project> {
     const now = Date.now()
     const project = normalizeProject({ ...input, id: randomUUID(), threads: [], tasks: [], memory: [], artifacts: [], createdAt: now, updatedAt: now }, now)
     if (!project) throw Object.assign(new Error('A project needs a name'), { status: 400 })

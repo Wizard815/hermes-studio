@@ -22,6 +22,8 @@ import {
   type ProjectThread,
 } from '@/api/studio/projects'
 import StudiosDialog from './StudiosDialog.vue'
+import FolderPicker from './FolderPicker.vue'
+import { useProjectFormChoices, LITE_LOGIC } from './project-form-choices'
 import { THREAD_AGENTS, THREAD_GROUPS, groupThreads, needsSeen, projectSummary, threadDisplayStatus, threadMenuKeys, type ThreadMenuKey } from './project-groups'
 
 /**
@@ -107,7 +109,14 @@ const forgeOptions = computed(() => [
   { label: t('projects.forge.github'), value: 'github' },
   { label: t('projects.forge.home'), value: 'forge' },
 ])
-const projectForm = reactive({ show: false, editing: '' as string, name: '', folder: '', instructions: '', brief: '', forge: '' as '' | 'github' | 'forge', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3 as number | null, coordinatorMode: 'lite' as CoordinatorMode, liteModel: '', saving: false })
+const projectForm = reactive({ show: false, editing: '' as string, name: '', folder: '', instructions: '', brief: '', forge: '' as '' | 'github' | 'forge', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3 as number | null, coordinatorMode: 'lite' as CoordinatorMode, liteModel: LITE_LOGIC, liteProvider: '', saving: false })
+const { repoOptions, repoNotes, reposLoading, loadRepos, liteOptions, liteValue, pickLite, loadModels } = useProjectFormChoices(projectForm)
+const browsing = ref(false)
+function pickRepo(url: string | null) {
+  projectForm.repo = url || ''
+  // A picked repo names the project, unless the person already did.
+  if (url && !projectForm.name.trim()) projectForm.name = url.replace(/\.git$/, '').split('/').pop() || ''
+}
 const modeOptions = computed(() => (['full', 'lite', 'simple', 'auto'] as const).map(value => ({ label: t(`liteCoordinators.mode.${value}`), value })))
 
 // --- Lite coordinators: the overall chat and the switches (docs/lite-coordinators.md) ---
@@ -131,22 +140,27 @@ async function openOverall() {
 }
 
 function openNewProject() {
-  Object.assign(projectForm, { show: true, editing: '', name: '', folder: '', instructions: '', brief: '', forge: '', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3, coordinatorMode: 'lite', liteModel: '', saving: false })
+  Object.assign(projectForm, { show: true, editing: '', name: '', folder: '', instructions: '', brief: '', forge: '', defaultAgent: 'claude-code', defaultModel: '', repo: '', worktrees: true, wakeCoordinator: true, autoResolveDays: 3, coordinatorMode: 'lite', liteModel: LITE_LOGIC, liteProvider: '', saving: false })
+  browsing.value = false
+  void loadRepos()
+  void loadModels()
 }
 
 function openEditProject(project: Project) {
   Object.assign(projectForm, {
     show: true, editing: project.id, name: project.name, folder: project.folder,
     instructions: project.instructions, brief: project.brief?.text || '', forge: project.forge || '', defaultAgent: project.defaultAgent, defaultModel: project.defaultModel || '',
-    worktrees: project.worktrees !== false, wakeCoordinator: project.wakeCoordinator !== false, autoResolveDays: project.autoResolveDays ?? 3, coordinatorMode: project.coordinatorMode || 'full', liteModel: project.liteModel || '', saving: false,
+    worktrees: project.worktrees !== false, wakeCoordinator: project.wakeCoordinator !== false, autoResolveDays: project.autoResolveDays ?? 3, coordinatorMode: project.coordinatorMode || 'full', liteModel: project.liteModel || '', liteProvider: project.liteProvider || '', saving: false,
   })
+  browsing.value = false
+  void loadModels()
 }
 
 async function saveProject() {
   if (!projectForm.name.trim()) return
   projectForm.saving = true
   try {
-    const input = { name: projectForm.name, folder: projectForm.folder, instructions: projectForm.instructions, ...(projectForm.brief.trim() ? { brief: projectForm.brief.trim() } : {}), ...(projectForm.editing || projectForm.forge ? { forge: projectForm.forge } : {}), defaultAgent: projectForm.defaultAgent, defaultModel: projectForm.defaultModel.trim(), ...(!projectForm.editing && projectForm.repo.trim() ? { repo: projectForm.repo.trim() } : {}), worktrees: projectForm.worktrees, wakeCoordinator: projectForm.wakeCoordinator, autoResolveDays: projectForm.autoResolveDays ?? 3, coordinatorMode: projectForm.coordinatorMode, liteModel: projectForm.liteModel.trim() }
+    const input = { name: projectForm.name, folder: projectForm.folder, instructions: projectForm.instructions, ...(projectForm.brief.trim() ? { brief: projectForm.brief.trim() } : {}), ...(projectForm.editing || projectForm.forge ? { forge: projectForm.forge } : {}), defaultAgent: projectForm.defaultAgent, defaultModel: projectForm.defaultModel.trim(), ...(!projectForm.editing && projectForm.repo.trim() ? { repo: projectForm.repo.trim() } : {}), worktrees: projectForm.worktrees, wakeCoordinator: projectForm.wakeCoordinator, autoResolveDays: projectForm.autoResolveDays ?? 3, coordinatorMode: projectForm.coordinatorMode, liteModel: projectForm.liteModel.trim(), liteProvider: projectForm.liteProvider }
     const saved = projectForm.editing ? await updateProject(projectForm.editing, input) : await createProject(input)
     projectForm.show = false
     await refresh()
@@ -441,10 +455,30 @@ defineExpose({ refresh })
           <NInput v-model:value="projectForm.name" :maxlength="80" data-testid="project-form-name" />
         </NFormItem>
         <NFormItem :label="t('projects.form.folder')" :feedback="t('projects.form.folderHint')">
-          <NInput v-model:value="projectForm.folder" placeholder="~/code/my-app" />
+          <div class="project-form-stack">
+            <div class="project-form-row">
+              <NInput v-model:value="projectForm.folder" placeholder="~/code/my-app" data-testid="project-form-folder" />
+              <NButton :aria-expanded="browsing" data-testid="project-form-browse" @click="browsing = !browsing">{{ browsing ? t('projectPicker.hideBrowse') : t('projectPicker.browse') }}</NButton>
+            </div>
+            <FolderPicker v-if="browsing" :model-value="projectForm.folder" :remember-selection="false" data-theme-surface="card" @update:model-value="value => projectForm.folder = value || ''" />
+          </div>
         </NFormItem>
         <NFormItem v-if="!projectForm.editing" :label="t('projects.form.repo')" :feedback="t('projects.form.repoHint')">
-          <NInput v-model:value="projectForm.repo" placeholder="https://github.com/owner/repo.git" data-testid="project-form-repo" />
+          <div class="project-form-stack">
+            <NSelect
+              :value="projectForm.repo || null"
+              :options="repoOptions"
+              :loading="reposLoading"
+              :placeholder="t('projectPicker.pickRepo')"
+              :aria-label="t('projectPicker.pickRepo')"
+              filterable
+              clearable
+              data-testid="project-form-repo-pick"
+              @update:value="pickRepo"
+            />
+            <p v-for="note in repoNotes" :key="note" class="project-form-note" role="status">{{ note }}</p>
+            <NInput v-model:value="projectForm.repo" :placeholder="t('projectPicker.repoLink')" :input-props="{ 'aria-label': t('projectPicker.repoLink') }" data-testid="project-form-repo" />
+          </div>
         </NFormItem>
         <NFormItem :label="t('projects.form.instructions')" :feedback="t('projects.form.instructionsHint')">
           <NInput v-model:value="projectForm.instructions" type="textarea" :autosize="{ minRows: 3, maxRows: 10 }" :maxlength="8000" />
@@ -468,7 +502,7 @@ defineExpose({ refresh })
           <NSelect v-model:value="projectForm.coordinatorMode" :options="modeOptions" data-testid="project-form-mode" />
         </NFormItem>
         <NFormItem v-if="projectForm.coordinatorMode === 'lite' || projectForm.coordinatorMode === 'auto'" :label="t('liteCoordinators.liteModel')" :feedback="t('liteCoordinators.liteModelHint')">
-          <NInput v-model:value="projectForm.liteModel" placeholder="gemma-4-e2b" data-testid="project-form-lite-model" />
+          <NSelect :value="liteValue" :options="liteOptions" filterable data-testid="project-form-lite-model" @update:value="pickLite" />
         </NFormItem>
         <NFormItem :show-label="false">
           <NCheckbox v-model:checked="projectForm.wakeCoordinator" data-testid="project-form-wake">{{ t('projects.form.wakeCoordinator') }}</NCheckbox>
@@ -528,6 +562,10 @@ defineExpose({ refresh })
 
 <style scoped lang="scss">
 @use '@/styles/variables' as *;
+
+.project-form-stack { display: flex; flex-direction: column; gap: calc(6px * var(--spacing-scale, 1)); width: 100%; min-width: 0; }
+.project-form-row { display: flex; gap: calc(6px * var(--spacing-scale, 1)); }
+.project-form-note { margin: 0; font-size: 12px; color: $text-secondary; }
 
 .projects-list {
   display: flex;

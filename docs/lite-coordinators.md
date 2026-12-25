@@ -301,6 +301,20 @@ word scores decide.
 
 ## Ranker cop
 
+In New project and Edit project, **Lite decision model** is a list. **Decision
+logic (no chat model)** is the ranker cop, and new projects start on it. The
+other entries are the chat models of your connected providers (the ones that
+take OpenAI chat completions). A picked model is asked at that provider with
+that provider's key. If the provider is gone or signed out, Lite asks its usual
+address, then falls back to words.
+
+**Decision logic, bge ranker scores** runs the same rules with
+bge-reranker-v2-m3 doing the scoring and no second ranker. A model server must
+serve it: Argos as `bge-reranker-v2-m3`, or set `STUDIO_LITE_BGE_MODEL` and
+`STUDIO_LITE_BGE_URL`. If it does not answer, word scores are used. On the 74
+real messages below it got 39 right and sent 4 to the wrong thread; words plus
+the jina-tiny check got 34 right with 1 wrong.
+
 Set a project's Lite model (or `STUDIO_LITE_MODEL`) to `ranker` and Lite runs
 no chat model at all: the reranker above scores each open thread, and code
 picks the move. It needs `STUDIO_LITE_RANKER_MODEL`. The code checks
