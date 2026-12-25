@@ -16,7 +16,7 @@ Wizard's fork of Ekko Studio: chats, projects, sandboxes, widgets and artifacts 
 - GitHub Actions has run nothing here since 2026-12-20, so run tests yourself.
 
 ## Next steps
-- Run one real task with the processor-only house model from start to finish. Then give Orb's account a model.
+- Open a pull request for branch `local/person-task-wait-timeout`, the first fix a local model made here. Try one Hermes chat with the processor-only model, and give Orb's account a model.
 - On the live copy, try one sandboxed chat from a limited account (a new empty profile, never a clone: a clone copies its keys).
 - Pick an everyday model for both profiles once the graphics cards are safe to use.
 - Try the Android page's live screen on a real tablet.
