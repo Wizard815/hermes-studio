@@ -1,7 +1,7 @@
 {
   "id": "studio-cli",
   "name": "Ithaca agent",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "apiVersion": 1,
   "description": "Ithaca, the bash-first terminal agent, as an agent you can pick for a chat. It runs the real ithaca program on the Studio machine: its tools, its permission wall, its saved chats. Approvals show up in the chat. Needs the ithaca program (STUDIO_CLI_BIN, or on the PATH).",
   "server": "server.mjs",
