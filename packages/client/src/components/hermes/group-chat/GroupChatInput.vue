@@ -6,6 +6,7 @@ import { useGroupChatStore } from '@/stores/hermes/group-chat'
 import { useSettingsStore } from '@/stores/hermes/settings'
 import { useToolTraceVisibility } from '@/composables/useToolTraceVisibility'
 import { extractClipboardFiles } from '@/utils/clipboard-files'
+import { isInsideCodeBlock, openTypedCodeBlock } from '@/utils/code-fence'
 import ImagePreviewOverlay from '@/components/hermes/chat/ImagePreviewOverlay.vue'
 import ScreenshotButton from '@/components/hermes/chat/ScreenshotButton.vue'
 import { buildMentionOptions, type MentionOption } from './mention-options'
@@ -571,6 +572,9 @@ function handleKeydown(e: KeyboardEvent) {
 
     if (e.key !== 'Enter' || e.shiftKey) return
     if (isComposing.value || e.isComposing || e.keyCode === 229) return
+    // In a code block Enter is a new line; Ctrl/Cmd+Enter still sends.
+    const target = e.target as HTMLTextAreaElement
+    if (!e.ctrlKey && !e.metaKey && isInsideCodeBlock(target.value, target.selectionStart)) return
     e.preventDefault()
     handleSend()
 }
@@ -613,8 +617,18 @@ function completeSend(success: boolean) {
     }
 }
 
+function applyTypedCodeBlock(event?: Event) {
+    const el = textareaRef.value
+    if (!el) return
+    const next = openTypedCodeBlock(el, event)
+    if (next === null) return
+    inputText.value = next
+    if (textareaHeight.value === null) autoSizeTextarea(el)
+}
+
 function handleInput(e: Event) {
     store.emitTyping()
+    if (!isComposing.value) applyTypedCodeBlock(e)
     syncMentionMetadata()
     if (!isComposing.value) {
         updateMentionState()
@@ -660,6 +674,7 @@ function handleCompositionStart() {
 function handleCompositionEnd() {
     requestAnimationFrame(() => {
         isComposing.value = false
+        applyTypedCodeBlock()
         updateMentionState()
     })
 }
