@@ -36,7 +36,8 @@ want to archive or delete, grouped by why:
 - **Nearly empty**: two messages or fewer, and untouched for a day.
 - **Done: its pull request merged**: every github.com pull request the chat
   links to is merged or closed (one merged at least), and untouched for a day.
-  The merged PR's title shows under the chat.
+  The merged PR's title shows under the chat. A chat with its own list of pull
+  requests ([chat-prs.md](chat-prs.md)) is judged by that list only.
 - **Same title as a newer chat**: untouched for a week. The newer chat is
   never suggested in the same list, so one copy always stays.
 - **Not used for 30 days**.

@@ -77,8 +77,8 @@ export type BoardColumn = 'todo' | 'doing' | 'needsYou' | 'review' | 'done'
 export const BOARD_COLUMNS: BoardColumn[] = ['todo', 'doing', 'needsYou', 'review', 'done']
 
 export type BoardCard =
-  | { kind: 'thread'; id: string; title: string; pr: string; column: BoardColumn; thread: ProjectThread; updatedAt: number }
-  | { kind: 'task'; id: string; title: string; pr: string; column: BoardColumn; task: ProjectTask; updatedAt: number }
+  | { kind: 'thread'; id: string; title: string; pr: string; prs: string[]; column: BoardColumn; thread: ProjectThread; updatedAt: number }
+  | { kind: 'task'; id: string; title: string; pr: string; prs: string[]; column: BoardColumn; task: ProjectTask; updatedAt: number }
 
 /** A thread's column comes from its status: working, needs you, finished (review) or resolved (done). */
 export function threadColumn(thread: Pick<ProjectThread, 'resolved' | 'liveStatus' | 'stage'>): BoardColumn {
@@ -92,8 +92,8 @@ export function boardCards(project: Pick<Project, 'threads' | 'tasks'>): Record<
   const columns: Record<BoardColumn, BoardCard[]> = { todo: [], doing: [], needsYou: [], review: [], done: [] }
   const threadIds = new Set(project.threads.map(thread => thread.id))
   const cards: BoardCard[] = [
-    ...project.threads.map(thread => ({ kind: 'thread' as const, id: thread.id, title: thread.title, pr: thread.pr || '', column: threadColumn(thread), thread, updatedAt: thread.updatedAt })),
-    ...(project.tasks || []).filter(task => !threadIds.has(task.threadId)).map(task => ({ kind: 'task' as const, id: task.id, title: task.title, pr: task.pr, column: task.column as BoardColumn, task, updatedAt: task.updatedAt })),
+    ...project.threads.map(thread => ({ kind: 'thread' as const, id: thread.id, title: thread.title, pr: thread.pr || '', prs: thread.prs?.length ? thread.prs : thread.pr ? [thread.pr] : [], column: threadColumn(thread), thread, updatedAt: thread.updatedAt })),
+    ...(project.tasks || []).filter(task => !threadIds.has(task.threadId)).map(task => ({ kind: 'task' as const, id: task.id, title: task.title, pr: task.pr, prs: task.pr ? [task.pr] : [], column: task.column as BoardColumn, task, updatedAt: task.updatedAt })),
   ]
   for (const card of cards.sort((a, b) => b.updatedAt - a.updatedAt)) columns[card.column].push(card)
   return columns

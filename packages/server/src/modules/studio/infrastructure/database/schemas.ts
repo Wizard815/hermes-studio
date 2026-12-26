@@ -209,6 +209,22 @@ export const CHAT_BOARD_CARDS_INDEXES: Record<string, string> = {
   idx_chat_board_cards_board: 'CREATE INDEX IF NOT EXISTS idx_chat_board_cards_board ON chat_board_cards(owner, board, lane)',
 }
 
+/** Each chat's pull requests (docs/chat-prs.md). removed_at keeps a removed one from coming back. */
+export const CHAT_PRS_TABLE = 'chat_prs'
+export const CHAT_PRS_SCHEMA: Record<string, string> = {
+  session_id: 'TEXT NOT NULL',
+  url: 'TEXT NOT NULL',
+  source: "TEXT NOT NULL DEFAULT 'created'",
+  added_at: 'INTEGER NOT NULL',
+  removed_at: 'INTEGER NOT NULL DEFAULT 0',
+}
+/** How far each chat's tool calls have been read for pull requests. */
+export const CHAT_PR_SCANS_TABLE = 'chat_pr_scans'
+export const CHAT_PR_SCANS_SCHEMA: Record<string, string> = {
+  session_id: 'TEXT PRIMARY KEY',
+  last_message_id: 'INTEGER NOT NULL DEFAULT 0',
+}
+
 export const WORKSPACE_DIRECTORIES_TABLE = 'workspace_directories'
 export const WORKSPACE_DIRECTORIES_SCHEMA: Record<string, string> = {
   id: 'INTEGER PRIMARY KEY AUTOINCREMENT',
@@ -1845,6 +1861,8 @@ export function initAllHermesTables(): void {
     })
     syncTable(CHAT_BOARDS_TABLE, CHAT_BOARDS_SCHEMA, { indexes: CHAT_BOARDS_INDEXES })
     syncTable(CHAT_BOARD_CARDS_TABLE, CHAT_BOARD_CARDS_SCHEMA, { indexes: CHAT_BOARD_CARDS_INDEXES })
+    syncTable(CHAT_PRS_TABLE, CHAT_PRS_SCHEMA, { primaryKey: 'session_id, url' })
+    syncTable(CHAT_PR_SCANS_TABLE, CHAT_PR_SCANS_SCHEMA)
     syncTable(TASK_PLANS_TABLE, TASK_PLANS_SCHEMA, {
       indexes: {
         idx_task_plans_identity: 'CREATE UNIQUE INDEX IF NOT EXISTS idx_task_plans_identity ON task_plans(session_id, plan_id)',

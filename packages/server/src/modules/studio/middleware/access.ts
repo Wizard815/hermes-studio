@@ -6,7 +6,7 @@ import { routeAccess } from '../services/access/policy'
 const CHAT_KEYS = ['session_id', 'sessionId', 'parent_session_id', 'parentSessionId', 'session', 'session_ids', 'sessionIds']
 const CHAT_ROUTES = [
   /^\/api\/studio\/sessions\/(?:(?:conversations|hermes)\/)?([^/]+)/i,
-  /^\/api\/studio\/(?:run-limits|chat-tools|chat-notes|tool-load)\/chats\/([^/]+)/i,
+  /^\/api\/studio\/(?:run-limits|chat-tools|chat-notes|chat-prs|tool-load)\/chats\/([^/]+)/i,
   /^\/api\/coding-agents\/(?:runs|cleanroom\/sessions)\/([^/]+)/i,
 ]
 

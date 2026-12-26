@@ -26,6 +26,8 @@ export interface ChatCleanupDeps {
   /** The profile's default model when the chat has none. */
   defaultModel: (profile: string) => Promise<{ provider: string; model: string; apiMode?: string } | null>
   ask: (options: { profile: string; provider: string; model: string; apiMode?: string; systemPrompt: string; prompt: string; purpose: string }) => Promise<string | null>
+  /** The chat's own saved list (docs/chat-prs.md); when it has one, mentions don't count. */
+  saved?: (id: string) => string[]
   prs: (links: string[]) => Promise<Record<string, { state?: string; title?: string } | { error: string }>>
   wikiReady: (profile: string) => Promise<boolean>
   wikiCapture: (profile: string, title: string, content: string) => Promise<string>
@@ -85,7 +87,10 @@ export class ChatCleanupService {
 
   /** For each chat: the pull requests it mentions and their state. */
   async prs(chats: CleanupChat[]): Promise<Record<string, CleanupPr[]>> {
-    const links = new Map(chats.map(chat => [chat.id, prLinksIn(this.deps.messages(chat.id, 50))]))
+    const links = new Map(chats.map(chat => {
+      const saved = this.deps.saved?.(chat.id) || []
+      return [chat.id, saved.length ? saved.slice(-5) : prLinksIn(this.deps.messages(chat.id, 50))]
+    }))
     const all = [...new Set([...links.values()].flat())]
     const states = all.length ? await this.deps.prs(all) : {}
     const out: Record<string, CleanupPr[]> = {}

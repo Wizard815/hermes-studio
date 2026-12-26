@@ -31,7 +31,7 @@ const columns = computed(() => boardCards(props.project))
 // Live PR status from GitHub (cached a minute on the server), refreshed while the board shows.
 const PR_POLL_MS = 60_000
 const prStatus = ref<Record<string, PrResult>>({})
-const prLinks = computed(() => [...props.project.threads.map(item => item.pr), ...(props.project.tasks || []).map(item => item.pr)].filter(Boolean).sort().join(' '))
+const prLinks = computed(() => [...props.project.threads.flatMap(item => item.prs?.length ? item.prs : [item.pr]), ...(props.project.tasks || []).map(item => item.pr)].filter(Boolean).sort().join(' '))
 let prTimer: ReturnType<typeof setInterval> | null = null
 async function loadPrStatus() {
   if (!prLinks.value) { prStatus.value = {}; return }
@@ -226,13 +226,15 @@ function prLabel(link: string): string {
           <p v-if="card.kind === 'task' && card.task.notes" class="project-board-notes">{{ card.task.notes }}</p>
           <div class="project-board-chips">
             <span class="project-board-chip">{{ card.kind === 'thread' ? `${t('projects.board.thread')} · ${card.thread.agent}${card.thread.model ? ` · ${card.thread.model}` : ''}` : t('projects.board.task') }}</span>
-            <a v-if="card.pr" class="project-board-chip project-board-chip--pr" :href="card.pr" target="_blank" rel="noopener noreferrer" :title="card.pr" :aria-label="`${t('projects.board.openPr')} ${prLabel(card.pr)} ${prWords(card.pr)?.state || ''}`" data-testid="project-board-pr-link">
+            <template v-for="link in card.prs" :key="link">
+              <a class="project-board-chip project-board-chip--pr" :href="link" target="_blank" rel="noopener noreferrer" :title="link" :aria-label="`${t('projects.board.openPr')} ${prLabel(link)} ${prWords(link)?.state || ''}`" data-testid="project-board-pr-link">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="2" /><circle cx="6" cy="18" r="2" /><circle cx="18" cy="18" r="2" /><path d="M6 8v8M18 16V9a3 3 0 0 0-3-3h-4M13 4l-2 2 2 2" /></svg>
-              {{ prLabel(card.pr) }}<template v-if="prWords(card.pr)?.state"> · {{ prWords(card.pr)!.state }}</template>
+              {{ prLabel(link) }}<template v-if="prWords(link)?.state"> · {{ prWords(link)!.state }}</template>
             </a>
-            <span v-if="prWords(card.pr)?.checks" class="project-board-chip" :class="`project-board-chip--checks-${prWords(card.pr)!.checksKey}`" :data-testid="`project-board-checks-${card.id}`">{{ prWords(card.pr)!.checks }}</span>
-            <span v-if="prWords(card.pr)?.conflicts" class="project-board-chip project-board-chip--checks-failing">{{ t('projects.board.conflicts') }}</span>
-            <span v-if="prWords(card.pr)?.error" class="project-board-chip project-board-chip--muted" :title="prWords(card.pr)!.error">?</span>
+            <span v-if="prWords(link)?.checks" class="project-board-chip" :class="`project-board-chip--checks-${prWords(link)!.checksKey}`" :data-testid="`project-board-checks-${card.id}`">{{ prWords(link)!.checks }}</span>
+            <span v-if="prWords(link)?.conflicts" class="project-board-chip project-board-chip--checks-failing">{{ t('projects.board.conflicts') }}</span>
+            <span v-if="prWords(link)?.error" class="project-board-chip project-board-chip--muted" :title="prWords(link)!.error">?</span>
+            </template>
             <button v-if="!card.pr" type="button" class="project-board-chip project-board-chip--add" :data-testid="`project-board-add-pr-${card.id}`" @click="editPr(card)">+ {{ t('projects.board.pr') }}</button>
           </div>
           <ProjectCommits :project-id="project.id" :card-id="card.id" v-bind="cardCommits(card)" />

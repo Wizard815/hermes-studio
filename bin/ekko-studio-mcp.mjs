@@ -1628,6 +1628,22 @@ const tools = [
       }, ['action']),
   },
   {
+    name: 'ekko_studio_use_prs',
+    toolset: 'use',
+    description: 'This chat\'s pull requests, across any repo, with live state (open, draft, merged, closed, checks, conflicts). Studio adds one by itself when your command creates it (gh pr create, the GitHub or forge API, forge.py pr create), and your list is in your instructions on every turn as <chat_prs>. Actions: list, add (url: a pull request you opened that is missing), remove (url: one that is not yours). Acts only on the calling chat.',
+    inputSchema: inputSchema({
+        action: {
+          type: 'string',
+          enum: ['list', 'add', 'remove'],
+          description: 'What to do.',
+        },
+        arguments: {
+          type: 'object',
+          description: 'For add and remove: {"url": "https://github.com/owner/repo/pull/12"}.',
+        },
+      }, ['action']),
+  },
+  {
     name: 'ekko_studio_use_artifacts',
     toolset: 'use',
     description: 'Artifacts: things you make for your person to look at and keep in Studio (like Claude\'s artifacts): a document (plan, guide, notes), a diagram (network map, flowchart), slides, a phone home screen widget, a dashboard, a website design, or any small React app (the default). Each type is a template with rules, sample data, a starter and checks your answer must pass. Make one when your person asks for something to see or use rather than a text answer. Unless they said "artifact" themselves, Studio asks them Yes or No on your first type or create call and tells you the answer; on a No, answer in the chat instead. So call type before you write anything. Steps: types (the list), type (type: its id; gives rules, sample, starter, checks and house feeds), create (type, title, content: the whole React component, widget JSON, Markdown document or slides, or Mermaid diagram (document and slides are Markdown, with --- between slides, never React); data: optional JSON for it; feed: optional house feed name read live; note: what changed), then update (id, content and/or data, title, note) as your person asks for changes, always sending the whole content. get (id: its content, checks and whether its preview drew or the error it hit), list (this chat\'s; {"all": true} for all). Studio checks every answer in code: a failed MUST check means nothing was saved and says why; should checks only warn. Give your person the link it returns. React runs sealed: import only react, no network or storage. Only your person can share one with others: they press Share beside it.',
@@ -2764,6 +2780,17 @@ async function callToolInner(name, args = {}, signal) {
       if (!['list', 'set', 'append', 'replace', 'delete'].includes(action)) throw new Error(`Unknown chat notes action: ${args.action}`)
       const fields = args.arguments && typeof args.arguments === 'object' ? args.arguments : {}
       return jsonText(await request(`/api/studio/chat-notes/${action}`, withAuthArgs(args, {
+        method: 'POST',
+        signal,
+        body: { ...fields, sessionId: String(process.env.HERMES_STUDIO_SESSION_ID || args.session_id || '') },
+      })))
+    }
+    case 'ekko_studio_use_prs': {
+      // Studio checks the chat is the caller's.
+      const action = String(args.action || '')
+      if (!['list', 'add', 'remove'].includes(action)) throw new Error(`Unknown pull request action: ${args.action}`)
+      const fields = args.arguments && typeof args.arguments === 'object' ? args.arguments : {}
+      return jsonText(await request(`/api/studio/chat-prs/${action}`, withAuthArgs(args, {
         method: 'POST',
         signal,
         body: { ...fields, sessionId: String(process.env.HERMES_STUDIO_SESSION_ID || args.session_id || '') },

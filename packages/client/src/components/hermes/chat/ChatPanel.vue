@@ -104,6 +104,7 @@ import RunLimitBanner from "../run-limits/RunLimitBanner.vue";
 import ToolLoadBanner from "../tool-load/ToolLoadBanner.vue";
 import RunLimitsModal from "../run-limits/RunLimitsModal.vue";
 import ChatNotesModal from "./ChatNotesModal.vue";
+import ChatPrsModal from "./ChatPrsModal.vue";
 import PageSidebarNav from "@/components/layout/PageSidebarNav.vue";
 import { getStoredUserId, isStoredSuperAdmin } from "@/api/client";
 import { loadNewChatFormPreferences, saveNewChatFormPreferences } from "@/utils/new-chat-form-preferences";
@@ -2070,6 +2071,7 @@ const activeSessionMenuOptions = computed<DropdownOption[]>(() => withHerdrMenuG
     : "chat.openSessionInNewTab"),
   copyId: t("chat.copySessionId"),
   chatNotes: t("chatNotes.menu"),
+  pullRequests: t("chatPrs.menu"),
   runLimits: t("runLimits.menu"),
 }, {
   canRename: activeSessionSupportsPersistence.value,
@@ -2215,6 +2217,7 @@ function openRenameSession(sessionId: string) {
 /** Chat menu → Run limits (docs/agent-limits.md). */
 const showRunLimits = ref(false);
 const showChatNotes = ref(false);
+const showChatPrs = ref(false);
 
 function handleActiveSessionMenuSelect(key: string) {
   if (key.startsWith("herdr:")) {
@@ -2238,6 +2241,9 @@ function handleActiveSessionMenuSelect(key: string) {
   } else if (key === "chat-notes") {
     if (!activeSessionSupportsPersistence.value) return;
     showChatNotes.value = true;
+  } else if (key === "chat-prs") {
+    if (!activeSessionSupportsPersistence.value) return;
+    showChatPrs.value = true;
   } else if (key === "run-limits") {
     if (!activeSessionSupportsPersistence.value) return;
     showRunLimits.value = true;
@@ -3616,6 +3622,7 @@ watch(() => `${chatStore.activeSession?.id || ''}|${chatStore.activeSession?.mes
 
     <RunLimitsModal v-model:show="showRunLimits" :session-id="chatStore.activeSessionId" />
     <ChatNotesModal v-model:show="showChatNotes" :session-id="chatStore.activeSessionId" />
+    <ChatPrsModal v-model:show="showChatPrs" :session-id="chatStore.activeSessionId" />
     <NModal v-model:show="showNewChatSettings">
       <div class="new-chat-settings-panel" role="dialog" aria-modal="true" :aria-label="t('chat.newChatSettings')">
         <header class="new-chat-settings-header">
