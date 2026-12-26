@@ -320,7 +320,7 @@ func (e *Env) startJob(command string, keys map[string]string) Result {
 	pidFile := ""
 	if e.Box != nil {
 		// Its own session inside the container, so kill can reach all of it.
-		pidFile = fmt.Sprintf("/tmp/.studio-cli-job-%d", seq)
+		pidFile = fmt.Sprintf("/tmp/.ithaca-job-%d", seq)
 		// setsid starts a new process and leaves at once when it leads its group, which made a job look ended
 		// while it still ran, with its output lost. -w waits for it (util-linux); busybox's setsid has no -w and needs none.
 		cmd = e.Box.exec(nil, e.Cwd(), "w=; setsid -w true 2>/dev/null && w=-w; exec setsid $w bash -c 'echo $$ > "+pidFile+"; exec bash -c \"$1\"' _ "+shellQuote(command), 0, keys)

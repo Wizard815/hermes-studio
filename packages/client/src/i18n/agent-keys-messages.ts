@@ -22,7 +22,7 @@ const en = {
     empty: "No keys yet. Agents ask for one when a task needs it, or add one below.",
     addTitle: "Add a key",
     name: "Name",
-    nameHint: "Capital letters, digits and _, like HA_TOKEN. Studio-cli uses it as $HA_TOKEN.",
+    nameHint: "Capital letters, digits and _, like HA_TOKEN. Ithaca uses it as $HA_TOKEN.",
     value: "Value",
     valueHint: "Hidden while you type. It can't be shown again; to change it, paste a new one.",
     newValue: "New value (leave empty to keep it)",

@@ -1956,7 +1956,7 @@ export class ProjectService {
 
   /**
    * The person asks the overall coordinator from outside the chat page
-   * (Studio-cli's /assistant). The same turn as in its chat, with the answer
+   * (Ithaca's /assistant). The same turn as in its chat, with the answer
    * handed back instead of written into the chat.
    */
   async overallAsk(text: unknown, caller: { id?: string | number | null; role?: string | null } | null = null): Promise<{ reply: string }> {

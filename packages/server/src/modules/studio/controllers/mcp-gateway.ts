@@ -4,7 +4,7 @@ import {
   mcpGatewayEnabled, relayMcpMessage, saveMcpGatewaySetting,
 } from '../services/mcp-gateway'
 
-/** MCP gateway (docs/mcp-directory.md#gateway): Studio-cli uses the profile's MCP servers through Studio. */
+/** MCP gateway (docs/mcp-directory.md#gateway): Ithaca uses the profile's MCP servers through Studio. */
 async function respond(ctx: Context, work: (profile: string) => Promise<void>) {
   try {
     if (!mcpGatewayEnabled()) throw new GatewayError('The MCP gateway is off on this Studio. Set STUDIO_MCP_GATEWAY=on and restart Studio.', 404, 'MCP_GATEWAY_OFF')

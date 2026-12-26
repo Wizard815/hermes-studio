@@ -32,7 +32,7 @@ and keep this file small enough to fit into every task context.
 - `docs/lite-coordinators.md` - Full, Lite (small decision model), Simple (words, no model) and Auto (Simple first) project coordinators, `/full` `/lite` `/simple` `/auto`, the overall All projects coordinator, switches for it and chat Boards.
 - `docs/project-commits.md` - board cards list their thread's or PR's commits; hover for a caveman summary from Argos, saved per SHA.
 - `docs/saved-context.md` - saved contexts: `/ctx save|restore|list` and the agents' tool keep a chat's prompt cache by name in Argos; long chats save when quiet and load back when reopened; `/ctx new`.
-- `docs/agent-keys.md` - agent keys: tokens and passwords pasted on Settings → Keys or `studio-cli key add`, sealed at rest, used by agents only with the person's allow (per key, per chat), never shown to the model (`ekko_studio_use_keys` fetch, bash `keys`).
+- `docs/agent-keys.md` - agent keys: tokens and passwords pasted on Settings → Keys or `ithaca key add`, sealed at rest, used by agents only with the person's allow (per key, per chat), never shown to the model (`ekko_studio_use_keys` fetch, bash `keys`).
 - `docs/chat-notes.md` - chat notes: small labelled notes pinned to one chat's prompt (survive compression); chat menu box and `ekko_studio_use_chat_notes`.
 - `docs/chat-board.md` - Boards: All chats (every chat on no other board) and boards you make and put chats on (one lane per chat, only it edits), project boards, sidebar Boards page, `ekko_studio_use_board`.
 - `docs/agent-limits.md` - run limits: cost, tokens, time and loop detector per run, for every chat type.
@@ -41,10 +41,10 @@ and keep this file small enough to fit into every task context.
 - `docs/debug-switch.md` - the debugging switch in the Studio Own Android app: USB and Wi-Fi debugging on or off with a time limit, widget, tiles, one-time adb grant.
 - `docs/widgets.md` - home screen widgets for Studio Own: templates or a house model fills one in (checked data, never code), ALLGlance calendar and Vikunja lists, the phone key's two widget routes.
 - `docs/artifacts.md` - Artifacts (Sidebar → Artifacts): chats make widgets, dashboards, website designs and React apps from types (rules, sample, starter, code checks) with `ekko_studio_use_artifacts`; sealed React preview, versions, Add to phone.
-- `docs/getmytools.md` - getmytools built in: `/getmytools` puts the house's MCP/plugin tools behind a picker model (Studio-cli `get_tool`, Hermes tool search per profile), Settings → Tools.
+- `docs/getmytools.md` - getmytools built in: `/getmytools` puts the house's MCP/plugin tools behind a picker model (Ithaca `get_tool`, Hermes tool search per profile), Settings → Tools.
 - `docs/hermes-tool-load.md` - too many tools for a small model: the chat notice, the tool search switch per profile.
 - `docs/chat-tools.md` - Connectors in the composer + menu: MCP servers and Hermes toolsets on or off for one chat, from its next message.
-- `docs/studio-cli.md` - Studio-cli (`packages/studio-cli`, Go): the bash-first terminal agent on Argos or Studio's Model API; permission modes, MCP to the house, ACP mode, and the built-in plugin that lists it as a chat agent in Studio (`plugins/builtin/studio-cli`); `go test ./...` in that folder.
+- `docs/ithaca.md` - Ithaca (`packages/studio-cli`, Go): the bash-first terminal agent on Argos or Studio's Model API; permission modes, MCP to the house, ACP mode, and the built-in plugin that lists it as a chat agent in Studio (`plugins/builtin/studio-cli`); `go test ./...` in that folder.
 - `docs/bash-help.md` - shell batching help: a prompt block for every harness, the `studio-batch` script, Hermes's terminal line, switch per profile, A/B results.
 - `docs/ui-skills.md` - UI skills (bundled): design skills copied once into Hermes, Ekko and every coding agent; removal, edits, switch.
 - `docs/test-lab.md` - Test Lab: throwaway app containers, one agent test on a pinned, capped model, report and cleanup by label.
@@ -80,7 +80,7 @@ Empty suites are allowed during the reset; this does not waive new-feature tests
 - `packages/client/src` - Vue 3 client, stores, routes, i18n, API helpers.
 - `packages/server/src` - Koa API, Socket.IO, persistence, Hermes integration.
 - `packages/ekko-agent` - canonical Ekko runtime, profiles, providers, tools, memory, skills, and package docs.
-- `packages/studio-cli` - Studio-cli, the terminal agent (Go 1.24, its own module; not part of the npm build).
+- `packages/studio-cli` - Ithaca, the terminal agent (Go 1.24, its own module; not part of the npm build).
 - `packages/desktop` - Electron wrapper, bundled Python/Hermes runtime, release artifacts.
 - `packages/mcu` - ESP32-C3 and ESP32-S3 firmware, board projects, and release images.
 - `tests` - focused Vitest tests for new features, organized by area.

@@ -5,9 +5,9 @@ import { getChatRunServer } from '../public/chat-run'
 
 /**
  * Agent keys (docs/agent-keys.md). Two sides, kept apart by who calls:
- * - the person (a signed-in browser, app or Studio-cli login token): adds,
+ * - the person (a signed-in browser, app or Ithaca login token): adds,
  *   fills, changes, removes keys and Yes per chat; `value` hands a key to the
- *   person's own Studio-cli.
+ *   person's own Ithaca.
  * - agents (run credentials, model-run tokens): list, ask, fetch. They never
  *   get a value, and can't call the person's side even through
  *   ekko_studio_api_request: an agent's token is refused there.
@@ -38,7 +38,7 @@ function owner(ctx: Context): string {
 function personOnly(ctx: Context): string {
   const state = ctx.state as Record<string, unknown>
   if (state.agentRunCredential || state.runBinding || state.sessionShare || state.serverTokenAuth || !state.interactiveLogin) {
-    throw new KeyError('Only you can manage keys, from Studio\'s Keys page or your own Studio-cli. Agents ask with the keys tool.', 403, 'person_only')
+    throw new KeyError('Only you can manage keys, from Studio\'s Keys page or your own Ithaca. Agents ask with the keys tool.', 403, 'person_only')
   }
   return owner(ctx)
 }

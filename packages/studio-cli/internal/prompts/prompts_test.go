@@ -42,25 +42,25 @@ func TestPrompts_AddFromAddressKeepsTheSourceForUpdate(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(body)) }))
 	defer srv.Close()
 	home := t.TempDir()
-	addr := srv.URL + "/prompts/studio-cli-homelab.md" // http is allowed from this machine only
+	addr := srv.URL + "/prompts/ithaca-homelab.md" // http is allowed from this machine only
 	p, err := Add(context.Background(), home, addr, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Name != "studio-cli-homelab" || p.Source != addr {
+	if p.Name != "ithaca-homelab" || p.Source != addr {
 		t.Fatalf("got %+v", p)
 	}
 	if text := Text(home, nil); !strings.Contains(text, "version one") || strings.Contains(text, "studio-cli source") {
 		t.Fatalf("the source line stays out of the prompt:\n%s", text)
 	}
 	body = "# House\nversion two\n"
-	if _, err := Update(context.Background(), home, "studio-cli-homelab"); err != nil {
+	if _, err := Update(context.Background(), home, "ithaca-homelab"); err != nil {
 		t.Fatal(err)
 	}
 	if text := Text(home, nil); !strings.Contains(text, "version two") {
 		t.Fatalf("update didn't fetch again:\n%s", text)
 	}
-	if err := Remove(home, "studio-cli-homelab"); err != nil || len(List(home, nil)) != 0 {
+	if err := Remove(home, "ithaca-homelab"); err != nil || len(List(home, nil)) != 0 {
 		t.Fatalf("remove: %v", err)
 	}
 }

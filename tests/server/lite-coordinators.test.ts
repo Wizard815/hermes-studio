@@ -259,7 +259,7 @@ describe('TestLite_overall', () => {
     expect(games.coordinatorSessionId).toBeTruthy()
   })
 
-  it('answers a message from outside its chat (Studio-cli /assistant) and says no when switched off', async () => {
+  it('answers a message from outside its chat (Ithaca /assistant) and says no when switched off', async () => {
     const fake = fakeRuntime()
     const svc = service(fake, null, [], [])
     await svc.create({ name: 'Games', folder: '/srv/games', instructions: 'Godot platformer and puzzle games', coordinatorMode: 'lite' })

@@ -1,4 +1,4 @@
-// Package getmytools is the tool picker built into Studio-cli, after
+// Package getmytools is the tool picker built into Ithaca, after
 // Wizard815/getmytools: when it is on, the model holds only the basic
 // tools and asks get_tool for the rest. The picker sees every MCP tool
 // (one line each), lets a decision model choose the one to three an ask

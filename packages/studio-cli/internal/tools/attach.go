@@ -66,7 +66,7 @@ func LoadAudio(ctx context.Context, path string) (data, format string, err error
 		if lerr != nil {
 			return "", "", fmt.Errorf("%s: models take wav or mp3, and ffmpeg is not installed to convert it. Install ffmpeg, or convert the file yourself", filepath.Base(path))
 		}
-		tmp, terr := os.CreateTemp("", "studio-cli-audio-*.mp3")
+		tmp, terr := os.CreateTemp("", "ithaca-audio-*.mp3")
 		if terr != nil {
 			return "", "", terr
 		}

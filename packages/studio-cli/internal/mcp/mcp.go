@@ -99,7 +99,7 @@ func Connect(ctx context.Context, spec Spec) (*Client, error) {
 	init, err := c.call(ictx, "initialize", map[string]any{
 		"protocolVersion": "2025-03-26",
 		"capabilities":    map[string]any{},
-		"clientInfo":      map[string]any{"name": "studio-cli", "version": "1"},
+		"clientInfo":      map[string]any{"name": "ithaca", "version": "1"},
 	})
 	if err != nil {
 		c.Close()

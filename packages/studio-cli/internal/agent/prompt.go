@@ -13,7 +13,7 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/skills"
 )
 
-const corePrompt = `You are Studio-cli, a command-line agent for coding and for running a homelab. You work in the user's terminal, on their machine, with their files and their house's apps.
+const corePrompt = `You are Ithaca, a command-line agent for coding and for running a homelab. You work in the user's terminal, on their machine, with their files and their house's apps.
 
 How to work
 - Bash is your main tool. Look before you answer: ls, grep -rn, find, sed -n, git, curl, jq and any installed program. Never guess what a file or a system says when you can check.
@@ -65,7 +65,7 @@ func SkillDirs(home, cwd string) []string {
 	return dirs
 }
 
-// FindSkills lists skills from Studio-cli's, the project's and Claude's folders, packs included.
+// FindSkills lists skills from Ithaca's, the project's and Claude's folders, packs included.
 func FindSkills(home, cwd string) []Skill { return skills.Find(SkillDirs(home, cwd)) }
 
 // gitRoot is the top of the repository cwd is in, or "".

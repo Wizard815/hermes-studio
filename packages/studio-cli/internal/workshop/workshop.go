@@ -1,4 +1,4 @@
-// Package workshop is the little of Workshop's API that Studio-cli's
+// Package workshop is the little of Workshop's API that Ithaca's
 // settings need: check a key (GET /api/limits). The key is an API key
 // made on Workshop's page (API keys card).
 package workshop

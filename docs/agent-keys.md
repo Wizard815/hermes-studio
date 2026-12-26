@@ -7,11 +7,11 @@ agent uses a key only when the person allows it, and never sees the value.
 
 There are two vaults with the same rules:
 
-| | Studio | Studio-cli |
+| | Studio | Ithaca |
 |---|---|---|
-| Where | `<HERMES_WEB_UI_HOME>/agent-keys/keys.json` | `~/.studio-cli/vault/keys.json` |
+| Where | `<HERMES_WEB_UI_HOME>/agent-keys/keys.json` | `~/.ithaca/vault/keys.json` |
 | Sealing key | `STUDIO_KEYS_SECRET`, else `agent-keys/.secret` | `STUDIO_CLI_VAULT_KEY`, else `vault/.key` |
-| The person adds keys | Settings → Keys | `studio-cli key add NAME` |
+| The person adds keys | Settings → Keys | `ithaca key add NAME` |
 | An agent asks for one | `ekko_studio_use_keys` `ask` | the `keys` tool, `ask` |
 | An agent uses one | `ekko_studio_use_keys` `fetch`: Studio makes the HTTP call | bash `keys: ["NAME"]`: the command gets `$NAME` |
 
@@ -39,7 +39,7 @@ the sealing key off the disk, and use clean rooms for agents you don't trust.
 
 The person's side is `GET/POST /api/studio/agent-keys`, `PATCH/DELETE
 /api/studio/agent-keys/:id`, `POST …/requests/:id/fill|decline`, `POST/DELETE
-…/:id/grants`, and `GET …/value?name=` (for the person's own Studio-cli). All
+…/:id/grants`, and `GET …/value?name=` (for the person's own Ithaca). All
 of these refuse agents' credentials (run credentials, model-run tokens, the
 server token, share links), so an agent can't add, unlock or allow a key even
 through `ekko_studio_api_request`.
@@ -58,17 +58,17 @@ The agents' side is `POST /api/studio/agent-keys/tool/list|ask|fetch`, the
   `needs_yes`. The answer (256 KB at most) has the key masked as `[key NAME]`,
   also in base64 and URL-encoded forms.
 
-## Studio-cli
+## Ithaca
 
 ```bash
-studio-cli key add HA_TOKEN --note "Home Assistant" --allow ask   # typed hidden, or piped in
-studio-cli key list
-studio-cli key allow HA_TOKEN always
-studio-cli key rm HA_TOKEN
+ithaca key add HA_TOKEN --note "Home Assistant" --allow ask   # typed hidden, or piped in
+ithaca key list
+ithaca key allow HA_TOKEN always
+ithaca key rm HA_TOKEN
 ```
 
 There is no command that prints a value, and a value is never a command-line
-argument (shell history, `ps`). `studio-cli key` refuses to run inside a
+argument (shell history, `ps`). `ithaca key` refuses to run inside a
 chat's own bash.
 
 In a chat, the model calls `keys` `ask` when it needs a key. The person gets a
@@ -80,7 +80,7 @@ An `ask` key gets a question that shows the whole command; `[a]` allows it for
 the rest of the chat. With nobody to ask (`-p`), an `ask` key is refused. Every
 value handed out in a chat is masked in all later command output.
 
-When Studio-cli is linked to a Studio (`STUDIO_URL` + a person's login token),
+When Ithaca is linked to a Studio (`STUDIO_URL` + a person's login token),
 a key that is not on this machine comes from Studio's vault, with Studio's
 `allow`. Studio's hosts list does not apply to bash: the command gets the key
 itself, which is why the question shows the command. Keys can't go into a
@@ -96,6 +96,6 @@ Turn agents' keys off with `"keys": false` in `config.json` or
 - *Not run: there is no key HA_TOKEN*: the agent should ask with `ask`, not
   ask you to paste it in the chat.
 - *needs the person's Yes*: a Studio agent called `fetch` without `context_id`,
-  or a Studio-cli run had nobody to ask. Set the key to `always` if that chat
+  or an Ithaca run had nobody to ask. Set the key to `always` if that chat
   should not need you.
 - Removing a key here does not revoke it where it was made. Revoke it there too.

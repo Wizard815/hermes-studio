@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 
 /**
- * One `studio-cli acp` program: JSON-RPC 2.0, one message per line on stdin/stdout
+ * One `ithaca acp` program: JSON-RPC 2.0, one message per line on stdin/stdout
  * (the Agent Client Protocol). The program asks back (`session/request_permission`);
  * `onRequest` answers. `onUpdate` gets every `session/update`.
  */
@@ -19,9 +19,9 @@ export function startAcp({ command, args, cwd, env, onUpdate, onRequest, onStder
       resolve()
     }
     child.on('error', error => finish(error.code === 'ENOENT'
-      ? new Error(`The studio-cli program wasn't found (${command}). Install it on the Studio machine or set STUDIO_CLI_BIN.`)
-      : new Error(`Couldn't start studio-cli: ${error.message}`)))
-    child.on('close', code => finish(new Error(`studio-cli stopped${code === null ? '' : ` (exit ${code})`}${errors.trim() ? `: ${errors.trim().slice(-600)}` : ''}`)))
+      ? new Error(`The ithaca program wasn't found (${command}). Install it on the Studio machine or set STUDIO_CLI_BIN.`)
+      : new Error(`Couldn't start ithaca: ${error.message}`)))
+    child.on('close', code => finish(new Error(`ithaca stopped${code === null ? '' : ` (exit ${code})`}${errors.trim() ? `: ${errors.trim().slice(-600)}` : ''}`)))
   })
   const write = message => {
     if (ended || !child.stdin.writable) return
@@ -47,7 +47,7 @@ export function startAcp({ command, args, cwd, env, onUpdate, onRequest, onStder
       } else if (waiting.has(String(message.id))) {
         const { resolve, reject } = waiting.get(String(message.id))
         waiting.delete(String(message.id))
-        if (message.error) reject(Object.assign(new Error(String(message.error.message || 'studio-cli refused the request')), { code: message.error.code }))
+        if (message.error) reject(Object.assign(new Error(String(message.error.message || 'ithaca refused the request')), { code: message.error.code }))
         else resolve(message.result ?? null)
       }
     }
@@ -59,7 +59,7 @@ export function startAcp({ command, args, cwd, env, onUpdate, onRequest, onStder
       return new Promise((resolve, reject) => { waiting.set(String(id), { resolve, reject }); write({ id, method, params }) })
     },
     notify(method, params) { write({ method, params }) },
-    /** Close stdin (studio-cli leaves on its own), then make sure it is gone. */
+    /** Close stdin (ithaca leaves on its own), then make sure it is gone. */
     async close(graceMs = 2000) {
       if (ended) return
       try { child.stdin.end() } catch {}

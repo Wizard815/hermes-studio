@@ -1,4 +1,4 @@
-// Package config reads Studio-cli's settings: a JSON file, then the
+// Package config reads Ithaca's settings: a JSON file, then the
 // environment, then flags. Secrets are named by env var, never stored.
 package config
 
@@ -29,7 +29,7 @@ type RunApp struct {
 	KeyEnv string `json:"key_env,omitempty"` // the env var that holds the key
 }
 
-// RunApps is every run gateway Studio-cli knows: the settings file's, then
+// RunApps is every run gateway Ithaca knows: the settings file's, then
 // STUDIO_CLI_RUNS_<NAME>_URL and _KEY from the environment (they win).
 func (c *Config) RunApps() map[string]*runs.App {
 	out := map[string]*runs.App{}
@@ -114,7 +114,7 @@ func (g Guard) Scans(kind string) bool {
 	return false
 }
 
-// WorkshopLink is where Workshop is and which key Studio-cli uses there.
+// WorkshopLink is where Workshop is and which key Ithaca uses there.
 type WorkshopLink struct {
 	URL    string `json:"url,omitempty"`     // e.g. http://unraid:8175 (no /mcp)
 	KeyEnv string `json:"key_env,omitempty"` // the variable (or keys.env entry) with the key
@@ -221,13 +221,13 @@ type Config struct {
 	// Bar: false turns off the text bar pinned to the bottom of the terminal (the menu and the footer with it);
 	// true turns it on where it is off by default (a Windows console). STUDIO_CLI_BAR=on|off wins.
 	Bar *bool `json:"bar,omitempty"`
-	// LoopCut: false stops Studio-cli from cutting replies that repeat themselves.
+	// LoopCut: false stops Ithaca from cutting replies that repeat themselves.
 	LoopCut *bool `json:"loop_cut,omitempty"`
 	// Forget: true gives the model a forget tool to drop old tool results itself.
 	Forget bool `json:"forget,omitempty"`
 	// Workshop is the house's Workshop (throwaway jobs and workspaces): its
 	// address and the name of the variable or keys.env entry that holds this
-	// caller's key. Set it in /settings → Workshop or with `studio-cli workshop connect`.
+	// caller's key. Set it in /settings → Workshop or with `ithaca workshop connect`.
 	// STUDIO_WORKSHOP_URL and STUDIO_WORKSHOP_KEY still work when it is empty.
 	Workshop WorkshopLink `json:"workshop,omitempty"`
 	// PromptsOff names add-on prompts (files in <home>/prompts) that are not added to chats.
@@ -239,13 +239,13 @@ type Config struct {
 	Homelab    *bool    `json:"homelab,omitempty"` // false: don't add Studio, Radio Tower, Workshop from env
 	// Theme: one of ui.Themes (default, light, dark, forest, castle …). Colors overrides parts of it
 	// (title, accent, prompt, warn, dim) with "#rrggbb" or a 0-255 colour number.
-	// Coordinator: false turns off the chats tool and `studio-cli coordinator`: chats on this PC then can't read or ask each other.
+	// Coordinator: false turns off the chats tool and `ithaca coordinator`: chats on this PC then can't read or ask each other.
 	Coordinator *bool `json:"coordinator,omitempty"`
 	// GetMyTools: when on, the MCP servers' tools sit behind a tool picker
 	// (get_tool, use_tool, put_back) and the model holds only the basic tools.
 	// /getmytools turns it on or off; STUDIO_CLI_GETMYTOOLS=on|off wins.
 	GetMyTools GetMyTools `json:"getmytools,omitempty"`
-	// Keys: false turns off the key vault for agents (the keys tool and bash's keys); `studio-cli key` still works.
+	// Keys: false turns off the key vault for agents (the keys tool and bash's keys); `ithaca key` still works.
 	Keys *bool `json:"keys,omitempty"`
 	// Effort is sent to the model server as reasoning_effort: minimal, low, medium, high, xhigh or max. Empty sends nothing.
 	Effort string `json:"effort,omitempty"`
@@ -260,7 +260,8 @@ type Config struct {
 	Path string `json:"-"`
 }
 
-// Home is Studio-cli's own folder.
+// Home is Ithaca's own folder: STUDIO_CLI_HOME, else ~/.ithaca. The program was
+// called studio-cli, so a ~/.studio-cli from then moves there once.
 func Home() string {
 	if h := os.Getenv("STUDIO_CLI_HOME"); h != "" {
 		return h
@@ -269,7 +270,31 @@ func Home() string {
 	if err != nil {
 		home = "."
 	}
-	return filepath.Join(home, ".studio-cli")
+	return adoptHome(filepath.Join(home, ".ithaca"), filepath.Join(home, ".studio-cli"))
+}
+
+// adoptHome renames the old settings folder to the new name and leaves a link
+// at the old one, so settings, keys and saved chats carry over, and an older
+// program or a saved path still finds them. Where that can't be done (a mount
+// point, no right to make links) the old folder stays in use: one folder, never
+// two that drift apart.
+func adoptHome(dir, old string) string {
+	if _, err := os.Lstat(dir); err == nil {
+		return dir
+	}
+	if _, err := os.Stat(old); err != nil {
+		return dir
+	}
+	if err := os.Rename(old, dir); err != nil {
+		if _, err := os.Lstat(dir); err == nil {
+			return dir // another Ithaca just moved it
+		}
+		return old
+	}
+	if err := os.Symlink(dir, old); err != nil && os.Rename(dir, old) == nil {
+		return old
+	}
+	return dir
 }
 
 // Load reads the config file (if any) and applies the environment.
@@ -439,7 +464,7 @@ func (c *Config) Active() (Provider, string, string, error) {
 	}
 	p, ok := c.Providers[name]
 	if !ok || p.BaseURL == "" {
-		return Provider{}, "", "", fmt.Errorf("no model server is set. Run `studio-cli setup`, or set STUDIO_CLI_BASE_URL (for Argos: http://<argos>:8080/v1) and STUDIO_CLI_MODEL")
+		return Provider{}, "", "", fmt.Errorf("no model server is set. Run `ithaca setup`, or set STUDIO_CLI_BASE_URL (for Argos: http://<argos>:8080/v1) and STUDIO_CLI_MODEL")
 	}
 	key := ""
 	if p.KeyEnv != "" {
@@ -509,7 +534,7 @@ func (c *Config) CoordinatorOn() bool {
 	return c.Coordinator == nil || *c.Coordinator
 }
 
-// GetMyTools is the built-in tool picker (docs/studio-cli.md, "getmytools").
+// GetMyTools is the built-in tool picker (docs/ithaca.md, "getmytools").
 type GetMyTools struct {
 	On    bool   `json:"on,omitempty"`
 	Model string `json:"model,omitempty"` // the decision model; empty = the chat's model

@@ -62,7 +62,7 @@ func TestStudio_TellGoesToTheRightCoordinator(t *testing.T) {
 	defer srv.Close()
 	ctx := context.Background()
 	c := New(srv.URL, "admin")
-	c.Name = "studio-cli@box"
+	c.Name = "ithaca@box"
 
 	out, err := c.Tell(ctx, "Homelab", "the fan test passed")
 	if err != nil || !strings.Contains(out, "not here") {
@@ -71,7 +71,7 @@ func TestStudio_TellGoesToTheRightCoordinator(t *testing.T) {
 	var body map[string]string
 	last := got[len(got)-1]
 	_ = json.Unmarshal([]byte(last[strings.Index(last, "{"):]), &body)
-	if body["app"] != "Studio-cli (studio-cli@box)" || body["text"] != "the fan test passed" {
+	if body["app"] != "Ithaca (ithaca@box)" || body["text"] != "the fan test passed" {
 		t.Errorf("body: %v", body)
 	}
 

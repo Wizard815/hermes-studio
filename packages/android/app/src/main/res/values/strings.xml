@@ -59,8 +59,8 @@
     <string name="phone_ai_off">off</string>
     <string name="phone_ai_loading">loading the model</string>
     <string name="phone_ai_running">running</string>
-    <string name="studio_cli_open">Open Studio-cli (terminal agent)</string>
-    <string name="studio_cli_missing">Studio-cli is not installed in Termux. Install it with packages/studio-cli/termux/install.sh (docs/studio-cli.md, On a phone).</string>
+    <string name="studio_cli_open">Open Ithaca (terminal agent)</string>
+    <string name="studio_cli_missing">Ithaca is not installed in Termux. Install it with packages/studio-cli/termux/install.sh (docs/ithaca.md, On a phone).</string>
     <string name="phone_ai_script_missing">~/bin/omi-phone-ai.sh was not found in Termux. Set it up with Omi\'s phone AI guide (PHONE-LLM.md).</string>
     <string name="termux_setup_title">Termux not set up</string>
     <string name="termux_setup_body">Studio runs the phone AI in Termux, and Termux has to allow it first.\n\n1. Install Termux from F-Droid or GitHub (the Play Store build is outdated).\n\n2. In Termux, run:\n\nmkdir -p ~/.termux &amp;&amp; echo \"allow-external-apps = true\" &gt;&gt; ~/.termux/termux.properties\ntermux-reload-settings\n\n3. Try again. Android asks once to let Studio run Termux commands, and Studio shows every command before it runs.</string>

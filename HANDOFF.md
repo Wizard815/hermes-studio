@@ -5,8 +5,8 @@ For any model or person picking this repo up without the earlier chats. Written 
 Wizard's fork of Ekko Studio: chats, projects, sandboxes, widgets and artifacts on top of Hermes Agent. It is now the main place for local models to work.
 
 ## Read first
-- `AGENTS.md`, then `docs/projects.md`, `docs/lite-coordinators.md`, `docs/widgets.md`, `docs/studio-cli.md`, `docs/getmytools.md`.
-- Handoff share: `threads/studio-setup.md` first (how it runs, update, roll back), then the other `threads/studio-*.md` and `memory/studio.md`, `memory/studio-cli.md`.
+- `AGENTS.md`, then `docs/projects.md`, `docs/lite-coordinators.md`, `docs/widgets.md`, `docs/ithaca.md`, `docs/getmytools.md`.
+- Handoff share: `threads/studio-setup.md` first (how it runs, update, roll back), then the other `threads/studio-*.md` and `memory/studio.md`, `memory/ithaca.md`.
 
 ## Where things stand
 - The main copy runs `main` at `210221b84` since the afternoon of 2026-12-24, with PRs up to 36: living brief, artifacts, getmytools examples, accounts and permissions. `AUTH_JWT_SECRET` is set.
@@ -23,7 +23,7 @@ Wizard's fork of Ekko Studio: chats, projects, sandboxes, widgets and artifacts 
 
 ## Build and check
 - Node 23 or newer: `npm ci --ignore-scripts`, `npm run harness:check && npm run build`, `npx vitest run --maxWorkers=5`. `person-task-wait` can fail in a full run and pass alone.
-- Studio-cli: `cd packages/studio-cli && go test ./...`.
+- Ithaca: `cd packages/studio-cli && go test ./...`.
 
 ## Don't
 - Use a branch and a pull request for code; Wizard decides on merges.

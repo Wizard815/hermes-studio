@@ -78,7 +78,7 @@ func (c *Config) KeyFor(what, typed string) (string, error) {
 	}
 	sort.Strings(names)
 	var b strings.Builder
-	b.WriteString("# Keys typed into Studio-cli's /settings. Keep this file to yourself.\n")
+	b.WriteString("# Keys typed into Ithaca's /settings. Keep this file to yourself.\n")
 	for _, n := range names {
 		b.WriteString(n + "=" + keys[n] + "\n")
 	}

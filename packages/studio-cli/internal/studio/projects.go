@@ -88,7 +88,7 @@ func (c *Client) Tell(ctx context.Context, project, text string) (string, error)
 		}
 		return "", fmt.Errorf("no paired Studio is called %q. Action projects lists them", where)
 	}
-	if _, err := c.do(ctx, "POST", "/api/studio/projects/"+url.PathEscape(project)+"/message", map[string]any{"app": "Studio-cli (" + c.Name + ")", "text": text}, time.Minute); err != nil {
+	if _, err := c.do(ctx, "POST", "/api/studio/projects/"+url.PathEscape(project)+"/message", map[string]any{"app": "Ithaca (" + c.Name + ")", "text": text}, time.Minute); err != nil {
 		return "", projectsErr(err)
 	}
 	return fmt.Sprintf("Left for the coordinator of %s. It reads it when it next wakes and answers in its own project, not here: read that chat later to see what it did.", project), nil

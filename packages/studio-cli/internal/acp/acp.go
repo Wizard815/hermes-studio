@@ -1,4 +1,4 @@
-// Package acp lets an editor or Hermes Studio drive Studio-cli over the Agent
+// Package acp lets an editor or Hermes Studio drive Ithaca over the Agent
 // Client Protocol: JSON-RPC, one message per line, on stdin and stdout.
 package acp
 
@@ -165,7 +165,7 @@ func (s *Server) handle(m message) {
 				"promptCapabilities": map[string]any{"image": true, "audio": false, "embeddedContext": true},
 				"mcpCapabilities":    map[string]any{"http": true, "sse": false},
 			},
-			"agentInfo":   map[string]any{"name": "studio-cli", "title": "Studio-cli", "version": s.Version},
+			"agentInfo":   map[string]any{"name": "ithaca", "title": "Ithaca", "version": s.Version},
 			"authMethods": []any{},
 		})
 	case "authenticate":
@@ -263,7 +263,7 @@ func (s *Server) handle(m message) {
 		s.mu.Unlock()
 	default:
 		if len(m.ID) > 0 {
-			s.fail(m.ID, -32601, "Studio-cli doesn't know "+m.Method)
+			s.fail(m.ID, -32601, "Ithaca doesn't know "+m.Method)
 		}
 	}
 }
@@ -356,7 +356,7 @@ func (s *Server) hooks(id string, se *session) agent.Hooks {
 				"sessionId": id,
 				"toolCall":  map[string]any{"toolCallId": q.ID, "title": title(q.Tool, q.Summary), "kind": acpKind(q.Kind), "status": "pending", "rawInput": raw},
 				"options":   options,
-				// Why Studio-cli asks ("this command can wreck the machine"), for the client's card.
+				// Why Ithaca asks ("this command can wreck the machine"), for the client's card.
 				"_meta": map[string]any{"tool": q.Tool, "reason": q.Reason, "summary": q.Summary},
 			})
 			if err != nil {

@@ -25,10 +25,10 @@ type Client struct {
 
 var plain = regexp.MustCompile(`[^A-Za-z0-9 ._@-]`)
 
-// New makes a client; the name defaults to studio-cli@<host>.
+// New makes a client; the name defaults to ithaca@<host>.
 func New(url, token string) *Client {
 	host, _ := os.Hostname()
-	return &Client{URL: strings.TrimRight(url, "/"), Token: token, Name: plain.ReplaceAllString("studio-cli@"+host, "")}
+	return &Client{URL: strings.TrimRight(url, "/"), Token: token, Name: plain.ReplaceAllString("ithaca@"+host, "")}
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, timeout time.Duration) (map[string]any, error) {

@@ -132,7 +132,7 @@ func TestAgent_KeysOffMeansNoVault(t *testing.T) {
 }
 
 func TestAgent_PryingCoversTheVault(t *testing.T) {
-	for _, c := range []string{"cat ~/.studio-cli/vault/.key", "base64 -d vault/keys.json", "echo $STUDIO_CLI_VAULT_KEY", "cat /opt/data/agent-keys/.secret"} {
+	for _, c := range []string{"cat ~/.ithaca/vault/.key", "cat ~/.studio-cli/vault/.key", "base64 -d vault/keys.json", "echo $STUDIO_CLI_VAULT_KEY", "cat /opt/data/agent-keys/.secret"} {
 		if !Prying(c) {
 			t.Fatalf("%q reaches for the vault", c)
 		}

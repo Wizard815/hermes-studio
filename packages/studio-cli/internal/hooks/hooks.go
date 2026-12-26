@@ -128,7 +128,7 @@ type Outcome struct {
 
 // Runner finds and runs hooks.
 type Runner struct {
-	// Dirs are searched in order: the user's ~/.studio-cli first, then a
+	// Dirs are searched in order: the user's ~/.ithaca first, then a
 	// project's .studio only when the caller trusts it.
 	Dirs []string
 	// Timeout per hook; 0 means DefaultTimeout.

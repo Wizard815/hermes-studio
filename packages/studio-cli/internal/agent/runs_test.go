@@ -31,7 +31,7 @@ func fakeRunGateway(t *testing.T, key string) (*httptest.Server, *[]map[string]a
 		if !auth(w, r) {
 			return
 		}
-		_, _ = w.Write([]byte(`{"contract":"run-gateway/1","app":"titan","caller":{"name":"studio-cli","scopes":["read","run"]},"ops":[{"name":"board","title":"The status board"},{"name":"fix","title":"Run a named fix","changes":true,"args":[{"name":"service","title":"which service","required":true}]}]}`))
+		_, _ = w.Write([]byte(`{"contract":"run-gateway/1","app":"titan","caller":{"name":"ithaca","scopes":["read","run"]},"ops":[{"name":"board","title":"The status board"},{"name":"fix","title":"Run a named fix","changes":true,"args":[{"name":"service","title":"which service","required":true}]}]}`))
 	})
 	mux.HandleFunc("/v1/runs", func(w http.ResponseWriter, r *http.Request) {
 		if !auth(w, r) {
@@ -50,7 +50,7 @@ func fakeRunGateway(t *testing.T, key string) (*httptest.Server, *[]map[string]a
 		_, _ = w.Write([]byte(`{"run_id":"run_1","app":"titan","op":"board","status":"completed","output":"plex: up\nsonarr: down"}`))
 	})
 	mux.HandleFunc("/v1/runs/run_2/approval", func(w http.ResponseWriter, r *http.Request) {
-		t.Error("Studio-cli must never answer an app's Yes")
+		t.Error("Ithaca must never answer an app's Yes")
 	})
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -85,7 +85,7 @@ func TestAgent_RunsLookStartAndTheAppsYes(t *testing.T) {
 		t.Fatalf("start: %v\n%s", err, out)
 	}
 	last := (*started)[len(*started)-1]
-	if last["note"] != "plex is down" || !strings.HasPrefix(last["by"].(string), "studio-cli@") {
+	if last["note"] != "plex is down" || !strings.HasPrefix(last["by"].(string), "ithaca@") {
 		t.Fatalf("what the app was told: %v", last)
 	}
 	if _, err = RunsDo(ctx, apps, "look", "nas", "board", nil, "", "", 0); err == nil || !strings.Contains(err.Error(), "titan") {

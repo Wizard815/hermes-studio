@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// A stand-in `studio-cli` for the Studio plugin's tests: `--version`, `models --json`, and
+// A stand-in `ithaca` for the Studio plugin's tests: `--version`, `models --json`, and
 // `acp` with one scripted turn (thinking, a tool that asks first, text). It writes what it
 // was started with and every request it got to FAKE_STUDIO_CLI_LOG (in its home folder).
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 
 const args = process.argv.slice(2)
-if (args[0] === '--version') { console.log('studio-cli 9.9.9'); process.exit(0) }
+if (args[0] === '--version') { console.log('ithaca 9.9.9'); process.exit(0) }
 if (args[0] === 'models') { console.log(JSON.stringify({ models: ['house-main', 'house-small'], current: 'house-main' })); process.exit(0) }
 if (args[0] !== 'acp') process.exit(2)
 

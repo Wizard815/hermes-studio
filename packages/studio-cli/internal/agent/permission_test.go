@@ -11,13 +11,13 @@ func TestPolicy_ReadOnlyCommands(t *testing.T) {
 	yes := []string{
 		"ls -la", "git status", "git log --oneline | head -5", `grep -rn "a|b" . 2>/dev/null`, "cat a.txt; echo ==; wc -l b.txt",
 		"docker ps && docker logs --tail 50 argos", "find . -name '*.go'", "sed -n 1,40p config.yaml", "cd sub && ls", "git diff HEAD~1 2>&1",
-		"studio-cli mcp tools radio", "hostname", "ip a", "journalctl -u argos -n 50",
+		"ithaca mcp tools radio", "hostname", "ip a", "journalctl -u argos -n 50",
 	}
 	no := []string{
 		"rm a.txt", "git commit -m x", "echo hi > a.txt", "cat $(which ls)", "ls; rm -rf x", "find . -delete", "find . -exec rm {} ;",
 		"sed -i s/a/b/ f", "FOO=1 ls", "ls &", "cat `id`", "docker rm x", "git branch -D main", "curl http://x", "python3 -c 'print(1)'",
 		"cat <<EOF\nx\nEOF", "echo \"$(id)\"", "hostname evil", "date -s tomorrow", "ip link set eth0 down", "tee x", "ls | xargs rm",
-		"sed -n '1w out.txt' f", "journalctl --vacuum-time=1s", "studio-cli mcp call radio post '{}'",
+		"sed -n '1w out.txt' f", "journalctl --vacuum-time=1s", "ithaca mcp call radio post '{}'",
 	}
 	for _, c := range yes {
 		if !ReadOnlyCommand(c) {

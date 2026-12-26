@@ -37,7 +37,7 @@ Agents can search the list with the plugin's read-only `search` tool. There is n
 
 ## Gateway
 
-Studio-cli on another machine can use this profile's MCP servers through
+Ithaca on another machine can use this profile's MCP servers through
 Studio. Studio holds the keys and runs the commands; the laptop only gets the
 tools.
 
@@ -78,7 +78,7 @@ What goes wrong with the gateway:
   switched off with `enabled: false`, or is in another profile. Send
   `X-Hermes-Profile` to pick the profile; without it Studio uses the active one.
 
-Studio-cli's side (which source comes first): [studio-cli.md](studio-cli.md#studios-mcp-servers-the-gateway).
+Ithaca's side (which source comes first): [ithaca.md](ithaca.md#studios-mcp-servers-the-gateway).
 
 ## What goes wrong
 

@@ -140,7 +140,7 @@ func TestTools_WorkshopRoomOnARealWorkshop(t *testing.T) {
 	}
 	dir := t.TempDir()
 	os.WriteFile(filepath.Join(dir, "in.txt"), []byte("from here\n"), 0o644)
-	box, err := StartWorkshopBox(context.Background(), WorkshopOptions{URL: url, Key: key, Dir: dir, Image: os.Getenv("STUDIO_CLI_TEST_IMAGE"), Session: "Studio-cli Test:" + filepath.Base(dir)})
+	box, err := StartWorkshopBox(context.Background(), WorkshopOptions{URL: url, Key: key, Dir: dir, Image: os.Getenv("STUDIO_CLI_TEST_IMAGE"), Session: "Ithaca Test:" + filepath.Base(dir)})
 	if err != nil {
 		t.Fatal(err)
 	}

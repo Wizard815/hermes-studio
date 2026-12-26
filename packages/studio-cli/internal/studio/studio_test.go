@@ -18,7 +18,7 @@ func TestStudio_ErrorsSayWhatToDo(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/ask"):
 			// A Studio from before outside senders were added.
 			w.WriteHeader(404)
-			fmt.Fprint(w, `{"error":"No chat client:studio-cli@box"}`)
+			fmt.Fprint(w, `{"error":"No chat client:ithaca@box"}`)
 		case strings.HasSuffix(r.URL.Path, "/list"):
 			fmt.Fprint(w, `<html>a login page</html>`)
 		}
@@ -42,7 +42,7 @@ func TestStudio_ErrorsSayWhatToDo(t *testing.T) {
 
 func TestStudio_NameIsPlain(t *testing.T) {
 	c := New("http://x/", "t")
-	if c.URL != "http://x" || !strings.HasPrefix(c.from(), "client:studio-cli@") || plain.MatchString(c.Name) {
+	if c.URL != "http://x" || !strings.HasPrefix(c.from(), "client:ithaca@") || plain.MatchString(c.Name) {
 		t.Fatalf("%q %q", c.URL, c.from())
 	}
 }

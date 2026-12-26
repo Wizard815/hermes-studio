@@ -4,7 +4,7 @@
 // append-only archive (archive.go) that the recall tool searches (recall.go).
 //
 // The idea comes from pi-vcc (MIT, github.com/monotykamary/pi-vcc); this is
-// a fresh Go port of the idea, shaped for Studio-cli's own tools.
+// a fresh Go port of the idea, shaped for Ithaca's own tools.
 package compactor
 
 import (
@@ -251,7 +251,7 @@ func (t *turn) line() string {
 	return s
 }
 
-// synthetic spots user-role messages Studio-cli writes itself (notes, the
+// synthetic spots user-role messages Ithaca writes itself (notes, the
 // old model summary, a digest, the picture carrier); they are not the
 // user's words and never feed goals or preferences.
 func synthetic(text string) bool {

@@ -80,7 +80,7 @@ type Agent struct {
 	Tools    []*tools.Tool
 	MCP      map[string]*mcp.Client
 	Total    llm.Usage
-	// AskChat runs one turn of another saved chat; nil means start a Studio-cli for it. Tests swap it.
+	// AskChat runs one turn of another saved chat; nil means start an Ithaca for it. Tests swap it.
 	AskChat func(ctx context.Context, chat Meta, text, mode string, timeout time.Duration) (string, error)
 	held    string // the chat whose lock this program holds
 	// GenTokens and GenTime are what the model wrote and how long the writing took, for tokens per second.
@@ -156,7 +156,7 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 	a.meter.Levels, a.meter.Forget = meterLevels, cfg.Forget
 	a.HookRunner = &hooks.Runner{Dirs: []string{cfg.Home}, Env: cfg.HooksEnv}
 	if a.Model == "" {
-		return nil, fmt.Errorf("no model is picked. Set STUDIO_CLI_MODEL, pass --model, or run `studio-cli models` to see what the server has")
+		return nil, fmt.Errorf("no model is picked. Set STUDIO_CLI_MODEL, pass --model, or run `ithaca models` to see what the server has")
 	}
 	a.Meta = Meta{ID: NewID(), Cwd: o.Cwd, Model: a.Model, Created: time.Now()}
 	if !o.NoSave {
@@ -183,7 +183,7 @@ func New(ctx context.Context, o Options) (*Agent, error) {
 		host, _ := os.Hostname()
 		wsURL, wsKey, _, _ := cfg.WorkshopAddr()
 		box, err := tools.StartWorkshopBox(ctx, tools.WorkshopOptions{URL: wsURL, Key: wsKey,
-			Dir: o.Cwd, Image: cfg.Sandbox.Image, Network: cfg.Sandbox.Network == "on", Session: "studio-cli-" + host + "-" + a.Meta.ID})
+			Dir: o.Cwd, Image: cfg.Sandbox.Image, Network: cfg.Sandbox.Network == "on", Session: "ithaca-" + host + "-" + a.Meta.ID})
 		if err != nil {
 			return nil, err
 		}
@@ -383,8 +383,12 @@ func (a *Agent) systemPrompt() string {
 		about[n] = c.Instructions
 	}
 	self := ""
-	if p, err := exec.LookPath("studio-cli"); err == nil && p != "" {
-		self = "studio-cli"
+	// An install from before the rename only has the old name.
+	for _, name := range []string{"ithaca", "studio-cli"} {
+		if p, err := exec.LookPath(name); err == nil && p != "" {
+			self = name
+			break
+		}
 	}
 	_, batchErr := exec.LookPath("studio-batch")
 	note := ""
@@ -569,7 +573,7 @@ func (a *Agent) Attach(ctx context.Context, text string, files []string) (msg ll
 		case tools.KindDocument:
 			dir := a.Env.TmpDir
 			if a.Env.Box != nil {
-				dir = filepath.Join(a.Env.Cwd(), ".studio-cli-files") // the clean room sees only this folder
+				dir = filepath.Join(a.Env.Cwd(), ".ithaca-files") // the clean room sees only this folder
 			}
 			copy, err := tools.MarkdownCopy(ctx, path, dir)
 			if err == nil && a.Env.Box.Remote() {
