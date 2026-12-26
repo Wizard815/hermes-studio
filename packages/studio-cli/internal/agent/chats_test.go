@@ -98,7 +98,7 @@ func TestAgent_AskedChatGetsNoMoreRightsThanTheAsker(t *testing.T) {
 	if !strings.Contains(a.listChats(), "open in a window now") {
 		t.Errorf("list should mark it: %s", a.listChats())
 	}
-	if err := a.Resume("c-fans"); err == nil || !strings.Contains(err.Error(), "open in another Studio-cli") {
+	if err := a.Resume("c-fans"); err == nil || !strings.Contains(err.Error(), "open in another Ithaca") {
 		t.Errorf("two programs must not open one chat: %v", err)
 	}
 	// A lock left by a program that is gone doesn't count.

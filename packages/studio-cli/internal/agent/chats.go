@@ -14,14 +14,14 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/tools"
 )
 
-// AskedEnv is set in a Studio-cli that another chat started to get an
+// AskedEnv is set in an Ithaca that another chat started to get an
 // answer. Such a chat can't ask other chats in turn: no chains, no loops.
 const AskedEnv = "STUDIO_CLI_ASKED"
 
 // CoordinatorPrompt is what the PC's coordinator chat is told on top of the usual prompt.
 func CoordinatorPrompt(host string) string {
 	return `# You are this PC's coordinator
-You are the coordinator for the Studio-cli chats on ` + host + `. The person comes to you to see what every chat here is doing and to pass work and findings between them.
+You are the coordinator for the Ithaca chats on ` + host + `. The person comes to you to see what every chat here is doing and to pass work and findings between them.
 - Use the chats tool. "list" first. "read" a chat before you "ask" it: reading is free, asking runs that chat's model in its own folder.
 - A chat owns its work. When the person wants something done that a chat is already on, ask that chat; don't redo it yourself. Start work of your own only when no chat fits.
 - When you ask a chat, give it everything it needs in the text: it does not see this chat.
@@ -36,7 +36,7 @@ func (a *Agent) chatsOn() bool {
 	return !a.sub && a.Store.Dir != "" && a.Cfg.CoordinatorOn() && os.Getenv(AskedEnv) == ""
 }
 
-// chatsTool reaches the other Studio-cli chats saved on this PC.
+// chatsTool reaches the other Ithaca chats saved on this PC.
 func (a *Agent) chatsTool() *tools.Tool {
 	type in struct {
 		Action   string `json:"action"`
@@ -48,7 +48,7 @@ func (a *Agent) chatsTool() *tools.Tool {
 	return &tools.Tool{
 		Kind: tools.KindMCP,
 		Def: llm.ToolDef{Name: "chats",
-			Description: "The other Studio-cli chats saved on this PC. action \"list\": every chat with its id, folder, title, when it last changed and whether it is open in a window now. \"read\": a chat's latest messages (chat = id, last = how many, default 6); nothing runs. \"ask\": send text to a chat and wait for its answer: that chat's model runs in its own folder with its own history, with at most the rights this chat has now (chat = id, text; it sees only your text, so say everything it needs). A chat that is open in a window can be read but not asked.",
+			Description: "The other Ithaca chats saved on this PC. action \"list\": every chat with its id, folder, title, when it last changed and whether it is open in a window now. \"read\": a chat's latest messages (chat = id, last = how many, default 6); nothing runs. \"ask\": send text to a chat and wait for its answer: that chat's model runs in its own folder with its own history, with at most the rights this chat has now (chat = id, text; it sees only your text, so say everything it needs). A chat that is open in a window can be read but not asked.",
 			Schema:      json.RawMessage(`{"type":"object","properties":{"action":{"type":"string","enum":["list","read","ask"]},"chat":{"type":"string"},"text":{"type":"string"},"last":{"type":"integer"},"timeout_s":{"type":"integer"}},"required":["action"]}`)},
 		Summary: func(args json.RawMessage) string {
 			var x in
@@ -179,7 +179,7 @@ func (a *Agent) askChat(ctx context.Context, id, text string, timeout time.Durat
 	if from == "" {
 		from = a.Meta.ID
 	}
-	msg := fmt.Sprintf("[From another Studio-cli chat on this PC, \"%s\". It is not the person typing: nobody is here to say Yes, and your answer goes back to that chat. Answer what it asks from what you know and can check.]\n\n%s", oneLine(from), text)
+	msg := fmt.Sprintf("[From another Ithaca chat on this PC, \"%s\". It is not the person typing: nobody is here to say Yes, and your answer goes back to that chat. Answer what it asks from what you know and can check.]\n\n%s", oneLine(from), text)
 	out, err := ask(ctx, meta, msg, mode, timeout)
 	if err != nil {
 		return "", err
@@ -187,11 +187,11 @@ func (a *Agent) askChat(ctx context.Context, id, text string, timeout time.Durat
 	return fmt.Sprintf("Answer from the chat \"%s\" (%s):\n%s", oneLine(meta.Title), meta.ID, out), nil
 }
 
-// runChat runs one turn of a saved chat in a Studio-cli of its own and returns its answer.
+// runChat runs one turn of a saved chat in an Ithaca of its own and returns its answer.
 func (a *Agent) runChat(ctx context.Context, meta Meta, text, mode string, timeout time.Duration) (string, error) {
 	self, err := os.Executable()
 	if err != nil {
-		return "", fmt.Errorf("can't find Studio-cli's own program to run the chat: %v", err)
+		return "", fmt.Errorf("can't find Ithaca's own program to run the chat: %v", err)
 	}
 	args := []string{"-r", meta.ID, "-p", "--output-format", "json", "--cwd", meta.Cwd, "--mode", mode}
 	if a.Cfg.Sandbox.Kind == "docker" {

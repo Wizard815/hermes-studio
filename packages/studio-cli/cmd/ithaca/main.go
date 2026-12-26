@@ -1,4 +1,4 @@
-// Studio-cli: a bash-first agent for the terminal that uses the house's own
+// Ithaca: a bash-first agent for the terminal that uses the house's own
 // models (Argos, or Hermes Studio's model gateway) and the house's apps.
 package main
 
@@ -36,33 +36,33 @@ import (
 	"github.com/Wizard815/hermes-studio/packages/studio-cli/internal/ui"
 )
 
-var version = "0.7.0"
+var version = "0.8.0"
 
-const usage = `Studio-cli: a bash-first agent for your terminal, on your own models.
+const usage = `Ithaca: a bash-first agent for your terminal, on your own models.
 
-  studio-cli                      chat in this folder
-  studio-cli "fix the failing test"   chat, starting with this message
-  studio-cli -p "what uses port 8080?"   answer once and exit (pipes work: cat log | studio-cli -p "why?")
-  studio-cli -c                   carry on the last chat in this folder
-  studio-cli -r <id>              open a saved chat
+  ithaca                      chat in this folder
+  ithaca "fix the failing test"    chat, starting with this message
+  ithaca -p "what uses port 8080?"   answer once and exit (pipes work: cat log | ithaca -p "why?")
+  ithaca -c                        carry on the last chat in this folder
+  ithaca -r <id>                   open a saved chat
 
-  studio-cli setup                pick the model server and model
-  studio-cli doctor               check the model server, tools and the house's apps
-  studio-cli models               list the server's models
-  studio-cli sessions             list saved chats
-  studio-cli coordinator          this PC's coordinator chat: it lists, reads and asks your other chats here
-  studio-cli mcp list | tools <server> | call <server> <tool> '<json>'
-  studio-cli skills add <git-url|folder> | list | remove <pack>   skill packs (superpowers, Anthropic's skills …)
-  studio-cli workshop connect <url> | status | off | on | forget
-  studio-cli getmytools on | off | status | forget   house MCP tools behind get_tool (also /getmytools)
-                                  the house's Workshop: give its address and paste its API key
-  studio-cli prompts add <file|https-url> [name] | list | show | on | off | update | remove <name>
-                                  add-on system prompts: added to every chat (also in /settings)
-  studio-cli studio chats | read <chat> | ask <chat> "text" | start "text"   your Hermes Studio's chats
-  studio-cli studio projects | tell <project>[@<studio>] "text"   its projects; a note for a project's coordinator
-  studio-cli key add <NAME> [--note TEXT] [--allow ask|always|never] | list | allow <NAME> <rule> | note <NAME> TEXT | rm <NAME>
-                                  keys for agents (HA_TOKEN …): typed hidden, kept encrypted, used only as $NAME in a command
-  studio-cli acp                  speak the Agent Client Protocol on stdin/stdout (Hermes Studio, Zed)
+  ithaca setup                     pick the model server and model
+  ithaca doctor                    check the model server, tools and the house's apps
+  ithaca models                    list the server's models
+  ithaca sessions                  list saved chats
+  ithaca coordinator               this PC's coordinator chat: it lists, reads and asks your other chats here
+  ithaca mcp list | tools <server> | call <server> <tool> '<json>'
+  ithaca skills add <git-url|folder> | list | remove <pack>   skill packs (superpowers, Anthropic's skills …)
+  ithaca workshop connect <url> | status | off | on | forget
+                                   the house's Workshop: give its address and paste its API key
+  ithaca getmytools on | off | status | forget   house MCP tools behind get_tool (also /getmytools)
+  ithaca prompts add <file|https-url> [name] | list | show | on | off | update | remove <name>
+                                   add-on system prompts: added to every chat (also in /settings)
+  ithaca studio chats | read <chat> | ask <chat> "text" | start "text"   your Hermes Studio's chats
+  ithaca studio projects | tell <project>[@<studio>] "text"   its projects; a note for a project's coordinator
+  ithaca key add <NAME> [--note TEXT] [--allow ask|always|never] | list | allow <NAME> <rule> | note <NAME> TEXT | rm <NAME>
+                                   keys for agents (HA_TOKEN …): typed hidden, kept encrypted, used only as $NAME in a command
+  ithaca acp                       speak the Agent Client Protocol on stdin/stdout (Hermes Studio, Zed)
 
 Flags
   --model NAME        model to use            --mode ask|edits|lite|full|plan   what needs your Yes (default ask)
@@ -78,7 +78,7 @@ Flags
   --append-system-prompt TEXT             --no-mcp   --project-mcp (use ./.mcp.json without asking)
   --append-system-prompt-file PATH        the same, read from a file
 
-Settings: ~/.studio-cli/config.json (STUDIO_CLI_HOME moves it). Environment: STUDIO_CLI_BASE_URL,
+Settings: ~/.ithaca/config.json (STUDIO_CLI_HOME moves it). Environment: STUDIO_CLI_BASE_URL,
 STUDIO_CLI_API_KEY, STUDIO_CLI_MODEL; or ARGOS_URL and ARGOS_API_KEY as Hermes Studio uses them.`
 
 type multi []string
@@ -87,7 +87,7 @@ func (m *multi) String() string     { return strings.Join(*m, ",") }
 func (m *multi) Set(v string) error { *m = append(*m, v); return nil }
 
 func fatal(err error) {
-	fmt.Fprintln(os.Stderr, "studio-cli: "+err.Error())
+	fmt.Fprintln(os.Stderr, "ithaca: "+err.Error())
 	os.Exit(1)
 }
 
@@ -102,7 +102,7 @@ func main() {
 			fmt.Println(usage)
 			return
 		case "version", "--version", "-v":
-			fmt.Println("studio-cli " + version)
+			fmt.Println("ithaca " + version)
 			return
 		case "setup":
 			setup()
@@ -151,7 +151,7 @@ func main() {
 		args = args[1:]
 	}
 
-	fs := flag.NewFlagSet("studio-cli", flag.ContinueOnError)
+	fs := flag.NewFlagSet("ithaca", flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprintln(os.Stderr, usage) }
 	var (
 		print, cont, full, noMCP, projectMCP    bool
@@ -346,7 +346,7 @@ func main() {
 		}
 	}
 	if headless && prompt == "" {
-		fatal(errors.New("nothing to do: give a prompt (studio-cli -p \"…\") or pipe one in"))
+		fatal(errors.New("nothing to do: give a prompt (ithaca -p \"…\") or pipe one in"))
 	}
 
 	ctx := context.Background()
@@ -378,7 +378,7 @@ func main() {
 	if !headless {
 		r := ui.New(a)
 		if coord {
-			fmt.Println("This PC's coordinator: it can list, read and ask your other Studio-cli chats. /coordinator off turns that off.")
+			fmt.Println("This PC's coordinator: it can list, read and ask your other Ithaca chats. /coordinator off turns that off.")
 		}
 		if resume != "" {
 			fmt.Printf("Carrying on \"%s\" (%d messages).\n", a.Meta.Title, len(a.Messages)-1)
@@ -406,7 +406,7 @@ func pipedBlock(t string, toFile bool) string {
 	if !toFile || (len(lines) <= 60 && len(t) <= 12000) {
 		return "[Piped in]\n" + t
 	}
-	f, err := os.CreateTemp("", "studio-cli-piped-*.txt")
+	f, err := os.CreateTemp("", "ithaca-piped-*.txt")
 	if err != nil {
 		return "[Piped in]\n" + t
 	}
@@ -536,16 +536,16 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 		room := map[string]any{"changed": changed, "pulled": 0}
 		switch {
 		case cerr != nil:
-			fmt.Fprintln(os.Stderr, "studio-cli: couldn't list what changed in the Workshop room: "+cerr.Error())
+			fmt.Fprintln(os.Stderr, "ithaca: couldn't list what changed in the Workshop room: "+cerr.Error())
 		case len(changed) > 0 && pullBack:
 			n, perr := a.Env.Box.Pull(pctx, changed)
 			room["pulled"] = n
 			if perr != nil {
-				fmt.Fprintln(os.Stderr, "studio-cli: bringing files back stopped: "+perr.Error())
+				fmt.Fprintln(os.Stderr, "ithaca: bringing files back stopped: "+perr.Error())
 			}
-			fmt.Fprintf(os.Stderr, "studio-cli: brought %d changed file(s) back from the Workshop room\n", n)
+			fmt.Fprintf(os.Stderr, "ithaca: brought %d changed file(s) back from the Workshop room\n", n)
 		case len(changed) > 0:
-			fmt.Fprintf(os.Stderr, "studio-cli: %d file(s) changed in the Workshop room and were NOT brought back (run with --pull to keep them): %s\n", len(changed), strings.Join(changed[:min(len(changed), 20)], ", "))
+			fmt.Fprintf(os.Stderr, "ithaca: %d file(s) changed in the Workshop room and were NOT brought back (run with --pull to keep them): %s\n", len(changed), strings.Join(changed[:min(len(changed), 20)], ", "))
 		}
 		cancel()
 		result["room"] = room
@@ -554,7 +554,7 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 		result["error"] = err.Error()
 		if ctx.Err() != nil {
 			// Ctrl-C or a stop signal, not a failure of the model server.
-			result["error"] = "stopped before the answer was done. The chat is saved: carry on with studio-cli -c"
+			result["error"] = "stopped before the answer was done. The chat is saved: carry on with ithaca -c"
 			err = errors.New(result["error"].(string))
 		}
 	}
@@ -566,7 +566,7 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 			fmt.Println()
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "studio-cli: "+err.Error())
+			fmt.Fprintln(os.Stderr, "ithaca: "+err.Error())
 		}
 	}
 	if err != nil {
@@ -575,7 +575,7 @@ func runOnce(a *agent.Agent, prompt string, images []string, format string) int 
 	return 0
 }
 
-// workshopCmd links Studio-cli to the house's Workshop (also /settings → Workshop).
+// workshopCmd links Ithaca to the house's Workshop (also /settings → Workshop).
 func workshopCmd(args []string) {
 	cfg, err := config.Load()
 	if err != nil {
@@ -588,7 +588,7 @@ func workshopCmd(args []string) {
 	defer cancel()
 	needURL := func() string {
 		if len(args) < 2 || !strings.HasPrefix(args[1], "http") {
-			fatal(fmt.Errorf("usage: studio-cli workshop %s http://<workshop>:8175", args[0]))
+			fatal(fmt.Errorf("usage: ithaca workshop %s http://<workshop>:8175", args[0]))
 		}
 		return strings.TrimSuffix(strings.TrimRight(args[1], "/"), "/mcp")
 	}
@@ -597,9 +597,9 @@ func workshopCmd(args []string) {
 		u, key, env, from := cfg.WorkshopAddr()
 		if u == "" {
 			if from == "off" {
-				fmt.Println("Workshop is turned off (studio-cli workshop on).")
+				fmt.Println("Workshop is turned off (ithaca workshop on).")
 			} else {
-				fmt.Println("No Workshop yet. studio-cli workshop connect http://<workshop>:8175")
+				fmt.Println("No Workshop yet. ithaca workshop connect http://<workshop>:8175")
 			}
 			return
 		}
@@ -633,7 +633,7 @@ func workshopCmd(args []string) {
 		}
 		fmt.Println("Forgot Workshop's address. Its key stays in keys.env until you remove the STUDIO_CLI_KEY_WORKSHOP line; remove it on Workshop's API keys card if it should stop working.")
 	default:
-		fatal(errors.New("usage: studio-cli workshop connect <url> | status | off | on | forget"))
+		fatal(errors.New("usage: ithaca workshop connect <url> | status | off | on | forget"))
 	}
 }
 
@@ -670,7 +670,7 @@ func promptsCmd(args []string) {
 	}
 	need := func() string {
 		if len(args) < 2 {
-			fatal(fmt.Errorf("usage: studio-cli prompts %s <name>", args[0]))
+			fatal(fmt.Errorf("usage: ithaca prompts %s <name>", args[0]))
 		}
 		n, err := prompts.CleanName(args[1])
 		if err != nil {
@@ -684,7 +684,7 @@ func promptsCmd(args []string) {
 	case "list", "ls":
 		list := prompts.List(cfg.Home, cfg.PromptsOff)
 		if len(list) == 0 {
-			fmt.Printf("No add-on prompts. Put a .md file in %s, or: studio-cli prompts add <file|https-url>\n", prompts.Dir(cfg.Home))
+			fmt.Printf("No add-on prompts. Put a .md file in %s, or: ithaca prompts add <file|https-url>\n", prompts.Dir(cfg.Home))
 			return
 		}
 		for _, p := range list {
@@ -700,7 +700,7 @@ func promptsCmd(args []string) {
 		}
 	case "add":
 		if len(args) < 2 {
-			fatal(errors.New("usage: studio-cli prompts add <file|https-url> [name]"))
+			fatal(errors.New("usage: ithaca prompts add <file|https-url> [name]"))
 		}
 		name := ""
 		if len(args) > 2 {
@@ -711,7 +711,7 @@ func promptsCmd(args []string) {
 			fatal(err)
 		}
 		_ = cfg.SetPromptOn(p.Name, true)
-		fmt.Printf("Added %s (%d bytes) to %s. New chats get it; /settings or `studio-cli prompts off %s` turns it off.\n", p.Name, p.Bytes, p.Path, p.Name)
+		fmt.Printf("Added %s (%d bytes) to %s. New chats get it; /settings or `ithaca prompts off %s` turns it off.\n", p.Name, p.Bytes, p.Path, p.Name)
 	case "show", "cat":
 		n := need()
 		for _, p := range prompts.List(cfg.Home, nil) {
@@ -760,7 +760,7 @@ func promptsCmd(args []string) {
 		_ = cfg.SetPromptOn(n, true) // forget it in prompts_off
 		fmt.Printf("Removed %s.\n", n)
 	default:
-		fatal(errors.New("usage: studio-cli prompts add <file|https-url> [name] | list | show | on | off | update | remove <name>"))
+		fatal(errors.New("usage: ithaca prompts add <file|https-url> [name] | list | show | on | off | update | remove <name>"))
 	}
 }
 
@@ -773,7 +773,7 @@ func skillsCmd(args []string) {
 	switch args[0] {
 	case "add", "install":
 		if len(args) < 2 {
-			fatal(errors.New("usage: studio-cli skills add <git-url|folder>"))
+			fatal(errors.New("usage: ithaca skills add <git-url|folder>"))
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
@@ -792,7 +792,7 @@ func skillsCmd(args []string) {
 		cwd, _ := os.Getwd()
 		found, skipped := skills.FindReport(agent.SkillDirs(home, cwd))
 		if len(found) == 0 {
-			fmt.Println("No skills. Add a pack: studio-cli skills add https://github.com/obra/superpowers")
+			fmt.Println("No skills. Add a pack: ithaca skills add https://github.com/obra/superpowers")
 		}
 		for _, s := range found {
 			lic := s.License
@@ -806,14 +806,14 @@ func skillsCmd(args []string) {
 		}
 	case "remove", "rm":
 		if len(args) < 2 {
-			fatal(errors.New("usage: studio-cli skills remove <pack>"))
+			fatal(errors.New("usage: ithaca skills remove <pack>"))
 		}
 		if err := skills.Remove(home, args[1]); err != nil {
 			fatal(err)
 		}
 		fmt.Printf("Removed the pack %q.\n", args[1])
 	default:
-		fatal(errors.New("studio-cli skills: add, list or remove"))
+		fatal(errors.New("ithaca skills: add, list or remove"))
 	}
 }
 
@@ -830,7 +830,7 @@ func studioCmd(args []string) {
 	ctx := context.Background()
 	need := func(n int, how string) {
 		if len(args) < n {
-			fatal(errors.New("usage: studio-cli studio " + how))
+			fatal(errors.New("usage: ithaca studio " + how))
 		}
 	}
 	var out string
@@ -867,7 +867,7 @@ func studioCmd(args []string) {
 		}
 		out, err = c.Overall(ctx, text)
 	default:
-		fatal(errors.New(`studio-cli studio: chats, read, ask, start, projects, tell or assistant`))
+		fatal(errors.New(`ithaca studio: chats, read, ask, start, projects, tell or assistant`))
 	}
 	if err != nil {
 		fatal(err)
@@ -949,7 +949,7 @@ func setup() {
 		fatal(err)
 	}
 	r := bufio.NewReader(os.Stdin)
-	fmt.Println("Studio-cli setup. Enter keeps the value in [brackets].")
+	fmt.Println("Ithaca setup. Enter keeps the value in [brackets].")
 	fmt.Println("Model server: any OpenAI-compatible address ending in /v1.")
 	fmt.Println("  Argos:          http://<argos>:8080/v1")
 	fmt.Println("  Hermes Studio:  http://<studio>:8648/api/ekko-studio/models/v1  (a Model API key from Models → Model API)")
@@ -995,7 +995,7 @@ func setup() {
 	if err := cfg.Save(); err != nil {
 		fatal(err)
 	}
-	fmt.Printf("Saved %s. Run `studio-cli doctor` to check it, then `studio-cli` to chat.\n", cfg.Path)
+	fmt.Printf("Saved %s. Run `ithaca doctor` to check it, then `ithaca` to chat.\n", cfg.Path)
 }
 
 // doctor checks everything a chat needs and says what is wrong in plain words.
@@ -1031,7 +1031,7 @@ func doctor() {
 		ok(false, "no model is picked. The server has: %s", strings.Join(ids, ", "))
 		bad++
 	case listedAs(ids, model) == "":
-		ok(false, "model %q is not in the server's list (%d models). `studio-cli models` shows them", model, len(ids))
+		ok(false, "model %q is not in the server's list (%d models). `ithaca models` shows them", model, len(ids))
 		bad++
 	case listedAs(ids, model) != model:
 		ok(true, "model %s is on the server as %s (%d models)", model, listedAs(ids, model), len(ids))
@@ -1047,7 +1047,7 @@ func doctor() {
 			ok(false, "a test message failed: %v", err)
 			bad++
 		case len(msg.ToolCalls) == 0:
-			ok(false, "the model answered but did not call a tool. Studio-cli needs tool calling: for llama-server start it with --jinja and a chat template that has tools")
+			ok(false, "the model answered but did not call a tool. Ithaca needs tool calling: for llama-server start it with --jinja and a chat template that has tools")
 			bad++
 		default:
 			ok(true, "the model calls tools (%s)", time.Since(start).Round(100*time.Millisecond))
@@ -1093,7 +1093,7 @@ func doctor() {
 	}
 }
 
-// mcpCommand is `studio-cli mcp …`: the house's MCP servers from a shell.
+// mcpCommand is `ithaca mcp …`: the house's MCP servers from a shell.
 func mcpCommand(args []string) {
 	cfg, err := config.Load()
 	if err != nil {
@@ -1195,7 +1195,7 @@ func mcpCommand(args []string) {
 			os.Exit(1)
 		}
 	default:
-		fatal(errors.New("usage: studio-cli mcp list | tools <server> [word] | call <server> <tool> '<json>'"))
+		fatal(errors.New("usage: ithaca mcp list | tools <server> [word] | call <server> <tool> '<json>'"))
 	}
 }
 
@@ -1219,7 +1219,7 @@ func listedAs(ids []string, model string) string {
 }
 
 // runsCmd is the house apps' run gateways from the shell:
-// studio-cli runs [ops [app] | look <app> <op> [k=v ...] | start <app> <op> --note "why" [k=v ...] | get <app> <run> | list <app> | stop <app> <run>].
+// ithaca runs [ops [app] | look <app> <op> [k=v ...] | start <app> <op> --note "why" [k=v ...] | get <app> <run> | list <app> | stop <app> <run>].
 // The person typed it, so nothing is asked here; the app still asks its own Yes.
 func runsCmd(args []string) {
 	cfg, err := config.Load()
@@ -1264,7 +1264,7 @@ func runsCmd(args []string) {
 	fmt.Println(out)
 }
 
-// getMyToolsCmd is `studio-cli getmytools on|off|status|forget`.
+// getMyToolsCmd is `ithaca getmytools on|off|status|forget`.
 func getMyToolsCmd(args []string, stdout, stderr io.Writer) int {
 	cfg, err := config.Load()
 	if err != nil {
@@ -1303,7 +1303,7 @@ func getMyToolsCmd(args []string, stdout, stderr io.Writer) int {
 		}
 		fmt.Fprintln(stdout, "getmytools forgot what it learned.")
 	default:
-		fmt.Fprintln(stderr, "usage: studio-cli getmytools on | off | status | forget")
+		fmt.Fprintln(stderr, "usage: ithaca getmytools on | off | status | forget")
 		return 2
 	}
 	return 0

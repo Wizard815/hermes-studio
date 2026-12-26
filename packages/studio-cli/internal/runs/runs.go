@@ -1,6 +1,6 @@
 // Package runs is a client for the house's run gateway (run-gateway/1): the
 // same small /v1/runs API in A.U.T.O, T.I.T.A.N, Overseer and Workshop. An
-// app hands out named ops; Studio-cli starts one, follows it and reads the
+// app hands out named ops; Ithaca starts one, follows it and reads the
 // result. It never answers an app's Yes or No: that stays with the person,
 // on the app's own page.
 package runs
@@ -93,7 +93,7 @@ var plain = regexp.MustCompile(`[^A-Za-z0-9 ._@-]`)
 // By is how this machine names itself to the apps.
 func By() string {
 	host, _ := os.Hostname()
-	return plain.ReplaceAllString("studio-cli@"+host, "")
+	return plain.ReplaceAllString("ithaca@"+host, "")
 }
 
 func (a *App) call(ctx context.Context, method, path string, in, out any) error {
@@ -240,7 +240,7 @@ func (r Run) Text() string {
 				b.WriteString("\nWhere to answer: " + r.Approval.Where)
 			}
 		}
-		b.WriteString("\nStudio-cli can't answer it. Tell the person, and read the run again later.")
+		b.WriteString("\nIthaca can't answer it. Tell the person, and read the run again later.")
 	}
 	if r.Error != nil {
 		fmt.Fprintf(&b, "\nerror: %s (%s)", r.Error.Message, r.Error.Code)

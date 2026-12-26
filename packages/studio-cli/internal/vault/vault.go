@@ -145,7 +145,7 @@ func sealingKey(dir string) ([]byte, error) {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return sealingKey(dir) // another Studio-cli made it first
+			return sealingKey(dir) // another Ithaca made it first
 		}
 		return nil, err
 	}

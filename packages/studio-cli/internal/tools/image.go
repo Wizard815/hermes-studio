@@ -163,7 +163,7 @@ func fetch(ctx context.Context, url string, limit int64) ([]byte, string, error)
 	if err != nil {
 		return nil, "", fmt.Errorf("%s is not an address this tool can open", url)
 	}
-	req.Header.Set("User-Agent", "studio-cli")
+	req.Header.Set("User-Agent", "ithaca")
 	req.Header.Set("Accept", "text/markdown, text/html;q=0.9, */*;q=0.5")
 	res, err := http.DefaultClient.Do(req)
 	if err != nil {

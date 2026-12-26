@@ -57,12 +57,12 @@ func StartBox(ctx context.Context, o BoxOptions) (*Box, error) {
 	}
 	id := make([]byte, 4)
 	_, _ = rand.Read(id)
-	b := &Box{Name: "studio-cli-" + hex.EncodeToString(id), Image: o.Image, Dir: o.Dir, Network: o.Network, ReadOnly: o.ReadOnly, docker: o.Docker}
+	b := &Box{Name: "ithaca-" + hex.EncodeToString(id), Image: o.Image, Dir: o.Dir, Network: o.Network, ReadOnly: o.ReadOnly, docker: o.Docker}
 	mount := o.Dir + ":" + o.Dir
 	if o.ReadOnly {
 		mount += ":ro"
 	}
-	args := []string{"run", "-d", "--rm", "--init", "--name", b.Name, "--label", "studio-cli=1",
+	args := []string{"run", "-d", "--rm", "--init", "--name", b.Name, "--label", "ithaca=1",
 		"-v", mount, "-w", o.Dir,
 		"--security-opt", "no-new-privileges", "--pids-limit", "2048", "--memory", o.Memory, "--cpus", o.CPUs,
 		"-e", "STUDIO_CLI=1", "-e", "TERM=dumb", "-e", "PAGER=cat", "-e", "GIT_PAGER=cat", "-e", "NO_COLOR=1"}

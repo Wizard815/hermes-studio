@@ -112,7 +112,7 @@ func TestPolicy_LiteModeDecisions(t *testing.T) {
 		"secrets still ask":        {bash, arg("command", "cat ~/.ssh/id_ed25519"), Ask},
 		"a deny rule still denies": {bash, arg("command", "git commit -m x"), Deny},
 		"edit in folder runs":      {write, arg("path", filepath.Join(cwd, "a.txt")), Allow},
-		"edit in temp runs":        {write, arg("path", "/tmp/studio-cli-note.txt"), Allow},
+		"edit in temp runs":        {write, arg("path", "/tmp/ithaca-note.txt"), Allow},
 		"edit outside asks":        {write, arg("path", "/etc/hosts"), Ask},
 		"reading the web runs":     {fetch, arg("url", "https://example.com"), Allow},
 		"an MCP tool asks":         {mcp, arg("name", "porch"), Ask},

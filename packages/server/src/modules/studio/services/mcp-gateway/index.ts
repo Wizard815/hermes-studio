@@ -11,7 +11,7 @@ import { getActiveProfileName, getProfileDir, readConfigYamlForProfile } from '.
 import { isPluginMcpServerName } from '../../public/plugin-mcp'
 
 /**
- * MCP gateway (docs/mcp-directory.md#gateway). Studio-cli on another machine
+ * MCP gateway (docs/mcp-directory.md#gateway). Ithaca on another machine
  * connects with Studio's address and a login token and uses the MCP servers
  * a Hermes profile already has (config.yaml `mcp_servers`, secrets in the
  * profile's .env as `${MCP_...}`). Studio relays: an HTTP server gets Studio's

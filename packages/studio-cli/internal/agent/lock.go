@@ -40,7 +40,7 @@ func (s Store) Lock(id string) error {
 		return nil
 	}
 	if pid := s.Holder(id); pid != 0 && pid != os.Getpid() {
-		return fmt.Errorf("the chat %s is open in another Studio-cli (process %d). Close that one, or read the chat instead", id, pid)
+		return fmt.Errorf("the chat %s is open in another Ithaca (process %d). Close that one, or read the chat instead", id, pid)
 	}
 	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err

@@ -1,15 +1,18 @@
 package com.ekkostudio.own
 
 /**
- * Studio-cli (docs/studio-cli.md), the terminal agent, on this phone: it is a
+ * Ithaca (docs/ithaca.md), the terminal agent, on this phone: it is a
  * program inside Termux, opened in a Termux session on screen so the person
  * types in a real terminal. Like every Termux command from this app, opening
  * it is confirmed first. With the phone AI running it can use the phone's own
  * model (127.0.0.1:8081), so nothing has to leave the phone.
  */
 object StudioCli {
-    /** `studio-cli` in a visible Termux session, in Termux's home folder. */
-    val OPEN: Termux.Command = checkNotNull(Termux.command("studio-cli", null, background = false))
+    /** Falls back to the old name on a phone whose Termux copy is from before the rename. */
+    private const val SCRIPT = "command -v ithaca >/dev/null && exec ithaca; exec studio-cli"
+
+    /** `ithaca` in a visible Termux session, in Termux's home folder. */
+    val OPEN: Termux.Command = checkNotNull(Termux.command(SCRIPT, null, background = false))
 
     sealed interface Outcome {
         data object Done : Outcome
@@ -17,7 +20,7 @@ object StudioCli {
         /** Termux refused because `allow-external-apps` is not enabled. */
         data object TermuxNotSetUp : Outcome
 
-        /** bash could not find `studio-cli`: it was never installed in Termux. */
+        /** bash could not find `ithaca`: it was never installed in Termux. */
         data object NotInstalled : Outcome
 
         data class Failed(val message: String) : Outcome

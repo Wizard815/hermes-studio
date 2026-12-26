@@ -67,16 +67,18 @@ COPY . .
 RUN npm run build && npm prune --omit=dev && npm cache clean --force
 RUN npm run verify:sharp-runtime
 
-# Studio-cli: the bash-first terminal agent (docs/studio-cli.md), one static binary.
-FROM golang:1.24.7 AS studio-cli
+# Ithaca: the bash-first terminal agent (docs/ithaca.md), one static binary.
+FROM golang:1.24.7 AS ithaca
 WORKDIR /src
 COPY packages/studio-cli/ .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/studio-cli ./cmd/studio-cli
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ithaca ./cmd/ithaca
 
 FROM runtime
 WORKDIR /app
 COPY --from=build /app /app
-COPY --from=studio-cli /out/studio-cli /usr/local/bin/studio-cli
+COPY --from=ithaca /out/ithaca /usr/local/bin/ithaca
+# The old name, for scripts and habits from before the rename.
+RUN ln -s ithaca /usr/local/bin/studio-cli
 # studio-batch on PATH: several shell lookups in one tool call, for every agent (docs/bash-help.md).
 RUN chmod 755 /app/dist/homelab-skills/bash-batch/scripts/studio-batch \
     && ln -sf /app/dist/homelab-skills/bash-batch/scripts/studio-batch /usr/local/bin/studio-batch

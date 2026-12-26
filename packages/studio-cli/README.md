@@ -1,18 +1,18 @@
-# Studio-cli
+# Ithaca
 
 Hermes Studio in a terminal: a bash-first chat agent on your own models, with
 the house's apps over MCP. Go 1.24, one module, one static binary.
 
-Full guide: [docs/studio-cli.md](../../docs/studio-cli.md).
+Full guide: [docs/ithaca.md](../../docs/ithaca.md).
 
 ```bash
-go build -o ~/.local/bin/studio-cli ./cmd/studio-cli
-studio-cli setup && studio-cli doctor && studio-cli
+go build -o ~/.local/bin/ithaca ./cmd/ithaca
+ithaca setup && ithaca doctor && ithaca
 ```
 
 | Path | What |
 | --- | --- |
-| `cmd/studio-cli` | flags, `setup`, `doctor`, `models`, `sessions`, `mcp`, `acp`, `-p` runs |
+| `cmd/ithaca` | flags, `setup`, `doctor`, `models`, `sessions`, `mcp`, `acp`, `-p` runs |
 | `internal/llm` | OpenAI-compatible streaming client (text, thinking, tool calls, pictures) |
 | `internal/tools` | bash (and background jobs), files, `view_image`, web, todo, the clean room (`box.go`) |
 | `internal/agent` | the loop, the permission wall (`permission.go`), prompt, saved chats, sub-tasks, MCP tools; `v3.go` joins compaction, loop cutter, hooks, meter and the two MCP sources |

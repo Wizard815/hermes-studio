@@ -52,7 +52,7 @@ export interface KeyRequest {
   name: string
   why: string
   where: string
-  /** The chat that asked, or `client:<name>` for Studio-cli. */
+  /** The chat that asked, or `client:<name>` for Ithaca. */
   from: string
   session_id?: string
   created_at: number
@@ -373,7 +373,7 @@ export class AgentKeys {
     return { ok: true }
   }
 
-  /** A key's value for a person's own program (Studio-cli with the person's login), never for an agent. */
+  /** A key's value for a person's own program (Ithaca with the person's login), never for an agent. */
   value(owner: string, rawName: unknown): { name: string; value: string; allow: KeyAllow } {
     const name = cleanKeyName(rawName)
     const store = this.load()

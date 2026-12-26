@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -10,7 +10,7 @@ import { reconcileBuiltinPlugins } from '../../packages/server/src/modules/studi
 // @ts-expect-error plain JavaScript plugin module
 import * as plugin from '../../plugins/builtin/studio-cli/server.mjs'
 
-/** Studio-cli as a Studio agent (plugins/builtin/studio-cli), against a stand-in program. */
+/** Ithaca as a Studio agent (plugins/builtin/studio-cli), against a stand-in program. */
 const fake = resolve('tests/fixtures/studio-cli/fake-studio-cli.mjs')
 const who = { userId: 1, profile: 'work' }
 const cleanup: Array<() => Promise<void>> = []
@@ -49,7 +49,7 @@ async function harness(options: { config?: Record<string, unknown>; env?: Record
   return { definition, events, approvals, run, input, env, root, workspaceDir, scopedHome }
 }
 
-it('ships as a built-in plugin that registers the Studio-cli agent', async () => {
+it('ships as a built-in plugin that registers the Ithaca agent', async () => {
   const home = await temp()
   const manager = new PluginManager(home, { authorize() {}, api: async () => null, emit() {}, log() {} })
   cleanup.push(() => manager.close())
@@ -61,7 +61,7 @@ it('ships as a built-in plugin that registers the Studio-cli agent', async () =>
 it('reports the program, and says what to do when it is missing', async () => {
   const f = await harness()
   expect(await f.definition.getStatus({ signal: undefined })).toMatchObject({ installed: true, version: '9.9.9' })
-  const missing = await harness({ binary: join(tmpdir(), 'no-such-studio-cli') })
+  const missing = await harness({ binary: join(tmpdir(), 'no-such-ithaca') })
   const status = await missing.definition.getStatus({ signal: undefined })
   expect(status).toMatchObject({ installed: false, version: '', source: 'not-installed' })
   expect(status.error).toContain('STUDIO_CLI_BIN')
@@ -91,7 +91,7 @@ it("runs a message on Studio's model: text, thinking, a paired tool call, an app
   expect(log.find(entry => entry.got === 'session/set_mode').params.modeId).toBe('ask')
   expect(log.some(entry => entry.got === 'session/set_model')).toBe(false)
 
-  // The next message loads the chat Studio-cli saved, and sends no old history again.
+  // The next message loads the chat Ithaca saved, and sends no old history again.
   const again = await session.run(f.input('second', [{ role: 'user', content: [{ type: 'text', text: 'use a tool' }] }]), f.run())
   expect(again.checkpoint.data.sessionId).toBe('chat-1')
   const later = (await fakeLog(f.scopedHome)).slice(log.length)
@@ -113,7 +113,7 @@ it('picks the chat up from a checkpoint, and from the chat so far when the saved
   expect(prompt[1]).toEqual({ type: 'text', text: 'carry on' })
 })
 
-it('passes a No back to Studio-cli and closes the tool call as failed', async () => {
+it('passes a No back to Ithaca and closes the tool call as failed', async () => {
   const f = await harness()
   const run = f.run({ interactions: { approve: async () => ({ outcome: 'denied' }) } })
   await f.definition.runtime.createSession({}).run(f.input('use a tool'), run)
@@ -121,7 +121,7 @@ it('passes a No back to Studio-cli and closes the tool call as failed', async ()
   expect((await fakeLog(f.scopedHome)).find(entry => entry.answer).answer).toEqual({ outcome: { outcome: 'selected', optionId: 'no' } })
 })
 
-it("in Full Access, never lets Studio's automatic Yes answer what Studio-cli still asks about", async () => {
+it("in Full Access, never lets Studio's automatic Yes answer what Ithaca still asks about", async () => {
   const f = await harness()
   await f.definition.runtime.createSession({}).run(f.input('use a tool'), f.run({ permissionMode: 'full_access' }))
   expect(f.approvals).toEqual([])
@@ -141,7 +141,7 @@ it('stops the program when the run is cancelled', async () => {
   await expect(running).rejects.toThrow(/stopped by the user/)
 })
 
-it("keeps Studio-cli's own setup off, then for super admins only, with its own models", async () => {
+it("keeps Ithaca's own setup off, then for super admins only, with its own models", async () => {
   const off = await harness()
   expect(await off.definition.modes.global.listModels({ signal: undefined })).toMatchObject({ status: 'unsupported', models: [] })
   await expect(off.definition.runtime.createSession({}).run(off.input('hello'), off.run({ mode: 'global', model: {} }))).rejects.toThrow(/turned off/)
@@ -151,7 +151,7 @@ it("keeps Studio-cli's own setup off, then for super admins only, with its own m
   expect(existsSync(join(member.env.STUDIO_CLI_HOME, 'fake.log'))).toBe(false)
 
   const admin = await harness({ config: { ownSetup: true }, superAdmin: true })
-  expect(await admin.definition.modes.global.listModels({ signal: undefined })).toEqual({ status: 'ready', source: 'studio-cli', scope: 'available',
+  expect(await admin.definition.modes.global.listModels({ signal: undefined })).toEqual({ status: 'ready', source: 'ithaca', scope: 'available',
     models: [{ id: 'house-main', name: 'house-main', isDefault: true }, { id: 'house-small', name: 'house-small', isDefault: false }] })
   const result = await admin.definition.runtime.createSession({}).run(admin.input('hello'), admin.run({ mode: 'global', model: { model: 'house-small' } }))
   expect(result.checkpoint.data).toEqual({ sessionId: 'chat-1', mode: 'global' })
@@ -161,7 +161,7 @@ it("keeps Studio-cli's own setup off, then for super admins only, with its own m
   expect(log.find(entry => entry.got === 'session/set_model').params.modelId).toBe('house-small')
 })
 
-it('hands Studio\'s tools for the run to Studio-cli in ACP shape', () => {
+it('hands Studio\'s tools for the run to Ithaca in ACP shape', () => {
   expect(plugin.acpMcpServers({
     studio: { command: 'node', args: ['mcp.js'], env: { TOKEN_FILE: '/run/t' } },
     web: { url: 'http://studio/mcp', headers: { Authorization: 'Bearer x' } }, broken: {},
@@ -171,8 +171,8 @@ it('hands Studio\'s tools for the run to Studio-cli in ACP shape', () => {
   ])
 })
 
-// The real program against a stand-in model: STUDIO_CLI_TEST_BIN=/path/to/studio-cli.
-it.skipIf(!process.env.STUDIO_CLI_TEST_BIN)('runs the real studio-cli end to end', async () => {
+// The real program against a stand-in model: STUDIO_CLI_TEST_BIN=/path/to/ithaca.
+it.skipIf(!process.env.STUDIO_CLI_TEST_BIN)('runs the real ithaca end to end', async () => {
   const seen: any[] = []
   const model = createServer((req, res) => {
     let body = ''
@@ -206,3 +206,13 @@ it.skipIf(!process.env.STUDIO_CLI_TEST_BIN)('runs the real studio-cli end to end
   expect(again.checkpoint.data.sessionId).toBe(result.checkpoint.data.sessionId)
   expect(JSON.stringify(seen.at(-1).request.messages)).toContain('make the file')
 }, 60_000)
+
+it('finds ithaca, or the old studio-cli where only that is installed', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'studio-cli-plugin-path-'))
+  const env = { PATH: dir }
+  expect(plugin.binaryPath({}, env)).toBe('ithaca')
+  await writeFile(join(dir, 'studio-cli'), '')
+  expect(plugin.binaryPath({}, env)).toBe('studio-cli')
+  await writeFile(join(dir, 'ithaca'), '')
+  expect(plugin.binaryPath({}, env)).toBe('ithaca')
+})

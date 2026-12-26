@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # pre_tool/10-no-push-main: refuse `git push` to main or master.
-# Put it in ~/.studio-cli/hooks.d/pre_tool/ and chmod 755 it. Needs jq.
+# Put it in ~/.ithaca/hooks.d/pre_tool/ and chmod 755 it. Needs jq.
 in=$(cat)
 [ "$(jq -r .tool <<<"$in")" = bash ] || exit 0
 cmd=$(jq -r '.arguments.command // ""' <<<"$in")

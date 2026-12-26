@@ -278,7 +278,7 @@ func TestAgent_StudioLinkLooksFreelyButAsksBeforeItRunsAChat(t *testing.T) {
 	if res[0] != "Fans are at 40%." || !strings.Contains(res[1], "c9") {
 		t.Fatalf("answers: %q", res)
 	}
-	if last := seen[len(seen)-2]; !strings.Contains(last, `"from":"client:studio-cli@`) {
+	if last := seen[len(seen)-2]; !strings.Contains(last, `"from":"client:ithaca@`) {
 		t.Fatalf("Studio should see an outside sender: %s", last)
 	}
 	for _, s := range seen {
@@ -330,7 +330,7 @@ func TestAgent_StudioProjectsAreFreeToListButTellingACoordinatorAsks(t *testing.
 	if res := toolResults(b.Messages); !strings.Contains(res[1], "Left for the coordinator of Homelab") {
 		t.Fatalf("tell: %q", res[1])
 	}
-	if last := seen[len(seen)-1]; !strings.Contains(last, "/api/studio/projects/Homelab/message") || !strings.Contains(last, "the fan test passed") || !strings.Contains(last, "Studio-cli (") {
+	if last := seen[len(seen)-1]; !strings.Contains(last, "/api/studio/projects/Homelab/message") || !strings.Contains(last, "the fan test passed") || !strings.Contains(last, "Ithaca (") {
 		t.Fatalf("sent: %s", last)
 	}
 }

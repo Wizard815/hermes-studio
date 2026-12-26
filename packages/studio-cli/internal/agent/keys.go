@@ -101,7 +101,7 @@ func (a *Agent) useKeys(ctx context.Context, names []string, command string) (ma
 	}
 	if len(need) > 0 {
 		if a.Hooks.Ask == nil {
-			return nil, fmt.Errorf("using %s needs the person's Yes and nobody is here to give it. They can set it to always with `studio-cli key allow %s always`", strings.Join(need, ", "), need[0])
+			return nil, fmt.Errorf("using %s needs the person's Yes and nobody is here to give it. They can set it to always with `ithaca key allow %s always`", strings.Join(need, ", "), need[0])
 		}
 		var from []string
 		for _, n := range need {
@@ -236,7 +236,7 @@ func (a *Agent) askKey(ctx context.Context, rawName, why, where string) tools.Re
 		return tools.Errorf("%v", err)
 	}
 	if _, ok := a.Vault.Find(name); ok {
-		return tools.Result{Text: name + " is already saved. Use it with bash's keys; if it stopped working, ask the person to replace it with `studio-cli key add " + name + "`."}
+		return tools.Result{Text: name + " is already saved. Use it with bash's keys; if it stopped working, ask the person to replace it with `ithaca key add " + name + "`."}
 	}
 	why, where = tools.Clip(strings.TrimSpace(why), 300), tools.Clip(strings.TrimSpace(where), 300)
 	if a.Hooks.AskSecret == nil {
@@ -247,7 +247,7 @@ func (a *Agent) askKey(ctx context.Context, rawName, why, where string) tools.Re
 			}
 			return tools.Result{Text: msg + " Carry on with other work, or stop and tell the person what you are waiting for."}
 		}
-		return tools.Errorf("nobody is here to type it. Tell the person to run `studio-cli key add %s` in a terminal, then try again", name)
+		return tools.Errorf("nobody is here to type it. Tell the person to run `ithaca key add %s` in a terminal, then try again", name)
 	}
 	value, err := a.Hooks.AskSecret(ctx, SecretAsk{Name: name, Why: why, Where: where})
 	if err != nil || strings.TrimSpace(value) == "" {

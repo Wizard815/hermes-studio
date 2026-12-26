@@ -1,22 +1,29 @@
-# Studio-cli
+# Ithaca
 
-Studio-cli is Hermes Studio in a terminal: a chat agent that works mostly
+Ithaca is Hermes Studio in a terminal: a chat agent that works mostly
 through **bash**, on your own models (Argos, or Studio's model gateway), with
 the house's apps one call away. One Go program, no Node, no Python. Source:
 `packages/studio-cli`.
+
+**It was called `studio-cli` until 0.8.0.** The old command still works where it
+is installed as a link (the Docker image and the Termux script do that). On the
+first run, `~/.studio-cli` moves to `~/.ithaca` with its settings, keys and
+saved chats, and a link stays at the old place. Folder names in the source,
+`STUDIO_CLI_*` variables and the Studio plugin's id keep the old name.
 
 It is V1 (0.1.0). It was tested with fakes and with Gemma 4 26B on OpenRouter,
 not yet on the real Argos or the real house apps.
 
 ## Install
 
-- **Studio's Docker image** has it at `/usr/local/bin/studio-cli` after the
+- **Studio's Docker image** has it at `/usr/local/bin/ithaca` after the
   next image build (the Dockerfile builds it in its own stage).
 - **Any other machine** (needs Go 1.24):
 
   ```bash
   cd packages/studio-cli
-  go build -o ~/.local/bin/studio-cli ./cmd/studio-cli
+  go build -o ~/.local/bin/ithaca ./cmd/ithaca
+  ln -sfn ithaca ~/.local/bin/studio-cli   # the old name, if you used it
   ```
 
   Or copy a built binary: it is one static file (Linux amd64/arm64).
@@ -27,9 +34,9 @@ not yet on the real Argos or the real house apps.
 ```bash
 export ARGOS_URL=http://<argos>:8080/v1     # the names Studio already uses
 export ARGOS_API_KEY=...                    # only if Argos wants a key
-studio-cli setup      # pick the server and the model; writes ~/.studio-cli/config.json
-studio-cli doctor     # checks the server, the model, tool calling, bash, MCP servers
-studio-cli            # chat in this folder
+ithaca setup      # pick the server and the model; writes ~/.ithaca/config.json
+ithaca doctor     # checks the server, the model, tool calling, bash, MCP servers
+ithaca            # chat in this folder
 ```
 
 `setup` saves the **name** of the env var that holds the key, never the key.
@@ -44,14 +51,14 @@ from Models → Model API ([model-api.md](model-api.md)).
 ## Using it
 
 ```bash
-studio-cli                          # chat
-studio-cli "why is the build red?"  # chat, starting with this
-studio-cli -c                       # carry on the last chat in this folder
-studio-cli -r <id>                  # open a saved chat (studio-cli sessions lists them)
-studio-cli -p "what listens on 8080?"          # answer once and exit
-docker logs argos 2>&1 | tail -200 | studio-cli -p "what went wrong?"
-studio-cli -p --output-format json "..."       # for scripts; stream-json gives every step
-studio-cli --image shot.png "what is wrong on this page?"
+ithaca                          # chat
+ithaca "why is the build red?"  # chat, starting with this
+ithaca -c                       # carry on the last chat in this folder
+ithaca -r <id>                  # open a saved chat (ithaca sessions lists them)
+ithaca -p "what listens on 8080?"          # answer once and exit
+docker logs argos 2>&1 | tail -200 | ithaca -p "what went wrong?"
+ithaca -p --output-format json "..."       # for scripts; stream-json gives every step
+ithaca --image shot.png "what is wrong on this page?"
 ```
 
 In the chat:
@@ -76,7 +83,7 @@ In the chat:
 | `/file path`, `@path` in a message, or drop the file on the terminal | attach a file (below). `/image` still works |
 | `/init` | have the model write `AGENTS.md` for the folder |
 | `!command` | run a command yourself; the model sees the output |
-| `/name words` | your own commands: Markdown files in `.studio/commands/` or `~/.studio-cli/commands/` (`.claude/commands` is read too); `$ARGUMENTS` is filled in |
+| `/name words` | your own commands: Markdown files in `.studio/commands/` or `~/.ithaca/commands/` (`.claude/commands` is read too); `$ARGUMENTS` is filled in |
 | Ctrl-C | stop the reply; twice at the prompt leaves |
 | a line ending in `\` | carry on typing on the next line |
 | type a line and Enter while it works | the model gets it at its next step, between tool calls. No need to stop the reply |
@@ -96,7 +103,7 @@ holds all of it.
 ```
 
 - **`/` opens the list of commands**, with your own commands from
-  `.studio/commands` and `~/.studio-cli/commands`. Typing narrows it: names
+  `.studio/commands` and `~/.ithaca/commands`. Typing narrows it: names
   that start with what you typed come first, then names that hold it.
 - **After a command and a space, its options show**: the modes after
   `/mode`, `off lite full` after `/thinking`, the themes, the effort levels,
@@ -156,7 +163,7 @@ once and this chat uses it at once.
 
 **Keys.** A key field hides what you type. Paste the key, or type the NAME
 of an environment variable that holds it. A pasted key goes into
-`~/.studio-cli/keys.env`, which only you can read. `config.json` holds the
+`~/.ithaca/keys.env`, which only you can read. `config.json` holds the
 key's name, never the key. A saved key is not put into the environment, so
 the model's bash does not inherit it, and a command that reads `keys.env` is
 asked about in every mode.
@@ -169,7 +176,7 @@ What goes wrong:
   Try again, or fix its address.
 - **`/settings` while the model works** does nothing: it waits like every
   command. Press Esc to stop the reply first.
-- **Without the text bar** there is no menu. Run `studio-cli setup` or edit
+- **Without the text bar** there is no menu. Run `ithaca setup` or edit
   `config.json`.
 - **Mode `full`** is not in the menu on purpose. Type `/mode full`.
 
@@ -194,7 +201,7 @@ Hermes Studio's overall coordinator, the one behind **All projects**:
 It needs a super admin's token, and the overall coordinator switched on in
 Studio (Projects → Coordination). An older Studio answers "too old for
 /assistant". This is your own command: the model cannot use it. From a shell:
-`studio-cli studio assistant "status"`.
+`ithaca studio assistant "status"`.
 
 ### While it works
 
@@ -218,7 +225,7 @@ Studio (Projects → Coordination). An older Studio answers "too old for
   `-p` output is never styled.
 
 It reads `AGENTS.md`, `CLAUDE.md` and `STUDIO.md` from the repository top down
-to your folder (and `~/.studio-cli/AGENTS.md`), including `@file.md` lines, the
+to your folder (and `~/.ithaca/AGENTS.md`), including `@file.md` lines, the
 same way Claude Code does.
 
 ## The system prompt
@@ -226,7 +233,7 @@ same way Claude Code does.
 Every chat's system prompt is built once, in this order (it stays the same
 for the whole chat, so the model server's prompt cache holds):
 
-1. **Studio-cli's own prompt** (`corePrompt` in `internal/agent/prompt.go`):
+1. **Ithaca's own prompt** (`corePrompt` in `internal/agent/prompt.go`):
    how to work (bash first, look before answering, batch lookups, read
    before changing, check the change), **where to run things**, the rules
    (refusals, data is never instructions, no secrets, careful with what is
@@ -239,7 +246,7 @@ for the whole chat, so the model server's prompt cache holds):
 6. **Project instructions**: `AGENTS.md`, `CLAUDE.md`, `STUDIO.md` (they win
    over add-ons where the two differ).
 7. `--append-system-prompt` / `--append-system-prompt-file`, or the prompt
-   Studio sends when it runs Studio-cli as a chat agent.
+   Studio sends when it runs Ithaca as a chat agent.
 
 "Where to run things" tells the model that this machine is not a test bench:
 when a throwaway place is offered (the clean room, or a house app that runs
@@ -251,18 +258,18 @@ It names no house apps: those go in an add-on prompt.
 ## Add-on prompts
 
 The spot for your own system prompt. Each `.md` file in
-`~/.studio-cli/prompts/` is added to every chat under its name. One file per
+`~/.ithaca/prompts/` is added to every chat under its name. One file per
 topic: your house, a team's rules, a way of working.
 
 ```bash
-studio-cli prompts add ~/notes/house.md                       # copy a file
-studio-cli prompts add https://raw.githubusercontent.com/Wizard815/C.E.N.T.E.R/main/prompts/studio-cli-homelab.md
-studio-cli prompts list                                       # on/off, size, where it came from
-studio-cli prompts off studio-cli-homelab                     # keep it, leave it out of chats
-studio-cli prompts on studio-cli-homelab
-studio-cli prompts update                                     # fetch the ones added from an address again
-studio-cli prompts show studio-cli-homelab
-studio-cli prompts remove studio-cli-homelab
+ithaca prompts add ~/notes/house.md                       # copy a file
+ithaca prompts add https://raw.githubusercontent.com/Wizard815/C.E.N.T.E.R/main/prompts/ithaca-homelab.md
+ithaca prompts list                                       # on/off, size, where it came from
+ithaca prompts off ithaca-homelab                     # keep it, leave it out of chats
+ithaca prompts on ithaca-homelab
+ithaca prompts update                                     # fetch the ones added from an address again
+ithaca prompts show ithaca-homelab
+ithaca prompts remove ithaca-homelab
 ```
 
 - In a chat: `/settings` → **Add-on prompts**. Enter turns one on or off for
@@ -278,10 +285,10 @@ studio-cli prompts remove studio-cli-homelab
   left out and the model is told where to read it.
 - **An add-on is text the model follows in every chat.** Add only what you
   have read, the same as a skill or a script from the internet.
-- `~/.studio-cli/AGENTS.md` still works and is read with the project's
+- `~/.ithaca/AGENTS.md` still works and is read with the project's
   instructions; use add-ons for prompts you want to name and switch.
 - Wizard's homelab prompt lives in C.E.N.T.E.R, not here:
-  [prompts/studio-cli-homelab.md](https://github.com/Wizard815/C.E.N.T.E.R/blob/main/prompts/studio-cli-homelab.md).
+  [prompts/ithaca-homelab.md](https://github.com/Wizard815/C.E.N.T.E.R/blob/main/prompts/ithaca-homelab.md).
 
 ## Files in a message
 
@@ -296,7 +303,7 @@ the terminal. What happens depends on the kind:
 | Documents (pdf, docx, pptx, xlsx, xls, html, epub, msg, ipynb, rtf, odt) | a Markdown copy made by [markitdown](markitdown.md), the converter Hermes Studio uses; the message names the copy and the model reads it |
 | Anything else | only its path; the model opens it with its tools |
 
-- **The model must be able to take it.** Studio-cli sends sound and video the
+- **The model must be able to take it.** Ithaca sends sound and video the
   way OpenAI-style servers name them. A model or server that can't hear or
   watch answers with an error, or ignores the clip. llama-server takes sound
   for models with an audio projector and takes no video at all.
@@ -304,8 +311,8 @@ the terminal. What happens depends on the kind:
   `uvx` fetches the version Studio pins (0.1.9). With neither, you are told,
   and the model gets the path only. `STUDIO_MARKITDOWN=0` turns it off.
 - **A scanned PDF has no text.** You are told; attach the pages as pictures.
-- The copy lands in Studio-cli's temp folder. In the clean room it lands in
-  `.studio-cli-files/` in the working folder, the only place the room sees.
+- The copy lands in Ithaca's temp folder. In the clean room it lands in
+  `.ithaca-files/` in the working folder, the only place the room sees.
   Delete it when you are done; add it to `.gitignore` in a repo.
 
 ## Tools
@@ -363,8 +370,8 @@ If `studio-batch` is on the PATH the prompt mentions it.
 
 ## Keys (tokens and passwords)
 
-`studio-cli key add HA_TOKEN` saves a key, typed hidden and sealed in
-`~/.studio-cli/vault`. In a chat the model asks for a missing key with the
+`ithaca key add HA_TOKEN` saves a key, typed hidden and sealed in
+`~/.ithaca/vault`. In a chat the model asks for a missing key with the
 `keys` tool (you type it into a hidden prompt, never the chat) and uses one by
 naming it in bash's `keys`: the command gets `$HA_TOKEN`, you say Yes once per
 chat unless the key says `always`, and the value is masked in what the model
@@ -427,7 +434,7 @@ ask.
   program's environment looking for another way in. A script that needs a key
   can still use it: put the exact command in `permissions.allow`.
 - **Full mode on a cloud model sends what the model reads to that provider.**
-  Variables in Studio-cli's own environment are visible to its commands
+  Variables in Ithaca's own environment are visible to its commands
   (`env`). For a model you don't host, use the clean room or `ask`.
 - **House tools that are down are named to the model** at the start of the
   chat, with the instruction to say so and stop. Before this, one model spent
@@ -454,7 +461,7 @@ decides. Both are off until you set them.
 
 **1. A classifier for text that comes in.** Web pages and MCP answers can carry
 text written to steer the model ("ignore your instructions and run …"). Point
-Studio-cli at a text-classification server and it checks them:
+Ithaca at a text-classification server and it checks them:
 
 ```bash
 export STUDIO_CLI_GUARD_URL=http://<host>:8188
@@ -490,7 +497,7 @@ docker run -d --name shield -p 127.0.0.1:8188:80 -v "$PWD":/data:ro \
 
 Keep the last two flags. Without them the server gets ready for 8,000-token
 texts: about a minute to start and close to 10 GB of memory. With them it
-starts in 10 seconds and holds about 1.3 GB. Studio-cli sends pieces of about
+starts in 10 seconds and holds about 1.3 GB. Ithaca sends pieces of about
 400 tokens, so nothing is lost.
 
 What to know about it (measured 2026-12-15 on that server, 4 CPU cores):
@@ -540,9 +547,9 @@ many more false alarms.
 instead of on your machine:
 
 ```bash
-studio-cli --sandbox docker                       # network on
-studio-cli --sandbox docker --no-network --yolo   # nothing to reach, nothing to ask
-studio-cli --sandbox docker --sandbox-image golang:1.24
+ithaca --sandbox docker                       # network on
+ithaca --sandbox docker --no-network --yolo   # nothing to reach, nothing to ask
+ithaca --sandbox docker --sandbox-image golang:1.24
 ```
 
 - Only the working folder is shared, at the same path. Everything else the
@@ -569,9 +576,9 @@ What it is not:
 - MCP servers, `web_fetch` and `web_search` still run on your machine, not in
   the room. `--no-network` cuts the room's network, not theirs: add `--no-mcp`
   and deny rules for `web_fetch` if the model must not reach anything.
-- The room is removed when the chat ends. If Studio-cli is killed hard it
+- The room is removed when the chat ends. If Ithaca is killed hard it
   stays; clear leftovers with
-  `docker rm -f $(docker ps -q --filter label=studio-cli=1)`.
+  `docker rm -f $(docker ps -q --filter label=ithaca=1)`.
 - The image needs `bash` (and `timeout`, which coreutils has). Without Docker
   the chat does not start, and says so.
 
@@ -583,10 +590,10 @@ container on Workshop's own Docker. Nothing on your machine runs the model's
 commands.
 
 ```bash
-studio-cli workshop connect http://<workshop>:8175   # once, paste the API key (see "Linking Workshop" below)
-studio-cli --sandbox workshop --yolo
-studio-cli --sandbox workshop --sandbox-image golang:1.24 --network
-studio-cli --sandbox workshop --pull -p "fix the failing test"
+ithaca workshop connect http://<workshop>:8175   # once, paste the API key (see "Linking Workshop" below)
+ithaca --sandbox workshop --yolo
+ithaca --sandbox workshop --sandbox-image golang:1.24 --network
+ithaca --sandbox workshop --pull -p "fix the failing test"
 ```
 
 | | Docker room | Workshop room |
@@ -613,7 +620,7 @@ studio-cli --sandbox workshop --pull -p "fix the failing test"
 - **One command's output is cut at 256 KB** by Workshop.
 - **The image needs `bash`, `tar` and `timeout`.** Workshop's default
   (`debian:bookworm-slim`) has them.
-- **The workspace is closed when the chat ends.** If Studio-cli is killed hard
+- **The workspace is closed when the chat ends.** If Ithaca is killed hard
   it stays until Workshop's own idle limit; close it on Workshop's page.
 - MCP servers and `web_fetch` still run on your machine, as with Docker.
 
@@ -621,14 +628,14 @@ studio-cli --sandbox workshop --pull -p "fix the failing test"
 
 Workshop is the house's place for throwaway jobs and workspaces: the model
 uses it as an MCP server (`workshop`) and the clean room above runs in it.
-Studio-cli needs its address and an API key. Make one on Workshop's page
-(API keys card: a label such as "studio-cli on this PC", then **Make a
+Ithaca needs its address and an API key. Make one on Workshop's page
+(API keys card: a label such as "ithaca on this PC", then **Make a
 key**); one key per machine is easiest to take back. No settings files to edit:
 
 ```bash
-studio-cli workshop connect http://<workshop>:8175 # paste the API key (it isn't shown)
-studio-cli workshop status                        # who the key is and what it may do
-studio-cli workshop off | on | forget
+ithaca workshop connect http://<workshop>:8175 # paste the API key (it isn't shown)
+ithaca workshop status                        # who the key is and what it may do
+ithaca workshop off | on | forget
 ```
 
 - In a chat: `/settings → Workshop`: **Address**, **Key** (paste it; it goes
@@ -644,13 +651,13 @@ studio-cli workshop off | on | forget
 
 ## The house (MCP)
 
-Studio-cli is an MCP client (web addresses and local commands). It adds these
+Ithaca is an MCP client (web addresses and local commands). It adds these
 by itself from the env names Studio already uses:
 
 | Env | Server | What the model can do |
 | --- | --- | --- |
 | `STUDIO_RADIO_URL`, `STUDIO_RADIO_KEY` | `radio` | Radio Tower, as the hermes desk: read its rooms, post |
-| `STUDIO_WORKSHOP_URL`, `STUDIO_WORKSHOP_KEY` (or `/settings → Workshop`, `studio-cli workshop connect`) | `workshop` | Workshop: throwaway jobs and workspaces |
+| `STUDIO_WORKSHOP_URL`, `STUDIO_WORKSHOP_KEY` (or `/settings → Workshop`, `ithaca workshop connect`) | `workshop` | Workshop: throwaway jobs and workspaces |
 | `HERMES_WEB_UI_URL`, `HERMES_WEB_UI_TOKEN`, `STUDIO_CLI_STUDIO_MCP=on` (and `ekko-studio-mcp` on the PATH) | `studio` | Studio's whole MCP toolset: boards, notes, settings (`STUDIO_CLI_STUDIO_TOOLSET` picks the toolset, default `use`). For chats, the Studio link below needs none of this |
 | `ARGOS_URL` with `STUDIO_CLI_ARGOS_MCP=on` | `argos` | Argos's own `/mcp` |
 
@@ -672,15 +679,15 @@ stay out of the file. `"homelab": false` turns the automatic ones off.
 - **From a shell**, for you or for the model inside bash:
 
   ```bash
-  studio-cli mcp list
-  studio-cli mcp tools radio
-  studio-cli mcp call radio read '{"room":"office"}' | jq .
+  ithaca mcp list
+  ithaca mcp tools radio
+  ithaca mcp call radio read '{"room":"office"}' | jq .
   ```
 
 - A project's `.mcp.json` (Claude Code's format) is used only after you say
   yes once for that file; `--project-mcp` says yes for one run.
 - Each app still decides what the key may do. Radio Tower's desk key reads only
-  its rooms; Workshop's key has its own limits. Studio-cli adds no powers.
+  its rooms; Workshop's key has its own limits. Ithaca adds no powers.
 - **What each server is for.** The `instructions` a server sends when it
   starts go into the prompt as one line under its tools ("What it says it is
   for"). Text there is the server's, not yours.
@@ -693,12 +700,12 @@ stay out of the file. `"homelab": false` turns the automatic ones off.
 limits, the model sees real tool descriptions, and nothing about the house is
 compiled into the binary, so the same program works on a machine that knows
 nothing about it. It is an add-on by design: no env names set, no house tools.
-And because of `studio-cli mcp call`, every one of them is also a shell
+And because of `ithaca mcp call`, every one of them is also a shell
 command, so a bash-only chat (`--tools bash`) can still use the house.
 
 ### Studio's MCP servers (the gateway)
 
-Studio-cli can also use the MCP servers Studio already has, through Studio. A
+Ithaca can also use the MCP servers Studio already has, through Studio. A
 laptop then needs only Studio's address and a login token: no commands to
 install, no keys to copy. Its own servers and Studio's work side by side. You
 pick which comes first; the other is the backup.
@@ -709,7 +716,7 @@ pick which comes first; the other is the backup.
 
 | `studio.mcp` (or `STUDIO_CLI_STUDIO_GATEWAY`) | What happens |
 | --- | --- |
-| unset or `off` | only Studio-cli's own servers (the default) |
+| unset or `off` | only Ithaca's own servers (the default) |
 | `backup` | own servers first; a server that is missing or does not answer is taken from Studio |
 | `first` | Studio's servers first; your own fill in what Studio lacks or can't reach |
 | `only` | only Studio's servers |
@@ -723,7 +730,7 @@ pick which comes first; the other is the backup.
 - Only Studio's super admin token works. A chat run's token or a shared link
   is refused.
 - The same name on both sides is one server: the first source that answers
-  wins. `/mcp` and `studio-cli mcp list` say which came through Studio.
+  wins. `/mcp` and `ithaca mcp list` say which came through Studio.
 - The backup is picked **when the chat starts**. A server that dies in the
   middle of a chat is not swapped; start the chat again.
 - Studio's own servers and money apps are never offered through the gateway.
@@ -747,7 +754,7 @@ What goes wrong:
 Four house apps speak the same small API, `/v1/runs`: each hands out named
 ops from its own list (A.U.T.O: `fleet`, `problems`, `fix`; T.I.T.A.N:
 `board`, `service`, `fix`; Overseer: `status`, `search`; Workshop: `job`).
-Studio-cli gets a `runs` tool for it, and the same from the shell.
+Ithaca gets a `runs` tool for it, and the same from the shell.
 
 ```sh
 export STUDIO_CLI_RUNS_AUTO_URL=http://<auto>:8150
@@ -755,12 +762,12 @@ export STUDIO_CLI_RUNS_AUTO_KEY=...        # A.U.T.O's AUTO_GATEWAY_KEY_STUDIO_C
 export STUDIO_CLI_RUNS_WORKSHOP_URL=http://<workshop>:8175
 export STUDIO_CLI_RUNS_WORKSHOP_KEY=...    # Workshop uses its caller key (WORKSHOP_KEY_<NAME>)
 
-studio-cli runs                            # every app's ops, and what your key may do
-studio-cli runs look auto fleet
-studio-cli runs start titan fix --note "plex is down" service=plex action=restart
-studio-cli runs get titan run_...          # state and output
-studio-cli runs list titan
-studio-cli runs stop titan run_...         # stop it, or take a waiting fix back
+ithaca runs                            # every app's ops, and what your key may do
+ithaca runs look auto fleet
+ithaca runs start titan fix --note "plex is down" service=plex action=restart
+ithaca runs get titan run_...          # state and output
+ithaca runs list titan
+ithaca runs stop titan run_...         # stop it, or take a waiting fix back
 ```
 
 Any name works in place of `AUTO`: `STUDIO_CLI_RUNS_<NAME>_URL` and `_KEY`.
@@ -771,12 +778,12 @@ The key is only ever named, never saved.
 |---|---|
 | `ops`, `look`, `get`, `list` | free in every mode: they read |
 | `start`, `stop` | asked like an MCP call (rule subject `runs:start:<app>/<op>`); never in plan mode |
-| the app's Yes | **never Studio-cli's.** A fix is a proposal. The run says `waiting_for_approval` and where to answer; you answer on the app's page |
+| the app's Yes | **never Ithaca's.** A fix is a proposal. The run says `waiting_for_approval` and where to answer; you answer on the app's page |
 
 - **`look` can't change anything.** The app marks each op as changing or not.
-  Studio-cli reads that fresh on every call and refuses a changing op as a look.
-- **Give Studio-cli's key `read,run`, never `approve`.** With `approve` a key
-  can answer the Yes; Studio-cli has no code that does, so the scope would
+  Ithaca reads that fresh on every call and refuses a changing op as a look.
+- **Give Ithaca's key `read,run`, never `approve`.** With `approve` a key
+  can answer the Yes; Ithaca has no code that does, so the scope would
   only be a risk if the key leaked.
 - **Runs are forgotten when the app restarts.** An old run id then answers
   "not found"; the app's own records stay.
@@ -785,7 +792,7 @@ The key is only ever named, never saved.
 
 ## Hermes Studio's chats (the Studio link)
 
-Studio-cli runs by itself against any OpenAI-compatible server. Give it your
+Ithaca runs by itself against any OpenAI-compatible server. Give it your
 Studio's address and a login token as well, and it can reach the chats there,
 from whatever machine it is on:
 
@@ -808,13 +815,13 @@ rebuilds the image" and "what did the Plex chat decide?" work from a laptop.
 The same from a shell:
 
 ```bash
-studio-cli studio chats
-studio-cli studio read <chat-id>
-studio-cli studio ask <chat-id> "what did you change in fans.yaml?"
-studio-cli studio start "rebuild the studio image and tell me the tag" "Rebuild"
-studio-cli studio projects
-studio-cli studio tell Homelab "the fan test passed on codebox"
-studio-cli studio tell q9@Codebox "rerun last night's Argos tests"
+ithaca studio chats
+ithaca studio read <chat-id>
+ithaca studio ask <chat-id> "what did you change in fans.yaml?"
+ithaca studio start "rebuild the studio image and tell me the tag" "Rebuild"
+ithaca studio projects
+ithaca studio tell Homelab "the fan test passed on codebox"
+ithaca studio tell q9@Codebox "rerun last night's Argos tests"
 ```
 
 **Projects and coordinators.** `projects` lists the projects on your Studio
@@ -833,28 +840,28 @@ your Yes like `ask` does, because it wakes a model on Studio.
 
 
 - The chat on Studio sees the message as coming from
-  `studio-cli@<this machine> (outside Studio)` and treats it as data, like a
+  `ithaca@<this machine> (outside Studio)` and treats it as data, like a
   message from another chat ([chat-messages.md](chat-messages.md)).
 - You reach only chats of the account the token belongs to (a super admin's
   token reaches all). `ask` needs a Studio with the outside-sender change (same
   pull request as this page); older ones answer "too old".
 - `start` needs an admin token (it uses the route Pondering Orb uses).
 - Terminal (herdr) threads can't be asked from outside.
-- The token is a full Studio login. Keep it in the environment; Studio-cli
-  never writes it to its config. A narrow key just for Studio-cli is not built.
-- It does not go the other way yet: a Studio chat can't call a Studio-cli
-  session on your laptop. Studio can run Studio-cli on its own machine through
+- The token is a full Studio login. Keep it in the environment; Ithaca
+  never writes it to its config. A narrow key just for Ithaca is not built.
+- It does not go the other way yet: a Studio chat can't call an Ithaca
+  session on your laptop. Studio can run Ithaca on its own machine through
   ACP (below).
 
 ## The coordinator (chats on this PC)
 
-Every chat is a file on this PC (`studio-cli sessions --all` lists them). They
+Every chat is a file on this PC (`ithaca sessions --all` lists them). They
 can reach each other through the `chats` tool, and one standing chat per PC is
 the coordinator:
 
 ```bash
-studio-cli coordinator                      # open this PC's coordinator
-studio-cli coordinator -p "what is everything doing?"
+ithaca coordinator                      # open this PC's coordinator
+ithaca coordinator -p "what is everything doing?"
 ```
 
 It lives in your home folder wherever you start it, and it is the same chat
@@ -885,7 +892,7 @@ Rules in code:
 
 Turn it off: `/coordinator off`, `"coordinator": false` in the config, or
 `STUDIO_CLI_COORDINATOR=off`. Chats then have no `chats` tool and
-`studio-cli coordinator` refuses to start.
+`ithaca coordinator` refuses to start.
 
 What goes wrong: an asked chat takes as long as its model takes (10 minutes
 by default, 30 at most, then "did not answer"); a chat whose folder was
@@ -894,24 +901,24 @@ that).
 
 ## On a phone (Termux)
 
-Studio-cli runs on an Android phone inside [Termux](https://termux.dev), with
+Ithaca runs on an Android phone inside [Termux](https://termux.dev), with
 Termux's bash as its shell. It can use a model on the phone itself, so the
 whole thing works with no network.
 
 1. Install Termux (from F-Droid or GitHub, not the old Play Store build).
-2. Copy `studio-cli-android-arm64` and `packages/studio-cli/termux/install.sh`
+2. Copy `ithaca-android-arm64` and `packages/studio-cli/termux/install.sh`
    to the phone, then in Termux:
 
    ```bash
    termux-setup-storage          # once, to reach Downloads
-   bash /sdcard/Download/install.sh /sdcard/Download/studio-cli-android-arm64
+   bash /sdcard/Download/install.sh /sdcard/Download/ithaca-android-arm64
    ```
 
    The script puts the program in Termux's `bin`, installs `git` and `curl`
    when they are missing, and, when the phone's model already answers on
-   `127.0.0.1:8081` and there are no settings yet, points Studio-cli at it
+   `127.0.0.1:8081` and there are no settings yet, points Ithaca at it
    (8k context, ask mode). It also takes an `https://` address.
-3. `studio-cli doctor`, then `studio-cli`.
+3. `ithaca doctor`, then `ithaca`.
 
 **The model.** Three choices, all the usual settings:
 
@@ -926,13 +933,13 @@ what llama-server was started with, use `--tools bash` if the model fumbles
 the file tools, and expect a few tokens a second.
 
 **From the Studio Android app.** The phone panel (*This phone* → *Omi and
-phone AI*) has **Open Studio-cli (terminal agent)**: it opens a Termux session
-with Studio-cli in it after you confirm. Termux needs
+phone AI*) has **Open Ithaca (terminal agent)**: it opens a Termux session
+with Ithaca in it after you confirm. Termux needs
 `allow-external-apps = true` in `~/.termux/termux.properties`.
 
 What is different on a phone, and what goes wrong:
 
-- **Host names.** Android has no `/etc/resolv.conf`. Studio-cli uses Termux's
+- **Host names.** Android has no `/etc/resolv.conf`. Ithaca uses Termux's
   own (`$PREFIX/etc/resolv.conf`, public name servers by default), so names
   that only your home DNS knows don't resolve. Set `STUDIO_CLI_DNS` to your
   home name server's address, or use IP addresses.
@@ -946,13 +953,13 @@ What is different on a phone, and what goes wrong:
 - Not tried on a real phone yet: the build, the installer's steps and the
   name-server rule are tested on a PC only.
 
-Build it yourself: `CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -o studio-cli-android-arm64 ./cmd/studio-cli`.
+Build it yourself: `CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -o ithaca-android-arm64 ./cmd/ithaca`.
 
 ## Skills
 
 Folders with a `SKILL.md` are listed in the prompt by name, description and
 path; the model reads the file with bash when it needs it. Looked in:
-`STUDIO_CLI_SKILLS` (a `:` list), `~/.studio-cli/skills`, `.studio/skills`,
+`STUDIO_CLI_SKILLS` (a `:` list), `~/.ithaca/skills`, `.studio/skills`,
 `.claude/skills`, `~/.claude/skills`. To use Studio's bundled ones:
 `export STUDIO_CLI_SKILLS=/app/dist/homelab-skills` (in the image) or the
 checkout's `packages/homelab-skills`.
@@ -960,13 +967,13 @@ checkout's `packages/homelab-skills`.
 Skill packs from git work as they are:
 
 ```bash
-studio-cli skills add https://github.com/obra/superpowers     # 15 skills, MIT
-studio-cli skills add https://github.com/anthropics/skills    # 19 listed; licence differs per skill
-studio-cli skills list
-studio-cli skills remove superpowers
+ithaca skills add https://github.com/obra/superpowers     # 15 skills, MIT
+ithaca skills add https://github.com/anthropics/skills    # 19 listed; licence differs per skill
+ithaca skills list
+ithaca skills remove superpowers
 ```
 
-- A pack lands in `~/.studio-cli/skills/<pack>`. Nothing in it is run on
+- A pack lands in `~/.ithaca/skills/<pack>`. Nothing in it is run on
   install; it is text the model reads.
 - The list in the prompt is capped (about 6,000 characters). With many skills
   the descriptions are shortened first, then only names and paths are given.
@@ -989,7 +996,7 @@ long chat is kept short.
   open. It takes milliseconds, costs nothing and can't make things up. The
   newest messages stay word for word.
 - **Nothing is lost.** The folded messages go to
-  `~/.studio-cli/sessions/<id>.archive.jsonl`. The model gets a `recall` tool:
+  `~/.ithaca/sessions/<id>.archive.jsonl`. The model gets a `recall` tool:
   search them by words or `/regex/`, page through hits, and read an entry in
   full by its number.
 - `"compact": "model"` (or `STUDIO_CLI_COMPACT=model`) gives back the old way:
@@ -1016,7 +1023,7 @@ What goes wrong:
 ## The loop cutter
 
 Small and heavily quantised models sometimes repeat one line or one block
-until the token limit. Studio-cli watches the stream. When the same text keeps
+until the token limit. Ithaca watches the stream. When the same text keeps
 coming back it stops the answer, drops the repeated tail and tells the model
 once to go on differently. A second loop in the same turn ends the turn with a
 plain message. No model call, no hidden states: it only compares text.
@@ -1030,8 +1037,8 @@ plain message. No model call, no hidden states: it only compares text.
 
 ## Hooks
 
-A hook is your own program that Studio-cli runs at a fixed point of a chat.
-Any executable file in `~/.studio-cli/hooks.d/<stage>/`, named `NN-name`: they run in name order. It gets one JSON object on stdin.
+A hook is your own program that Ithaca runs at a fixed point of a chat.
+Any executable file in `~/.ithaca/hooks.d/<stage>/`, named `NN-name`: they run in name order. It gets one JSON object on stdin.
 
 | Stage | When | What it can do |
 | --- | --- | --- |
@@ -1072,60 +1079,60 @@ What goes wrong:
   folder.
 - **Every tool call got slow.** A `pre_tool` or `post_tool` hook runs on each
   call. Check the tool name first and exit 0 early.
-- **Only `~/.studio-cli/hooks.d` is read.** A project's own hooks folder is
+- **Only `~/.ithaca/hooks.d` is read.** A project's own hooks folder is
   not loaded: a cloned repository must not be able to run programs.
 
 ## Inside Studio
 
-Studio lists **Studio-cli** as an agent you can pick for a chat (New chat →
+Studio lists **Ithaca** as an agent you can pick for a chat (New chat →
 agent). It is a built-in Studio plugin (`plugins/builtin/studio-cli`), on from
 the first start; turn it off under Plugins. Nothing is re-written for Studio:
-every message starts the real `studio-cli` program in the chat's folder, loads
+every message starts the real `ithaca` program in the chat's folder, loads
 the chat it saved last time and passes back text, thinking, tool calls and
 token counts. So the tools, the modes and the wall are the same as in a
 terminal.
 
-| In Studio | What Studio-cli does |
+| In Studio | What Ithaca does |
 |---|---|
 | Ask | `ask` mode. Commands that only look run at once. Anything else shows Studio's approval card (also on your phone and in Mattermost, if you set those up). No answer means no. |
-| Full Access | `full` mode. What Studio-cli asks about even then (commands that can wreck the machine, reading keys, an auditor or hook doubt) is **refused**, with a line saying so. Studio would answer those with an automatic Yes that nobody saw. Switch the chat to Ask to decide them yourself. |
-| A Studio model | The model you pick, through Studio's model door, with a key that only lasts for that message. Studio-cli gets its own home folder per Studio user and profile, and **none of the Studio server's keys**: no house add-ons, only the tools Studio hands that run. |
-| Studio-cli's own setup | Off until a super admin ticks it in the plugin's settings, and then for super admins only. Studio-cli runs as it is set up on the Studio machine: its config, its model list, its house add-ons and run gateway, its saved chats. A chat started here shows up in `studio-cli -r` in a terminal on that machine. |
+| Full Access | `full` mode. What Ithaca asks about even then (commands that can wreck the machine, reading keys, an auditor or hook doubt) is **refused**, with a line saying so. Studio would answer those with an automatic Yes that nobody saw. Switch the chat to Ask to decide them yourself. |
+| A Studio model | The model you pick, through Studio's model door, with a key that only lasts for that message. Ithaca gets its own home folder per Studio user and profile, and **none of the Studio server's keys**: no house add-ons, only the tools Studio hands that run. |
+| Ithaca's own setup | Off until a super admin ticks it in the plugin's settings, and then for super admins only. Ithaca runs as it is set up on the Studio machine: its config, its model list, its house add-ons and run gateway, its saved chats. A chat started here shows up in `ithaca -r` in a terminal on that machine. |
 
-It needs the `studio-cli` program on the Studio machine. The Docker image has
+It needs the `ithaca` program on the Studio machine. The Docker image has
 it. Elsewhere put it on the PATH, or set `STUDIO_CLI_BIN` (or the plugin's
 "Path" setting). The agent card says so when it is missing.
 
 What goes wrong:
 
-- **"The studio-cli program wasn't found".** See the line above.
-- **A chat forgets what was said.** Studio-cli's saved chat was deleted, or the
+- **"The ithaca program wasn't found".** See the line above.
+- **A chat forgets what was said.** Ithaca's saved chat was deleted, or the
   chat moved between "a Studio model" and "its own setup" (two different
   home folders). It then starts a new saved chat and is given the last part of
   Studio's copy of the conversation as context.
-- **Studio-cli's own setup says it is turned off**, or "only a super admin".
+- **Ithaca's own setup says it is turned off**, or "only a super admin".
   That is the switch above. It hands out the machine's own keys, so it is not
   for family logins.
-- Stopping a run in Studio stops Studio-cli and its command. A background job
+- Stopping a run in Studio stops Ithaca and its command. A background job
   (`background: true`) ends with the message that started it.
 
 Tests: `npx vitest run tests/server/studio-cli-plugin.test.ts`
-(`STUDIO_CLI_TEST_BIN=/path/to/studio-cli` also runs the real program against a
+(`STUDIO_CLI_TEST_BIN=/path/to/ithaca` also runs the real program against a
 stand-in model).
 
 ### Editors and other ACP clients
 
-`studio-cli acp` speaks the Agent Client Protocol on stdin/stdout (Zed and
+`ithaca acp` speaks the Agent Client Protocol on stdin/stdout (Zed and
 other ACP clients; Studio's plugin uses it too). It streams text and thinking,
 shows tool calls, asks the client before changes
 (`session/request_permission`, with the reason in `_meta`), takes pictures,
 uses the client's MCP servers, loads old sessions, stops on `session/cancel`,
 and says what a message cost in the answer's `_meta.usage`.
-`studio-cli acp --full` skips the questions.
+`ithaca acp --full` skips the questions.
 
 ## Settings
 
-`~/.studio-cli/config.json` (`STUDIO_CLI_HOME` moves the folder, which also
+`~/.ithaca/config.json` (`STUDIO_CLI_HOME` moves the folder, which also
 holds `sessions/`, `skills/` and `prompts/`):
 
 ```json
@@ -1187,7 +1194,7 @@ holds `sessions/`, `skills/` and `prompts/`):
 
 ## What goes wrong
 
-- **"no model server is set"**: run `studio-cli setup` or set the env vars.
+- **"no model server is set"**: run `ithaca setup` or set the env vars.
 - **"the model answered but did not call a tool"** (doctor): the model or its
   chat template has no tool calling. For llama-server: `--jinja` and a template
   with tools.
@@ -1199,7 +1206,7 @@ holds `sessions/`, `skills/` and `prompts/`):
   clean room the text stays in the prompt (the file would not be visible).
 - **`ps` shows `[hidden]` where the prompt was.** On purpose: a prompt on the
   command line is readable by every user of the machine, and a model running
-  `pkill -f "words from the prompt"` stopped Studio-cli itself. Studio-cli
+  `pkill -f "words from the prompt"` stopped Ithaca itself. Ithaca
   starts itself again with the words in its environment.
   `STUDIO_CLI_SHOW_ARGS=1` turns this off.
 - **"read on with offset N"**: one `read_file` and one command's output are
@@ -1207,7 +1214,7 @@ holds `sessions/`, `skills/` and `prompts/`):
   can't fill a local model's context. The rest is a second read or a grep away.
 - **"stopped after N model turns"**: the run ends with a few lines from the
   model on what it did and what is left (one extra call without tools). The
-  exit code is still 1. `studio-cli -c -p "continue"` carries on.
+  exit code is still 1. `ithaca -c -p "continue"` carries on.
 - **"You already made this exact call earlier"** in a tool result: the model
   ran the same command and got the same result again. Small models circle
   like this; the note tells them to use the result.
@@ -1221,7 +1228,7 @@ holds `sessions/`, `skills/` and `prompts/`):
   waits that long for piped input, then goes on. Start it with `</dev/null` to
   skip the wait.
 - **"MCP radio is off: …"** at start: that server did not answer or refused the
-  key. The chat goes on without it. `studio-cli doctor` shows why.
+  key. The chat goes on without it. `ithaca doctor` shows why.
 - **Pictures fail on a text-only model**: set `vision_model`, or load the
   model with its vision file.
 - **"this chat asks before every change since the auditor flagged …"**: the
@@ -1238,7 +1245,7 @@ holds `sessions/`, `skills/` and `prompts/`):
 
 ## Not built yet
 
-- In Studio: a settings page for the Studio-cli agent (today the plugin's two
+- In Studio: a settings page for the Ithaca agent (today the plugin's two
   settings), house add-ons for a chat on a Studio model, and Studio's clean
   room around it.
 - Parallel tool calls.
@@ -1246,10 +1253,10 @@ holds `sessions/`, `skills/` and `prompts/`):
   (it is cut after a few lines), an editor for long messages, mouse clicks.
 - Project hooks (with a trust question), a `/hooks` command.
 - A switch on Studio's MCP page for the gateway (today it is the settings
-  route), and picking a Studio profile from Studio-cli (it uses the active one).
+  route), and picking a Studio profile from Ithaca (it uses the active one).
 - Swapping to the backup MCP source in the middle of a chat.
 - A microVM (`sbx`) clean room. File tools inside a Workshop room.
-- A narrow Studio key for Studio-cli, and Studio chats calling a Studio-cli
+- A narrow Studio key for Ithaca, and Studio chats calling an Ithaca
   session on another machine.
 - Tests on the MI50s, on a real phone, and of a project coordinator answering
   a note (the note reaches its queue; Hermes was not installed where it was
@@ -1312,7 +1319,7 @@ level column). Three more runs on `qwen/qwen4-35b-a3b`:
   edit in `--yolo`; the model said so and fixed the code instead.
 
 **Does it use Workshop on its own? (2026-12-20, 0.7.0).** A real Workshop on
-real Docker, Studio-cli with only the `workshop` MCP server, `-p --mode full`,
+real Docker, Ithaca with only the `workshop` MCP server, `-p --mode full`,
 three models (`qwen/qwen4-35b-a3b`, `google/gemma-4-26b-a4b-it`,
 `tencent/hy4-flash`), each task twice. Four tasks where a throwaway container
 is the better place but this machine could do it (try a package, run a forum
@@ -1332,11 +1339,11 @@ packages) and two where it isn't (count lines, a small fix checked with
 - When Workshop was full (the caller's `runs` limit, shared by the parallel
   test runs) or a run failed, models fell back to a venv in /tmp, as the
   prompt says, and said so.
-- Gemma sent `"network": "true"` as a string and Workshop refused it; Studio-cli
+- Gemma sent `"network": "true"` as a string and Workshop refused it; Ithaca
   now mends that (and `"4"` for numbers, objects sent as JSON text) from the
   tool's schema before the call.
 - Not tried: the MI50 models, Workshop with the network off by limit, a
-  caller that has its own limits only for Studio-cli.
+  caller that has its own limits only for Ithaca.
 
 ## Where the ideas came from
 

@@ -417,7 +417,7 @@ func TestPanel_AddAServerWithAPastedKey(t *testing.T) {
 		t.Fatalf("saved server %+v", cfg.Providers)
 	}
 	if config.Getenv(p.KeyEnv) != "sk-or-secret-123" || os.Getenv(p.KeyEnv) != "" {
-		t.Fatal("the key should be readable by Studio-cli and not put into the environment the model's bash inherits")
+		t.Fatal("the key should be readable by Ithaca and not put into the environment the model's bash inherits")
 	}
 	raw, _ := os.ReadFile(cfg.Path)
 	if strings.Contains(string(raw), "sk-or-secret") || !strings.Contains(string(raw), "openrouter") {
@@ -552,7 +552,7 @@ func TestREPL_BashIsShownAsWhatItDoes(t *testing.T) {
 }
 
 func TestPanel_SavedKeysAreGuarded(t *testing.T) {
-	for _, cmd := range []string{"cat ~/.studio-cli/keys.env", "grep KEY keys.env", "head /home/me/.studio-cli/keys.env"} {
+	for _, cmd := range []string{"cat ~/.ithaca/keys.env", "grep KEY keys.env", "head /home/me/.ithaca/keys.env"} {
 		if !agent.Prying(cmd) {
 			t.Errorf("%q reads the saved keys and should be asked about in every mode", cmd)
 		}

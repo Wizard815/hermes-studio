@@ -23,7 +23,7 @@ func TestConfig_NothingSetSaysHowToStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, err := c.Active(); err == nil || !strings.Contains(err.Error(), "studio-cli setup") {
+	if _, _, _, err := c.Active(); err == nil || !strings.Contains(err.Error(), "ithaca setup") {
 		t.Fatalf("got %v", err)
 	}
 	if c.Mode != "ask" || c.Tools != "standard" {
@@ -174,5 +174,46 @@ func TestConfig_WorkshopSettingsWinOverEnvAndBecomeTheMCPServer(t *testing.T) {
 	c2.Workshop.Off = true
 	if u, _, _, from := c2.WorkshopAddr(); u != "" || from != "off" {
 		t.Fatal("off must turn Workshop off, env included")
+	}
+}
+
+func TestConfig_OldHomeMovesOnce(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("STUDIO_CLI_HOME", "")
+	old := filepath.Join(home, ".studio-cli")
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "keys.env"), []byte("A=b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join(home, ".ithaca")
+	for range 2 {
+		if got := Home(); got != want {
+			t.Fatalf("Home() = %s, want %s", got, want)
+		}
+	}
+	for _, dir := range []string{want, old} { // the old path still reaches the same files
+		if b, err := os.ReadFile(filepath.Join(dir, "keys.env")); err != nil || string(b) != "A=b\n" {
+			t.Fatalf("%s: %q %v", dir, b, err)
+		}
+	}
+}
+
+func TestConfig_NewHomeWins(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("STUDIO_CLI_HOME", "")
+	for _, d := range []string{".studio-cli", ".ithaca"} {
+		if err := os.MkdirAll(filepath.Join(home, d), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := Home(); got != filepath.Join(home, ".ithaca") {
+		t.Fatal(got)
+	}
+	if fi, err := os.Lstat(filepath.Join(home, ".studio-cli")); err != nil || !fi.IsDir() {
+		t.Fatal("the old folder was touched")
 	}
 }

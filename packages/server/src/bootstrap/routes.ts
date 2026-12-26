@@ -204,7 +204,7 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(runLimitRoutes.routes())
   app.use(toolLoadRoutes.routes())
   app.use(bashHelpRoutes.routes())
-  app.use(mcpGatewayRoutes.routes())           // Studio-cli uses the profile's MCP servers (docs/mcp-directory.md#gateway)
+  app.use(mcpGatewayRoutes.routes())           // Ithaca uses the profile's MCP servers (docs/mcp-directory.md#gateway)
   app.use(uiSkillsRoutes.routes())
   app.use(watcherRoutes.routes())
   app.use(approvalAlertRoutes.routes())

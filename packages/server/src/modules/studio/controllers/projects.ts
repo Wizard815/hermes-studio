@@ -251,7 +251,7 @@ export async function overallChat(ctx: Context) {
   try { ctx.body = await projectService().overallChat(ctx.state.user?.id ?? null) } catch (error) { fail(ctx, error) }
 }
 
-/** One message for the overall coordinator from outside its chat (Studio-cli's /assistant); the answer comes back. */
+/** One message for the overall coordinator from outside its chat (Ithaca's /assistant); the answer comes back. */
 export async function overallAsk(ctx: Context) {
   try {
     const user = ctx.state.user

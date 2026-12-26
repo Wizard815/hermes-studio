@@ -79,7 +79,7 @@ func (s Store) Load(id string) (Meta, []llm.Message, error) {
 	var meta Meta
 	f, err := os.Open(s.path(id))
 	if err != nil {
-		return meta, nil, fmt.Errorf("no saved chat %q. `studio-cli sessions` lists them", id)
+		return meta, nil, fmt.Errorf("no saved chat %q. `ithaca sessions` lists them", id)
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)

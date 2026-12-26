@@ -13,7 +13,7 @@ const hiddenArgsEnv = "STUDIO_CLI_HIDDEN_ARGS"
 
 // hideArgs keeps prompts out of the process's command line. A prompt on the
 // command line shows in ps to every user of the machine, and a model that
-// runs `pkill -f "some words"` with words from the prompt stops Studio-cli
+// runs `pkill -f "some words"` with words from the prompt stops Ithaca
 // itself. Arguments with a space in them are swapped for a short stand-in and
 // handed over in the environment of a fresh copy of this program.
 func hideArgs() {

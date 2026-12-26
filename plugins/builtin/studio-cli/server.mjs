@@ -1,24 +1,25 @@
 import { execFile } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { delimiter, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { startAcp } from './acp.mjs'
 
 /**
- * Studio-cli as an agent you can pick for a Studio chat (docs/studio-cli.md#inside-studio).
+ * Ithaca as an agent you can pick for a Studio chat (docs/ithaca.md#inside-studio).
  *
- * Every message starts the real `studio-cli acp` program in the chat's folder, loads the
+ * Every message starts the real `ithaca acp` program in the chat's folder, loads the
  * chat it saved last time, sends the message and passes what happens back to Studio:
- * text, thinking, tool calls, and Studio-cli's own permission asks as Studio approvals.
- * So the wall is Studio-cli's (modes, deny rules, wrecking commands), not this file's.
+ * text, thinking, tool calls, and Ithaca's own permission asks as Studio approvals.
+ * So the wall is Ithaca's (modes, deny rules, wrecking commands), not this file's.
  *
  * Two ways to run it:
- * - "scoped": the model you pick in Studio. Studio-cli gets Studio's model address and a
+ * - "scoped": the model you pick in Studio. Ithaca gets Studio's model address and a
  *   key that only lasts for this message, its own home folder per Studio user and profile,
  *   and none of the Studio server's own keys.
- * - "global" (off until `ownSetup` is ticked, super admins only): Studio-cli as it is set
+ * - "global" (off until `ownSetup` is ticked, super admins only): Ithaca as it is set
  *   up on this machine: its config, its models, its house add-ons, its saved chats (the
- *   same ones `studio-cli -r` shows in a terminal).
+ *   same ones `ithaca -r` shows in a terminal).
  */
 
 const VERSION_TIMEOUT_MS = 5000
@@ -26,14 +27,18 @@ const MODELS_TIMEOUT_MS = 15000
 const MAX_TOOL_TEXT = 200_000
 const MAX_HISTORY_CHARS = 12_000
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
-/** What a Studio-cli started for Studio's model may see of the Studio server's environment. */
+/** What an Ithaca started for Studio's model may see of the Studio server's environment. */
 const PLAIN_ENV = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'LANG', 'LC_ALL', 'LC_CTYPE', 'TZ', 'TERM', 'TMPDIR', 'TEMP', 'TMP',
   'SSL_CERT_FILE', 'SSL_CERT_DIR', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy',
   'SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PATHEXT', 'COMSPEC']
 const ADMIN_TTL_MS = 60_000
 
 export function binaryPath(config = {}, env = process.env) {
-  return String(config.binary || env.STUDIO_CLI_BIN || '').trim() || 'studio-cli'
+  const set = String(config.binary || env.STUDIO_CLI_BIN || '').trim()
+  if (set) return set
+  // A machine set up before the rename only has studio-cli on its PATH.
+  const onPath = name => String(env.PATH || '').split(delimiter).some(dir => dir && existsSync(join(dir, name)))
+  return !onPath('ithaca') && onPath('studio-cli') ? 'studio-cli' : 'ithaca'
 }
 
 function run(file, args, { env, timeout, signal }) {
@@ -41,14 +46,14 @@ function run(file, args, { env, timeout, signal }) {
     (error, stdout) => error ? reject(error) : resolve(String(stdout))))
 }
 
-/** `studio-cli --version` prints "studio-cli 0.5.0". */
+/** `ithaca --version` prints "ithaca 0.5.0". */
 export async function status(binary, env = process.env, signal) {
   try {
-    const version = (await run(binary, ['--version'], { env, timeout: VERSION_TIMEOUT_MS, signal })).trim().replace(/^studio-cli\s+/, '')
+    const version = (await run(binary, ['--version'], { env, timeout: VERSION_TIMEOUT_MS, signal })).trim().replace(/^(ithaca|studio-cli)\s+/, '')
     return { installed: true, version, source: 'system', path: binary }
   } catch (error) {
-    if (error?.code === 'ENOENT') return { installed: false, version: '', source: 'not-installed', error: `The studio-cli program wasn't found (${binary}). Install it on the Studio machine or set STUDIO_CLI_BIN.` }
-    return { installed: false, version: '', source: 'not-installed', path: binary, error: `studio-cli didn't answer: ${String(error?.message || error).slice(0, 300)}` }
+    if (error?.code === 'ENOENT') return { installed: false, version: '', source: 'not-installed', error: `The ithaca program wasn't found (${binary}). Install it on the Studio machine or set STUDIO_CLI_BIN.` }
+    return { installed: false, version: '', source: 'not-installed', path: binary, error: `ithaca didn't answer: ${String(error?.message || error).slice(0, 300)}` }
   }
 }
 
@@ -82,7 +87,7 @@ export function acpMcpServers(servers = {}) {
 
 const plain = parts => parts.map(part => part.type === 'text' ? part.text : `[${part.type}: ${part.name}]`).join('\n').trim()
 
-/** What was said before Studio-cli joined a chat (or after its saved chat was lost), cut to fit. */
+/** What was said before Ithaca joined a chat (or after its saved chat was lost), cut to fit. */
 export function earlier(history) {
   const lines = []
   let size = 0
@@ -106,7 +111,7 @@ async function promptBlocks(input, attachments) {
     if (part.type === 'image' && file.size <= MAX_IMAGE_BYTES) {
       blocks.push({ type: 'image', mimeType: part.mediaType, data: Buffer.from(await attachments.read(part.assetId)).toString('base64') })
     } else {
-      // Studio-cli reads the file itself (documents become Markdown there).
+      // Ithaca reads the file itself (documents become Markdown there).
       blocks.push({ type: 'resource_link', name: part.name, uri: pathToFileURL(file.localPath).href, mimeType: part.mediaType })
     }
   }
@@ -118,7 +123,7 @@ function clip(text) {
   return value.length > MAX_TOOL_TEXT ? `${value.slice(0, MAX_TOOL_TEXT)}\n… (cut: ${value.length - MAX_TOOL_TEXT} more characters)` : value
 }
 
-/** Studio's "Full Access" and "Ask" as Studio-cli modes. */
+/** Studio's "Full Access" and "Ask" as Ithaca modes. */
 export const cliMode = permissionMode => permissionMode === 'full_access' ? 'full' : 'ask'
 
 export function createAdminCheck(now = Date.now) {
@@ -138,8 +143,8 @@ export function createAdminCheck(now = Date.now) {
 }
 
 /**
- * One message: start studio-cli, load or make its chat, send, pass events on.
- * `saved` is the Studio-cli chat id kept in the checkpoint; the new one is returned.
+ * One message: start ithaca, load or make its chat, send, pass events on.
+ * `saved` is the Ithaca chat id kept in the checkpoint; the new one is returned.
  */
 export async function runTurn({ binary, env, input, run, saved, start = startAcp }) {
   const { signal } = run
@@ -207,18 +212,18 @@ export async function runTurn({ binary, env, input, run, saved, start = startAcp
     const callId = String(call.toolCallId || '')
     const name = String(meta.tool || String(call.title || 'tool').split(':')[0])
     startTool(callId, name, call.rawInput)
-    // In Full Access, Studio says Yes to every ask without showing it. What Studio-cli still
+    // In Full Access, Studio says Yes to every ask without showing it. What Ithaca still
     // asks about in its own full mode (commands that can wreck the machine, reading keys,
     // an auditor or hook doubt) must not pass that way: nobody saw it, so the answer is no.
     if (run.permissionMode === 'full_access') {
-      emit({ type: 'status', phase: 'working', message: `Studio-cli held back ${name}: ${meta.reason || 'it needs your Yes'}. Switch this chat to Ask to decide it yourself.` })
+      emit({ type: 'status', phase: 'working', message: `Ithaca held back ${name}: ${meta.reason || 'it needs your Yes'}. Switch this chat to Ask to decide it yourself.` })
       return { outcome: { outcome: 'selected', optionId: 'no' } }
     }
     await chain
     const answer = await run.interactions.approve({
       operationId: callId || `ask-${Date.now()}`,
       title: String(call.title || name).slice(0, 200),
-      details: [meta.reason ? `Studio-cli asks because ${meta.reason}.` : 'Studio-cli asks before it does this.', meta.summary || ''].filter(Boolean).join('\n\n').slice(0, 4000),
+      details: [meta.reason ? `Ithaca asks because ${meta.reason}.` : 'Ithaca asks before it does this.', meta.summary || ''].filter(Boolean).join('\n\n').slice(0, 4000),
       ...(call.rawInput && typeof call.rawInput === 'object' ? { input: call.rawInput } : {}),
     })
     if (answer.outcome === 'approved') return { outcome: { outcome: 'selected', optionId: 'once' } }
@@ -230,7 +235,7 @@ export async function runTurn({ binary, env, input, run, saved, start = startAcp
     command: binary, args: ['acp', '--append-system-prompt-file', promptFile], cwd: run.paths.workspaceDir, env,
     onUpdate, onRequest, onStderr: chunk => run.log.warn(String(chunk).slice(0, 2000)),
   })
-  // Cancel, then close its input: Studio-cli stops the command, ends its background jobs and leaves.
+  // Cancel, then close its input: Ithaca stops the command, ends its background jobs and leaves.
   const stop = () => { if (sessionId) acp.notify('session/cancel', { sessionId }); void acp.close(3000) }
   signal.addEventListener('abort', stop, { once: true })
   try {
@@ -239,7 +244,7 @@ export async function runTurn({ binary, env, input, run, saved, start = startAcp
     let resumed = false
     if (saved) {
       try { await acp.call('session/load', { sessionId: saved, cwd: run.paths.workspaceDir, mcpServers }); sessionId = saved; resumed = true }
-      catch (error) { if (acp.ended) throw error; run.log.warn(`Studio-cli couldn't load its saved chat (${String(error.message).slice(0, 200)}); starting a new one with the chat so far.`) }
+      catch (error) { if (acp.ended) throw error; run.log.warn(`Ithaca couldn't load its saved chat (${String(error.message).slice(0, 200)}); starting a new one with the chat so far.`) }
     }
     if (!resumed) sessionId = (await acp.call('session/new', { cwd: run.paths.workspaceDir, mcpServers })).sessionId
     await acp.call('session/set_mode', { sessionId, modeId: cliMode(run.permissionMode) })
@@ -251,7 +256,7 @@ export async function runTurn({ binary, env, input, run, saved, start = startAcp
     emit({ type: 'status', phase: 'thinking' })
     const result = await acp.call('session/prompt', { sessionId, prompt })
     signal.throwIfAborted()
-    for (const callId of [...open.keys()]) finishTool(callId, true, 'Studio-cli ended the turn before this tool answered.')
+    for (const callId of [...open.keys()]) finishTool(callId, true, 'Ithaca ended the turn before this tool answered.')
     await chain
     if (emitError) throw emitError
     const use = result?._meta?.usage
@@ -284,28 +289,28 @@ export function apply(ctx, deps = {}) {
   const start = deps.start || startAcp
 
   const registration = ctx.extensions.agents.register({
-    id: 'agent', name: 'Studio-cli', vendor: 'Wizard815', agentApiVersion: 1,
+    id: 'agent', name: 'Ithaca', vendor: 'Wizard815', agentApiVersion: 1,
     description: 'The bash-first terminal agent, running on the Studio machine with its own tools and permission wall.',
     getStatus: run => status(binary, env, run.signal),
     management: {
-      installGuideUrl: 'https://github.com/Wizard815/hermes-studio/blob/main/docs/studio-cli.md#install',
+      installGuideUrl: 'https://github.com/Wizard815/hermes-studio/blob/main/docs/ithaca.md#install',
       checkUpdate: async run => {
         const now = await status(binary, env, run.signal)
-        return { currentVersion: now.version, latestVersion: now.version, updateAvailable: false, message: 'Studio-cli is updated with Studio (or by replacing the program on this machine).' }
+        return { currentVersion: now.version, latestVersion: now.version, updateAvailable: false, message: 'Ithaca is updated with Studio (or by replacing the program on this machine).' }
       },
     },
     modes: {
       scoped: { protocols: ['chat_completions'] },
       global: {
         async listModels(run) {
-          if (!ownSetup) return { status: 'unsupported', source: 'studio-cli', scope: 'configured', models: [], message: "Studio-cli's own setup is turned off. A super admin can turn it on in this plugin's settings." }
+          if (!ownSetup) return { status: 'unsupported', source: 'ithaca', scope: 'configured', models: [], message: "Ithaca's own setup is turned off. A super admin can turn it on in this plugin's settings." }
           try {
             const out = JSON.parse(await run_(binary, ['models', '--json'], run.signal))
             const models = (Array.isArray(out.models) ? out.models : []).filter(id => typeof id === 'string' && id).map(id => ({ id, name: id, isDefault: id === out.current }))
-            return { status: models.length ? 'ready' : 'empty', source: 'studio-cli', scope: 'available', models }
+            return { status: models.length ? 'ready' : 'empty', source: 'ithaca', scope: 'available', models }
           } catch (error) {
-            if (error?.code === 'ENOENT') return { status: 'not_installed', source: 'studio-cli', scope: 'available', models: [], message: `The studio-cli program wasn't found (${binary}).` }
-            return { status: 'error', source: 'studio-cli', scope: 'available', models: [], message: `Studio-cli couldn't list its models: ${String(error?.stderr || error?.message || error).trim().slice(0, 300)}` }
+            if (error?.code === 'ENOENT') return { status: 'not_installed', source: 'ithaca', scope: 'available', models: [], message: `The ithaca program wasn't found (${binary}).` }
+            return { status: 'error', source: 'ithaca', scope: 'available', models: [], message: `Ithaca couldn't list its models: ${String(error?.stderr || error?.message || error).trim().slice(0, 300)}` }
           }
         },
       },
@@ -319,8 +324,8 @@ export function apply(ctx, deps = {}) {
           async run(input, run) {
             let childEnv
             if (run.mode === 'global') {
-              if (!ownSetup) throw new Error("Studio-cli's own setup is turned off. Pick a Studio model for this chat, or ask a super admin to turn it on in the plugin's settings.")
-              if (!await isSuperAdmin(run)) throw new Error("Only a Studio super admin can use Studio-cli's own setup: it has this machine's keys. Pick a Studio model for this chat instead.")
+              if (!ownSetup) throw new Error("Ithaca's own setup is turned off. Pick a Studio model for this chat, or ask a super admin to turn it on in the plugin's settings.")
+              if (!await isSuperAdmin(run)) throw new Error("Only a Studio super admin can use Ithaca's own setup: it has this machine's keys. Pick a Studio model for this chat instead.")
               childEnv = { ...env, ...(run.model.reasoningEffort ? { STUDIO_CLI_EFFORT: run.model.reasoningEffort } : {}) }
             } else {
               const home = join(ctx.paths.dataDir, 'homes', String(run.identity.userId), run.identity.profile)

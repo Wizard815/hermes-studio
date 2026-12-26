@@ -441,7 +441,7 @@ func holds(xs []string, x string) bool {
 	return false
 }
 
-// gmtVectors is the kept tool vectors for one embedding model (memory + ~/.studio-cli/getmytools/vectors-<model>.json).
+// gmtVectors is the kept tool vectors for one embedding model (memory + ~/.ithaca/getmytools/vectors-<model>.json).
 func (a *Agent) gmtVectors(model string) *getmytools.Vectors {
 	a.gmtMu.Lock()
 	defer a.gmtMu.Unlock()

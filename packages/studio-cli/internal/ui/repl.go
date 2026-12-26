@@ -612,7 +612,7 @@ func (r *REPL) readLine(prompt string) (string, error) {
 // Banner prints the opening lines.
 func (r *REPL) Banner() {
 	a := r.A
-	fmt.Fprintf(r.Out, "%s %s  %s\n", r.bold("Studio-cli"), Version, r.dim("bash-first agent for the house"))
+	fmt.Fprintf(r.Out, "%s %s  %s\n", r.bold("Ithaca"), Version, r.dim("bash-first agent for the house"))
 	servers := make([]string, 0, len(a.MCP))
 	for n := range a.MCP {
 		servers = append(servers, n)
@@ -1020,7 +1020,7 @@ const helpText = `Commands
   /pull               Workshop clean room: list the files changed there and bring them into this folder
   /markdown [on|off]  show replies styled (headings, bold, code, tables) or as written
   /theme [name]       colours: list the 12 themes, or pick one (forest, castle, light, dark …)
-  /coordinator [on|off]   may chats on this PC read and ask each other (the chats tool, studio-cli coordinator)
+  /coordinator [on|off]   may chats on this PC read and ask each other (the chats tool, ithaca coordinator)
   /cd path            change the working folder
   /init               have the model write AGENTS.md for this folder
   /exit               leave
@@ -1031,7 +1031,7 @@ Also
   /  @                the menu under the text bar: commands and their options, files. Up/Down pick, Tab fills in, Enter runs
   Ctrl-T              thinking shown: off, lite, full       Shift+Tab   mode: plan, ask, edits, lite
   while it works      type and press Enter: the model gets it at its next step
-  /<name> [words]     your own commands: Markdown files in .studio/commands or ~/.studio-cli/commands`
+  /<name> [words]     your own commands: Markdown files in .studio/commands or ~/.ithaca/commands`
 
 // command handles a slash command. It returns text to send to the model (or ""), and whether to quit.
 func (r *REPL) command(line string) (string, bool) {
@@ -1047,7 +1047,7 @@ func (r *REPL) command(line string) (string, bool) {
 	case "assistant", "assisstant", "asst":
 		// Hermes Studio's overall coordinator (All projects): it sorts your words to the project that fits.
 		if a.Studio == nil {
-			say("%s", r.red("/assistant talks to Hermes Studio, and no Studio is linked. Set STUDIO_URL and STUDIO_TOKEN, then start Studio-cli again."))
+			say("%s", r.red("/assistant talks to Hermes Studio, and no Studio is linked. Set STUDIO_URL and STUDIO_TOKEN, then start Ithaca again."))
 			break
 		}
 		if rest == "" {
@@ -1065,7 +1065,7 @@ func (r *REPL) command(line string) (string, bool) {
 			say("  %s", l)
 		}
 	case "settings", "setup", "config":
-		say("The settings menu needs the text bar, which is off here. Run `studio-cli setup` in a shell, or edit %s.", a.Cfg.Path)
+		say("The settings menu needs the text bar, which is off here. Run `ithaca setup` in a shell, or edit %s.", a.Cfg.Path)
 	case "new", "clear":
 		a.Reset()
 		say("%s", r.dim("New chat."))
@@ -1259,7 +1259,7 @@ func (r *REPL) command(line string) (string, bool) {
 	case "coordinator":
 		switch rest {
 		case "":
-			say("Chats on this PC reaching each other (the chats tool, studio-cli coordinator): %s. /coordinator on or off.", map[bool]string{true: "on", false: "off"}[a.Cfg.CoordinatorOn()])
+			say("Chats on this PC reaching each other (the chats tool, ithaca coordinator): %s. /coordinator on or off.", map[bool]string{true: "on", false: "off"}[a.Cfg.CoordinatorOn()])
 		case "on", "off":
 			on := rest == "on"
 			a.Cfg.Coordinator = &on

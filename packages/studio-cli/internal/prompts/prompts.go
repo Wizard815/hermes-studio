@@ -1,6 +1,6 @@
 // Package prompts is the spot for add-on system prompts: Markdown files in
 // <home>/prompts that are added to every chat's system prompt, after
-// Studio-cli's own and before the project's AGENTS.md. One file per topic
+// Ithaca's own and before the project's AGENTS.md. One file per topic
 // (a house, a team, a way of working); each can be turned off by name.
 package prompts
 
@@ -121,7 +121,7 @@ func Text(home string, off []string) string {
 			continue
 		}
 		if len(body) > MaxBytes {
-			body = body[:MaxBytes] + "\n[… cut here: the file is longer than Studio-cli adds]"
+			body = body[:MaxBytes] + "\n[… cut here: the file is longer than Ithaca adds]"
 		}
 		if b.Len()+len(body) > MaxBytes {
 			fmt.Fprintf(&b, "\n## %s\n\n[left out: the add-on prompts together are longer than %d bytes. Read %s if you need it.]\n", p.Name, MaxBytes, p.Path)
@@ -192,7 +192,7 @@ func Update(ctx context.Context, home, name string) (Prompt, error) {
 		}
 		return Add(ctx, home, p.Source, name)
 	}
-	return Prompt{}, fmt.Errorf("there is no add-on prompt named %s (studio-cli prompts lists them)", name)
+	return Prompt{}, fmt.Errorf("there is no add-on prompt named %s (ithaca prompts lists them)", name)
 }
 
 // Remove deletes an add-on prompt.

@@ -46,7 +46,7 @@ type wsRoom struct {
 const (
 	wsURLEnv, wsKeyEnv, wsRunEnv = "STUDIO_CLI_WS_URL", "STUDIO_CLI_WS_KEY", "STUDIO_CLI_WS_RUN"
 	wsSrc                        = "/work/src"
-	wsMark                       = "/work/.studio-cli-start"
+	wsMark                       = "/work/.ithaca-start"
 )
 
 func (w *wsRoom) client() *http.Client {
@@ -140,7 +140,7 @@ func StartWorkshopBox(ctx context.Context, o WorkshopOptions) (*Box, error) {
 	if len(o.Session) > 60 {
 		o.Session = o.Session[:60]
 	}
-	spec := map[string]any{"keep": true, "network": o.Network, "gpu": "none", "session": o.Session, "title": "Studio-cli clean room", "wait": 120}
+	spec := map[string]any{"keep": true, "network": o.Network, "gpu": "none", "session": o.Session, "title": "Ithaca clean room", "wait": 120}
 	if o.Image != "" {
 		spec["image"] = o.Image
 	}
@@ -190,14 +190,14 @@ func StartWorkshopBox(ctx context.Context, o WorkshopOptions) (*Box, error) {
 			read(raw)
 		}
 	}
-	if _, _, err := w.call(sctx, "PUT", "/api/runs/"+url.PathEscape(w.run)+"/files?path=.studio-cli-in.tgz", pack, "application/octet-stream"); err != nil {
+	if _, _, err := w.call(sctx, "PUT", "/api/runs/"+url.PathEscape(w.run)+"/files?path=.ithaca-in.tgz", pack, "application/octet-stream"); err != nil {
 		b.Close()
 		return nil, fmt.Errorf("couldn't copy the folder into the Workshop clean room: %v", err)
 	}
 	// The folder gets the same path as on this machine, so every path the model sees is the same in both places.
 	q := shellQuote(o.Dir)
-	setup := "command -v bash >/dev/null || { echo no-bash; exit 97; }; mkdir -p " + wsSrc + " && tar xzf /work/.studio-cli-in.tgz -C " + wsSrc +
-		" && rm -f /work/.studio-cli-in.tgz && mkdir -p \"$(dirname " + q + ")\" && { [ -e " + q + " ] || ln -s " + wsSrc + " " + q + "; } && touch " + wsMark + " && sleep 1 && echo room-ready"
+	setup := "command -v bash >/dev/null || { echo no-bash; exit 97; }; mkdir -p " + wsSrc + " && tar xzf /work/.ithaca-in.tgz -C " + wsSrc +
+		" && rm -f /work/.ithaca-in.tgz && mkdir -p \"$(dirname " + q + ")\" && { [ -e " + q + " ] || ln -s " + wsSrc + " " + q + "; } && touch " + wsMark + " && sleep 1 && echo room-ready"
 	res, err := w.exec(sctx, setup, 600)
 	if err != nil || !strings.Contains(res.Output, "room-ready") {
 		b.Close()
@@ -280,7 +280,7 @@ func packDir(dir string, max int64) ([]byte, int, error) {
 func (b *Box) Remote() bool { return b != nil && b.ws != nil }
 
 // wsCommand is the local process that carries one script to the workspace:
-// Studio-cli starting itself, so bash, time limits and background jobs work
+// Ithaca starting itself, so bash, time limits and background jobs work
 // the same as with Docker.
 func (b *Box) wsCommand(ctx context.Context, cwd, script string, timeout time.Duration) *exec.Cmd {
 	self, err := os.Executable()
@@ -302,11 +302,11 @@ func (b *Box) wsCommand(ctx context.Context, cwd, script string, timeout time.Du
 	return cmd
 }
 
-// WorkshopExec is that helper process: `studio-cli workshop-exec <seconds> <cwd> <script>`.
+// WorkshopExec is that helper process: `ithaca workshop-exec <seconds> <cwd> <script>`.
 // It prints the command's output and returns its exit code.
 func WorkshopExec(args []string, out io.Writer) int {
 	if len(args) != 3 || os.Getenv(wsRunEnv) == "" {
-		fmt.Fprintln(out, "workshop-exec is Studio-cli's own helper, not a command to type")
+		fmt.Fprintln(out, "workshop-exec is Ithaca's own helper, not a command to type")
 		return 2
 	}
 	secs, _ := strconv.Atoi(args[0])
@@ -339,7 +339,7 @@ func (b *Box) Put(ctx context.Context, rel string, data []byte) error {
 
 // Changed lists the files in the room that are new or changed since the copy, at most 2000, without .git.
 func (b *Box) Changed(ctx context.Context) ([]string, error) {
-	res, err := b.ws.exec(ctx, "cd "+wsSrc+" && find . -type f -newer "+wsMark+" -not -path './.git/*' -not -path './.studio-cli-files/*' 2>/dev/null | head -n 2000", 120)
+	res, err := b.ws.exec(ctx, "cd "+wsSrc+" && find . -type f -newer "+wsMark+" -not -path './.git/*' -not -path './.ithaca-files/*' 2>/dev/null | head -n 2000", 120)
 	if err != nil {
 		return nil, err
 	}
@@ -377,17 +377,17 @@ func (b *Box) Pull(ctx context.Context, files []string) (int, error) {
 	if list.Len() == 0 {
 		return 0, nil
 	}
-	if _, _, err := b.ws.call(ctx, "PUT", "/api/runs/"+url.PathEscape(b.ws.run)+"/files?path=.studio-cli-pull.txt", []byte(list.String()), "text/plain"); err != nil {
+	if _, _, err := b.ws.call(ctx, "PUT", "/api/runs/"+url.PathEscape(b.ws.run)+"/files?path=.ithaca-pull.txt", []byte(list.String()), "text/plain"); err != nil {
 		return 0, err
 	}
-	res, err := b.ws.exec(ctx, "cd "+wsSrc+" && tar czf /work/.studio-cli-out.tgz -T /work/.studio-cli-pull.txt && echo packed", 600)
+	res, err := b.ws.exec(ctx, "cd "+wsSrc+" && tar czf /work/.ithaca-out.tgz -T /work/.ithaca-pull.txt && echo packed", 600)
 	if err != nil {
 		return 0, err
 	}
 	if !strings.Contains(res.Output, "packed") {
 		return 0, fmt.Errorf("couldn't pack the files in the room: %s", Clip(strings.TrimSpace(res.Output), 300))
 	}
-	raw, _, err := b.ws.call(ctx, "GET", "/api/runs/"+url.PathEscape(b.ws.run)+"/files?path=.studio-cli-out.tgz", nil, "")
+	raw, _, err := b.ws.call(ctx, "GET", "/api/runs/"+url.PathEscape(b.ws.run)+"/files?path=.ithaca-out.tgz", nil, "")
 	if err != nil {
 		return 0, err
 	}

@@ -64,7 +64,7 @@ func Install(ctx context.Context, home, source string) (string, []Skill, error) 
 	final := filepath.Join(root, pack)
 	if st, err := os.Lstat(final); err == nil {
 		if _, err := os.Stat(filepath.Join(final, PackFile)); err != nil || !st.IsDir() {
-			return "", nil, fmt.Errorf("%s already exists and wasn't added by studio-cli skills add. Move it away first", final)
+			return "", nil, fmt.Errorf("%s already exists and wasn't added by ithaca skills add. Move it away first", final)
 		}
 	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
@@ -123,19 +123,19 @@ func Install(ctx context.Context, home, source string) (string, []Skill, error) 
 // Remove deletes a pack that Install put in <home>/skills.
 func Remove(home, pack string) error {
 	if pack == "" || pack != filepath.Base(pack) || strings.HasPrefix(pack, ".") || strings.ContainsAny(pack, `/\`) {
-		return fmt.Errorf("%q is not a pack name. studio-cli skills list shows them", pack)
+		return fmt.Errorf("%q is not a pack name. ithaca skills list shows them", pack)
 	}
 	dir := filepath.Join(home, "skills", pack)
 	st, err := os.Lstat(dir)
 	if err != nil {
-		return fmt.Errorf("no pack named %s in %s. studio-cli skills list shows them", pack, filepath.Join(home, "skills"))
+		return fmt.Errorf("no pack named %s in %s. ithaca skills list shows them", pack, filepath.Join(home, "skills"))
 	}
 	if st.Mode()&os.ModeSymlink != 0 {
 		// A linked-in pack: take away the link, never what it points at.
 		return os.Remove(dir)
 	}
 	if _, err := os.Stat(filepath.Join(dir, PackFile)); err != nil {
-		return fmt.Errorf("%s wasn't added by studio-cli skills add, so it stays. Delete it yourself if you mean to", dir)
+		return fmt.Errorf("%s wasn't added by ithaca skills add, so it stays. Delete it yourself if you mean to", dir)
 	}
 	return os.RemoveAll(dir)
 }

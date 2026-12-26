@@ -430,7 +430,7 @@ If a step needs what you don't have (hooks, slash commands, plugins, artifacts),
 `
 
 type group struct {
-	title string // "superpowers: ~/.studio-cli/skills/superpowers/skills/<name>/SKILL.md"
+	title string // "superpowers: ~/.ithaca/skills/superpowers/skills/<name>/SKILL.md"
 	base  string // the folder the <name> template is under, or ""
 	items []Skill
 }
