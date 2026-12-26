@@ -91,7 +91,8 @@ services:
       - DOCKER_TLS_CERTDIR=
       - XDG_RUNTIME_DIR=/run/sandbox-docker
     # Only the shared unix socket: no TCP port, nothing published.
-    command: ["--host=unix:///run/sandbox-docker/docker.sock"]
+    # "dockerd" first: otherwise the dind script adds tcp://0.0.0.0:2375 (no TLS).
+    command: ["dockerd", "--host=unix:///run/sandbox-docker/docker.sock"]
     volumes:
       - sandbox-docker:/run/sandbox-docker
       # Test Lab binds its run folders into lab containers: the same path as in Studio.
