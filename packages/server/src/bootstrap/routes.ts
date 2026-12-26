@@ -48,6 +48,7 @@ import { projectRoutes } from '../modules/studio/routes/projects'
 import { chatMessageRoutes } from '../modules/studio/routes/chat-messages'
 import { savedContextRoutes } from '../modules/studio/routes/saved-context'
 import { chatNoteRoutes } from '../modules/studio/routes/chat-notes'
+import { chatPrRoutes } from '../modules/studio/routes/chat-prs'
 import { chatToolRoutes } from '../modules/studio/routes/chat-tools'
 import { agentKeyRoutes } from '../modules/studio/routes/agent-keys'
 import { chatBoardRoutes } from '../modules/studio/routes/chat-board'
@@ -197,6 +198,7 @@ export function registerRoutes(app: any, authMiddleware: Array<(ctx: Context, ne
   app.use(chatMessageRoutes.routes())
   app.use(savedContextRoutes.routes())
   app.use(chatNoteRoutes.routes())
+  app.use(chatPrRoutes.routes())
   app.use(chatToolRoutes.routes())
   app.use(agentKeyRoutes.routes())
   app.use(chatBoardRoutes.routes())

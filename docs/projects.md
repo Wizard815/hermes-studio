@@ -170,9 +170,9 @@ progress, Needs you, Review and Done. The pane widens while it shows.
   follow. Add one with **Add task**; move it by dragging or with its **Move to**
   menu. **Start as thread** starts a thread on the project's default agent with
   the task's title and notes as the brief; the board then shows that thread.
-- **PRs.** A card can carry a pull request (or merge request) link, shown as
-  `#41`. A thread that finishes and names a PR link in its last messages gets it
-  linked by itself. Add or change one with **+ PR link**, or the coordinator's
+- **PRs.** A card shows the pull requests (or merge requests) of its thread's
+  chat ([chat-prs.md](chat-prs.md)), shown as `#41`. A thread's main one is the
+  newest it opened. Add or change it with **+ PR link**, or the coordinator's
   `set_pr`.
 - **Live PR status.** For github.com links, the card shows the PR's state
   (Open, Draft, Merged, Closed), its checks (Checks pass, Checks fail, Checks

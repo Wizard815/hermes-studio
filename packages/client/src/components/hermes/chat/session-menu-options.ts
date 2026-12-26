@@ -17,6 +17,7 @@ export type SessionMenuIconName =
   | 'studio'
   | 'limits'
   | 'notes'
+  | 'pr'
 
 interface ActiveSessionMenuLabels {
   outline: string
@@ -27,6 +28,8 @@ interface ActiveSessionMenuLabels {
   runLimits?: string
   /** "Chat notes" (docs/chat-notes.md); left out when not given. */
   chatNotes?: string
+  /** "Pull requests" (docs/chat-prs.md); left out when not given. */
+  pullRequests?: string
   /** "Return to Studio" for a chat elevated to herdr; left out when not given. */
   returnToStudio?: string
 }
@@ -132,6 +135,14 @@ function iconChildren(name: SessionMenuIconName): VNodeChild[] {
         h('rect', { x: 9, y: 9, width: 12, height: 12, rx: 2 }),
         h('path', { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }),
       ]
+    case 'pr':
+      return [
+        h('circle', { cx: '6', cy: '6', r: '2' }),
+        h('circle', { cx: '6', cy: '18', r: '2' }),
+        h('circle', { cx: '18', cy: '18', r: '2' }),
+        h('path', { d: 'M6 8v8' }),
+        h('path', { d: 'M18 16V9a3 3 0 0 0-3-3h-4' }),
+      ]
     case 'notes':
       // A pinned note.
       return [
@@ -199,6 +210,7 @@ export function buildActiveSessionMenuOptions(
     actionOption(labels.rename, 'rename', 'rename', { disabled: !availability.canRename }),
     actionOption(labels.open, 'open-link', 'open-new', { disabled: !availability.canOpen }),
     ...(labels.chatNotes ? [actionOption(labels.chatNotes, 'chat-notes', 'notes', { disabled: !availability.canRename })] : []),
+    ...(labels.pullRequests ? [actionOption(labels.pullRequests, 'chat-prs', 'pr', { disabled: !availability.canRename })] : []),
     ...(labels.runLimits ? [actionOption(labels.runLimits, 'run-limits', 'limits', { disabled: !availability.canRename })] : []),
     ...(labels.returnToStudio ? [actionOption(labels.returnToStudio, 'return-studio', 'studio')] : []),
   ]

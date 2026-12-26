@@ -32,6 +32,8 @@ export interface ProjectThread {
   seenAt?: number
   /** Pinned threads show first in their group. */
   pinned?: boolean
+  /** Every pull request its chat opened; older servers leave it out. */
+  prs?: string[]
   /** Its pull request link, '' when none. */
   pr: string
   createdAt: number

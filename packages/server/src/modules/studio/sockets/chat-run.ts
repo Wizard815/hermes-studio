@@ -83,6 +83,7 @@ import {
 } from '../public/chat-agent-runtime'
 import { handleBridgeRun, resumeBridgeRun } from '../services/chat-run/handle-bridge-run'
 import { chatNotes } from '../services/chat-notes/service'
+import { chatPrs } from '../services/chat-prs/service'
 import { handleCodingAgentRun } from '../services/chat-run/handle-coding-agent-run'
 import { handlePluginAgentRun } from '../services/chat-run/handle-plugin-agent-run'
 import { AccountPendingInbox, isAccountPendingInbox } from './account-pending-inbox'
@@ -2120,6 +2121,11 @@ export class ChatRunSocket {
     const notesInstruction = data.group_room_id ? '' : chatNotes().instruction(data.session_id)
     if (notesInstruction) {
       data.instructions = [String(data.instructions || '').trim(), notesInstruction].filter(Boolean).join('\n\n')
+    }
+    // The chat's pull requests and their state (docs/chat-prs.md), same place for the same reason.
+    const prsInstruction = data.group_room_id ? '' : await chatPrs().instruction(data.session_id)
+    if (prsInstruction) {
+      data.instructions = [String(data.instructions || '').trim(), prsInstruction].filter(Boolean).join('\n\n')
     }
     if (data.session_id) {
       const state = getOrCreateSession(this.sessionMap, data.session_id)

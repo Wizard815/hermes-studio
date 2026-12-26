@@ -67,6 +67,7 @@ const RULES: Rule[] = [
   ['POST', '/api/studio/mobile-health/request', 'open'],
   [ANY, '/api/studio/chat-tools/chats/:id', 'open'],
   [ANY, '/api/studio/chat-notes/**', 'open'],
+  [ANY, '/api/studio/chat-prs/**', 'open'],
   ['POST', '/api/studio/chats/messages/:action', 'open'],
   [ANY, '/api/studio/chat-board/**', 'open'],
   ['POST', '/api/studio/context/:action', 'open'],

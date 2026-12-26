@@ -76,6 +76,7 @@ import {
 import { getGroupChatServer } from './group-chat'
 import { ChatCleanupService, type CleanupChat } from '../services/sessions/chat-cleanup'
 import { PrStatusReader } from '../services/projects/pr-status'
+import { chatPrs } from '../services/chat-prs/service'
 import { askModelOnce } from '../services/chat-run/session-title'
 import { getLlmWiki } from '../services/llm-wiki'
 import { logger } from '../public/logging'
@@ -1864,6 +1865,7 @@ function cleanupService(): ChatCleanupService {
       return model && provider ? { provider, model } : null
     },
     ask: options => askModelOnce(options),
+    saved: id => chatPrs().list(id).map(item => item.url),
     prs: links => (cleanupPrReader ??= new PrStatusReader()).readAll(links),
     wikiReady: profile => getLlmWiki().canWrite(profile),
     wikiCapture: (profile, title, content) => getLlmWiki().capture(profile, title, content),

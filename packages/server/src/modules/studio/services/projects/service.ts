@@ -49,6 +49,8 @@ import {
 import { forgeConfig, onForge, refreshForgeFromProfile } from '../forge'
 import { resolveProviderUpstream } from '../../public/provider-upstream'
 import { PrStatusReader, type PrResult } from './pr-status'
+import { chatPrs as sharedChatPrs, prState, type ChatPrs } from '../chat-prs/service'
+import { canonicalPr } from '../chat-prs/detect'
 import { argosStatus, autoWantsLite, chatNamed, NEW_PHRASE, words, coordinatorMode, copPrecheck, copSort, looksLikeWork, scoreDocs, copWithModel, copWithRanker, isRankerCop, type LiteLast, answerAsk, askPicks, askText, wrongThread, sharesWords, wordScores, rankerMove, rankerCopRules, type CopMove, type LiteAsk, decide, rankerEnv, type CopKind, isChatter, shieldCheck, liteTitle, looksLikeTask, LITE_HELP, MODE_NOTES, OVERALL_HELP, parseLite, type LiteDoc, type RoutePick, rememberAsk, forgetAsk, memoryDocText, rankWithArgos } from './lite'
 import { readCoordination, setOverallSession } from './coordination'
 
@@ -119,6 +121,8 @@ export interface ProjectDeps {
   clone?: (url: string, dest: string) => Promise<void>
   /** Live pull request status, replaceable in tests. */
   prs?: Pick<PrStatusReader, 'readAll'>
+  /** Each chat's pull request list (docs/chat-prs.md), replaceable in tests. */
+  chatPrs?: Pick<ChatPrs, 'list' | 'add' | 'remove' | 'seed' | 'seesTools' | 'states'>
   /** Whether a Studio chat has a run going, for threads with no herdr pane (adopted chats). */
   chatBusy?: (sessionId: string) => boolean
   /** Argos's scheduler status for auto mode (default: GET ARGOS_URL/api/schedule/status). */
@@ -180,6 +184,8 @@ export interface ThreadView extends ProjectThread {
   liveStatus: ProjectThreadStatus
   /** Where it is for the person: working, needs_you, review, done or resolved. */
   stage: ThreadStage
+  /** Every pull request of its chat (docs/chat-prs.md), oldest first; `pr` is the main one. */
+  prs: string[]
 }
 
 export interface ProjectView extends Omit<Project, 'threads'> {
@@ -292,6 +298,7 @@ export function threadPrompt(project: Pick<Project, 'name' | 'instructions'> & {
     memoryLines(project.memory).join('\n'),
     project.id && thread.id ? `When you make something the person should look at (a report, a screenshot, a build, a page), add it to the project's Artifacts with action add_artifact and {"project": "${project.id}", "from": "${thread.id}", "title": "...", "path": "<file in your workspace>"} or "url" for a link.` : '',
     project.id && thread.id ? `When you learn something every thread should know (a decision, a path, a gotcha), save it with action remember and {"project": "${project.id}", "from": "${thread.id}", "text": "..."}.` : '',
+    'Studio keeps the list of pull requests you open and shows it to you as <chat_prs>. If one is missing there, add it with ekko_studio_use_prs (action add, {"url": "..."}).',
     `Your task:\n${thread.brief}`,
     'Work only on this task. When you finish, end with a short summary of what you did and anything left open; the project\'s coordinator reads it.',
   ].filter(Boolean).join('\n\n')
@@ -408,7 +415,8 @@ export function briefLines(project: Pick<Project, 'threads' | 'brief' | 'created
  * context blocks). The coordinator gets the thread list and its tools; a
  * thread run through Studio gets the project's rules.
  */
-export function projectContextBlock(project: ProjectView | Project, role: 'coordinator' | 'thread', threadId = ''): string {
+export function projectContextBlock(project: ProjectView | Project, role: 'coordinator' | 'thread', threadId = '', states: Record<string, PrResult> = {}): string {
+  const withState = (link: string) => states[link] && !('error' in states[link]) ? `${link} (${prState(states[link])})` : link
   const lines: string[] = []
   if (role === 'coordinator') {
     lines.push(`You coordinate the Studio project "${project.name}" (project id ${project.id}). The person gives you a stream of related work here.`)
@@ -433,10 +441,11 @@ export function projectContextBlock(project: ProjectView | Project, role: 'coord
     if (open.length) {
       lines.push('Open threads (id · title · agent/model · stage (herdr status) · branch · PR):')
       for (const thread of open.slice(-30)) {
-        const view = thread as ProjectThread & Partial<Pick<ThreadView, 'liveStatus' | 'stage'>>
+        const view = thread as ProjectThread & Partial<Pick<ThreadView, 'liveStatus' | 'stage' | 'prs'>>
+        const links = view.prs?.length ? view.prs : thread.pr ? [thread.pr] : []
         const status = view.liveStatus ?? view.status
         const stage = view.stage ?? threadStage({ ...view, liveStatus: status })
-        lines.push(`- ${thread.id} · ${thread.title} · ${thread.agent}${thread.model ? `/${thread.model}` : ''} · ${stage} (${status})${thread.branch ? ` · ${thread.branch}` : ''}${thread.pr ? ` · ${thread.pr}` : ''}${thread.now ? ` · now: ${thread.now.text.slice(0, 160)}` : ''}`)
+        lines.push(`- ${thread.id} · ${thread.title} · ${thread.agent}${thread.model ? `/${thread.model}` : ''} · ${stage} (${status})${thread.branch ? ` · ${thread.branch}` : ''}${links.length ? ` · ${links.map(withState).join(' ')}` : ''}${thread.now ? ` · now: ${thread.now.text.slice(0, 160)}` : ''}`)
       }
     } else {
       lines.push('No open threads.')
@@ -444,7 +453,7 @@ export function projectContextBlock(project: ProjectView | Project, role: 'coord
     const tasks = (project.tasks || []).filter(task => !task.threadId && task.column !== 'done')
     if (tasks.length) {
       lines.push('Board tasks not started as threads (id · column · title · PR); start one with start_task, move one with update_task:')
-      for (const task of tasks.slice(-30)) lines.push(`- ${task.id} · ${task.column} · ${task.title}${task.pr ? ` · ${task.pr}` : ''}`)
+      for (const task of tasks.slice(-30)) lines.push(`- ${task.id} · ${task.column} · ${task.title}${task.pr ? ` · ${withState(task.pr)}` : ''}`)
     }
   } else {
     lines.push(`This chat is ${threadId ? `thread ${threadId}` : 'a thread'} of the Studio project "${project.name}" (project id ${project.id}).`)
@@ -491,6 +500,22 @@ export class ProjectService {
   }
 
   /** Threads with their chat and status filled in from herdr where it knows them. */
+  private chatPrList() { return this.deps.chatPrs ?? sharedChatPrs() }
+
+  private threadPrs(sessionId: string, main: string): string[] {
+    const own = canonicalPr(main) || main
+    if (!sessionId) return own ? [own] : []
+    try {
+      const list = this.chatPrList()
+      // A thread's link from before the list existed (or set before its chat did) joins it once.
+      if (own) list.seed(sessionId, own)
+      const urls = list.list(sessionId).map(item => item.url)
+      return own && !canonicalPr(main) ? [own, ...urls] : urls
+    } catch {
+      return own ? [own] : []
+    }
+  }
+
   view(project: Project): ProjectView {
     const rt = this.deps.runtime()
     const threads: ThreadView[] = project.threads.map(thread => {
@@ -507,7 +532,10 @@ export class ProjectService {
       const neverRan = thread.status === 'starting' && !thread.finishedAt && FINISHED.has(liveStatus) && liveStatus !== 'gone'
       const stuck = neverRan && this.now() - thread.updatedAt >= LAUNCH_GRACE_MS
       const shown = neverRan && !stuck ? 'starting' : liveStatus
-      return { ...thread, sessionId, liveStatus: shown, stage: threadStage({ ...thread, liveStatus: stuck ? 'blocked' : shown }) }
+      const prs = this.threadPrs(sessionId, thread.pr)
+      // Removing the main PR from the chat's list takes it off the thread's card too.
+      const pr = !thread.pr || prs.includes(canonicalPr(thread.pr) || thread.pr) ? thread.pr : prs.at(-1) || ''
+      return { ...thread, sessionId, pr, prs, liveStatus: shown, stage: threadStage({ ...thread, liveStatus: stuck ? 'blocked' : shown }) }
     })
     const count = (stage: ThreadStage) => threads.filter(thread => thread.stage === stage).length
     return {
@@ -550,7 +578,12 @@ export class ProjectService {
     const found = await this.forSession(sessionId).catch(() => null)
     if (!found) return ''
     const threadId = found.role === 'thread' ? found.project.threads.find(thread => thread.sessionId === sessionId)?.id : ''
-    const block = projectContextBlock(found.project, found.role, threadId)
+    let states: Record<string, PrResult> = {}
+    if (found.role === 'coordinator') {
+      const links = [...found.project.threads.filter(thread => !thread.resolved).flatMap(thread => thread.prs || []), ...(found.project.tasks || []).filter(task => task.column !== 'done').map(task => task.pr)].filter(Boolean)
+      states = await this.chatPrList().states([...new Set(links)]).catch(() => ({}))
+    }
+    const block = projectContextBlock(found.project, found.role, threadId, states)
     const hint = found.role === 'coordinator' ? this.takeAutoHint(sessionId) : ''
     return hint ? `${block}\n<studio_auto_hint>\n${hint}\n</studio_auto_hint>` : block
   }
@@ -841,7 +874,7 @@ export class ProjectService {
   async prStatuses(idOrName: string): Promise<Record<string, PrResult>> {
     const project = await this.store.find(idOrName)
     if (!project) fail('Project not found', 404)
-    const links = [...project.threads.map(item => item.pr), ...project.tasks.map(item => item.pr)].filter(Boolean)
+    const links = [...this.view(project).threads.flatMap(item => item.prs), ...project.tasks.map(item => item.pr)].filter(Boolean)
     if (!links.length) return {}
     this.prReader ??= this.deps.prs ?? new PrStatusReader()
     return this.prReader.readAll(links)
@@ -960,6 +993,13 @@ export class ProjectService {
   async setThreadPr(idOrName: string, threadId: string, pr: unknown): Promise<ThreadView> {
     const { project, thread } = await this.thread(idOrName, threadId)
     const link = this.prInput(pr)
+    if (thread.sessionId) {
+      // The chat's own list follows: a new link joins it, clearing takes the main one off.
+      try {
+        if (link) this.chatPrList().add(thread.sessionId, link, 'agent')
+        else if (thread.pr) this.chatPrList().remove(thread.sessionId, thread.pr)
+      } catch { /* a link that isn't a pull request page stays on the thread only */ }
+    }
     const saved = await this.store.update(project.id, current => ({
       ...current,
       threads: current.threads.map(item => item.id === thread.id ? { ...item, pr: link, updatedAt: this.now() } : item),
@@ -1209,7 +1249,7 @@ export class ProjectService {
     const first = project.threads.find(thread => thread.id === ref.thread)!
     // A thread that finished and named a pull request gets it linked on the board.
     const chat = first.sessionId || sessionId || ''
-    const pr = !first.pr && chat && WAKE_STATES.has(next) ? this.prMentioned(chat) : ''
+    const pr = !first.pr && chat && WAKE_STATES.has(next) ? this.ownPr(chat) : ''
     const now = this.now()
     let wake = false
     await this.store.update(project.id, current => ({
@@ -1240,6 +1280,20 @@ export class ProjectService {
       }),
     }))
     if (wake) this.queueWake(project.id, ref.thread, next)
+  }
+
+  /**
+   * The newest PR the chat opened. A terminal agent that keeps its own history
+   * shows Studio no commands, so there the link it wrote last is the best guess.
+   */
+  private ownPr(sessionId: string): string {
+    try {
+      const list = this.chatPrList()
+      const newest = list.list(sessionId).at(-1)?.url
+      if (newest) return newest
+      if (list.seesTools(sessionId)) return ''
+    } catch { /* fall back to what it wrote */ }
+    return this.prMentioned(sessionId)
   }
 
   /** The last pull/merge request link in a chat's recent agent messages, else ''. */
@@ -1637,8 +1691,10 @@ export class ProjectService {
     if (!open.length) return 'No open threads.'
     const label: Record<string, string> = { needs_you: 'needs you', working: 'working', review: 'ready for review', done: 'done' }
     return open.map((thread, index) => {
-      const pr = thread.pr ? prs[thread.pr] : undefined
-      const prText = !thread.pr ? '' : !pr || 'error' in pr ? ` · PR ${thread.pr}` : ` · PR ${pr.state}, checks ${pr.checks}${pr.mergeable === 'dirty' ? ', has conflicts' : ''} ${thread.pr}`
+      const prText = thread.prs.map(link => {
+        const pr = prs[link]
+        return !pr || 'error' in pr ? ` · PR ${link}` : ` · PR ${pr.state}, checks ${pr.checks}${pr.mergeable === 'dirty' ? ', has conflicts' : ''} ${link}`
+      }).join('')
       return `${index + 1}. ${thread.title} (${thread.id}) · ${label[thread.stage] || thread.stage}${thread.liveStatus === 'gone' && thread.stage === 'needs_you' ? ', failed' : ''}${prText}`
     }).join('\n')
   }

@@ -19,6 +19,7 @@ import { herdrAppMessages } from '../herdr-app-messages'
 import { commandCenterMessages } from '../command-center-messages'
 import { runLimitsMessages } from '../run-limits-messages'
 import { chatNotesMessages } from '../chat-notes-messages'
+import { chatPrsMessages } from '../chat-prs-messages'
 import { chatToolsMessages } from '../chat-tools-messages'
 import { agentKeysMessages } from '../agent-keys-messages'
 import { getMyToolsMessages } from '../getmytools-messages'
@@ -76,6 +77,7 @@ export default {
   ...commandCenterMessages['ko'],
   ...runLimitsMessages['ko'],
   ...chatNotesMessages['ko'],
+  ...chatPrsMessages['ko'],
   ...chatToolsMessages['ko'],
   ...agentKeysMessages['ko'],
   ...getMyToolsMessages['ko'],
